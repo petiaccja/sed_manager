@@ -40,7 +40,7 @@ impl Session {
     /// is returned. Opening the setup session might also fail.
     ///
     /// [`close`]: Self.close
-    pub async fn start_setup_session(&mut self, device: &Device) -> Result<&SetupSession, Error> {
+    pub async fn start_setup_session(&mut self, device: &Device) -> Result<&mut SetupSession, Error> {
         // We could better inform the caller that the closing of the previous
         // session failed, but they should anyway just do a stack reset.
         self.close().await?;

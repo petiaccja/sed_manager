@@ -1,0 +1,48 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+use std::{path::PathBuf, rc::Rc};
+
+use sed_manager_gui_slint as ui;
+
+use crate::application::command::CommandTx;
+use crate::application::update::{UpdateContext, UpdateRx};
+use crate::associative_model::AssociativeModel;
+use crate::toast::ToastQueue;
+
+use super::update::Update;
+
+pub struct UpdateExecutor {
+    device_list: AssociativeModel<PathBuf, ui::Device>,
+    toast_queue: Rc<ToastQueue>,
+    update_rx: UpdateRx,
+    command_tx: CommandTx,
+}
+
+impl UpdateExecutor {
+    pub fn new(toast_queue: Rc<ToastQueue>, update_rx: UpdateRx, command_tx: CommandTx) -> Self {
+        Self { device_list: AssociativeModel::new(), toast_queue, update_rx, command_tx }
+    }
+
+    pub async fn execute_updates(self) {
+        let Self { mut device_list, toast_queue, update_rx, command_tx } = self;
+
+        while let Ok(update) = update_rx.recv().await {
+            let mut ctx = UpdateContext::new(toast_queue.clone());
+            match update {
+                Update::DeviceList(update) => update.apply(&mut ctx, &mut device_list),
+                Update::Device(path, update) => {
+                    if let Some(mut device) = device_list.get(&path) {
+                        update.apply(&mut ctx, &mut device, None);
+                        device_list.set(&path, device);
+                    }
+                }
+            }
+            for command in ctx.into_enqueued() {
+                let _: Result<_, _> = command_tx.try_send(command);
+            }
+        }
+    }
+}

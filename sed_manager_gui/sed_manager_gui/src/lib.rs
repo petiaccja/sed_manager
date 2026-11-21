@@ -17,4 +17,6 @@ pub mod toast;
 mod ui_conv;
 mod ui_ext;
 
+pub mod application;
+
 pub use error::Error;
