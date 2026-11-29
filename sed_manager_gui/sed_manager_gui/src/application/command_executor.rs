@@ -12,10 +12,8 @@ use sed_async::{PolyJoinHandle, PolyRuntime, Runtime};
 use sed_manager::{Device, Host};
 use tracing::warn;
 
-use crate::application::command::{
-    Command, CommandTx, DeviceListCommand, DeviceListContext, ExecuteSession, ExecuteTper, SessionCommand, TperCommand,
-};
-use crate::application::update::{DeviceUpdateTx, UpdateTx};
+use crate::application::command::{Command, CommandTx, DeviceListContext, ExecuteSession, ExecuteTper};
+use crate::application::update::UpdateTx;
 use crate::session::Session;
 
 /// Executes commands triggered by UI callbacks.
@@ -49,18 +47,6 @@ impl CommandExecutor {
 
     pub fn sender(&self) -> CommandTx {
         self.command_tx.clone()
-    }
-
-    pub fn enqueue_device_list(&self, command: impl DeviceListCommand) {
-        self.submit(Command::device_list(command));
-    }
-
-    pub fn enqueue_tper(&self, device: PathBuf, command: impl TperCommand) {
-        self.submit(Command::tper(device, command));
-    }
-
-    pub fn enqueue_session(&self, device: PathBuf, command: impl SessionCommand) {
-        self.submit(Command::session(device, command));
     }
 
     pub fn submit(&self, command: Command) {
@@ -116,10 +102,10 @@ pub struct DeviceExecutor {
 }
 
 impl DeviceExecutor {
-    pub fn new(runtime: Arc<PolyRuntime>, device: Device, update_tx: DeviceUpdateTx) -> Self {
+    pub fn new(runtime: Arc<PolyRuntime>, path: PathBuf, device: Device, update_tx: UpdateTx) -> Self {
         let (tper_command_tx, tper_command_rx) = async_channel::unbounded();
         let (session_command_tx, session_command_rx) = async_channel::unbounded();
-        let task = runtime.spawn(Self::execute_commands(device, update_tx, tper_command_rx, session_command_rx));
+        let task = runtime.spawn(Self::execute_commands(path, device, update_tx, tper_command_rx, session_command_rx));
         Self { tper_command_tx, session_command_tx, task }
     }
 
@@ -138,20 +124,21 @@ impl DeviceExecutor {
     }
 
     async fn execute_commands(
+        path: PathBuf,
         device: Device,
-        update_tx: DeviceUpdateTx,
+        update_tx: UpdateTx,
         tper_command_rx: async_channel::Receiver<Box<dyn ExecuteTper>>,
         session_command_rx: async_channel::Receiver<Box<dyn ExecuteSession>>,
     ) {
         let tper_lane = async {
             while let Ok(command) = tper_command_rx.recv().await {
-                command.execute(&device, &update_tx).await;
+                command.execute(&path, &device, &update_tx).await;
             }
         };
         let session_lane = async {
             let mut session = Session::default();
             while let Ok(command) = session_command_rx.recv().await {
-                command.execute(&device, &mut session, &update_tx).await;
+                command.execute(&path, &device, &mut session, &update_tx).await;
             }
             let _: Result<_, _> = session.close().await;
         };

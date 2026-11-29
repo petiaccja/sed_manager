@@ -13,7 +13,7 @@ use sed_manager::{Device, Host, LockingConfigSession, SetupSession};
 
 use crate::Error;
 use crate::application::command_executor::DeviceExecutor;
-use crate::application::update::{DeviceUpdateTx, Update, UpdateDevice, UpdateDeviceList, UpdateTx};
+use crate::application::update::{Update, UpdateDevice, UpdateDeviceList, UpdateTx};
 use crate::session::Session;
 
 //------------------------------------------------------------------------------
@@ -27,7 +27,7 @@ pub trait DeviceListCommand: Send + 'static {
 
 /// A command that works on the SD or the TPer, without a tokenized session.
 pub trait TperCommand: Send + 'static {
-    fn run(self, ctx: &TperContext<'_>) -> impl Future<Output = Box<dyn UpdateDevice + Send>> + Send;
+    fn run(self, ctx: &TperContext<'_>) -> impl Future<Output = Vec<Update>> + Send;
 }
 
 /// A command that needs to open or use tokenized sessions.
@@ -36,10 +36,7 @@ pub trait SessionCommand: Send + 'static {
     /// or [`LockingConfigSession`].
     type Session: AcquireSession;
 
-    fn run(
-        self,
-        ctx: &mut SessionContext<'_, Self::Session>,
-    ) -> impl Future<Output = Box<dyn UpdateDevice + Send>> + Send;
+    fn run(self, ctx: &mut SessionContext<'_, Self::Session>) -> impl Future<Output = Vec<Update>> + Send;
 }
 
 //------------------------------------------------------------------------------
@@ -89,8 +86,8 @@ impl<'a> DeviceListContext<'a> {
         }
         match self.host.open_device(&path).await {
             Ok(device) => {
-                let update_tx = DeviceUpdateTx::new(path.clone(), self.update_tx.clone());
-                let executor = DeviceExecutor::new(self.runtime.clone(), device, update_tx);
+                let update_tx = self.update_tx.clone();
+                let executor = DeviceExecutor::new(self.runtime.clone(), path.clone(), device, update_tx);
                 self.devices.insert(path, Some(executor));
                 Ok(())
             }
@@ -124,13 +121,18 @@ impl<'a> DeviceListContext<'a> {
 //------------------------------------------------------------------------------
 
 pub struct TperContext<'a> {
+    path: &'a Path,
     device: &'a Device,
-    update_tx: &'a DeviceUpdateTx,
+    update_tx: &'a UpdateTx,
 }
 
 impl<'a> TperContext<'a> {
-    pub fn new(device: &'a Device, update_tx: &'a DeviceUpdateTx) -> Self {
-        Self { device, update_tx }
+    pub fn new(path: &'a Path, device: &'a Device, update_tx: &'a UpdateTx) -> Self {
+        Self { path, device, update_tx }
+    }
+
+    pub fn path(&self) -> &'a Path {
+        self.path
     }
 
     pub fn device(&self) -> &'a Device {
@@ -139,8 +141,8 @@ impl<'a> TperContext<'a> {
 
     /// Send an update to the UI. Use this for updated while the the command is
     /// in flight, like command progress.
-    pub async fn update(&self, update: impl UpdateDevice + Send + 'static) {
-        self.update_tx.send(update.boxed()).await;
+    pub async fn update(&self, update: Update) {
+        let _: Result<_, _> = self.update_tx.send(update).await;
     }
 }
 
@@ -149,14 +151,19 @@ impl<'a> TperContext<'a> {
 //------------------------------------------------------------------------------
 
 pub struct SessionContext<'a, S> {
+    path: &'a Path,
     device: &'a Device,
     session: Result<&'a mut S, Error>,
-    update_tx: &'a DeviceUpdateTx,
+    update_tx: &'a UpdateTx,
 }
 
 impl<'a, S> SessionContext<'a, S> {
-    pub fn new(device: &'a Device, session: Result<&'a mut S, Error>, update_tx: &'a DeviceUpdateTx) -> Self {
-        Self { device, session, update_tx }
+    pub fn new(path: &'a Path, device: &'a Device, session: Result<&'a mut S, Error>, update_tx: &'a UpdateTx) -> Self {
+        Self { path, device, session, update_tx }
+    }
+
+    pub fn path(&self) -> &'a Path {
+        self.path
     }
 
     pub fn device(&self) -> &'a Device {
@@ -169,8 +176,8 @@ impl<'a, S> SessionContext<'a, S> {
 
     /// Send an update to the UI. Use this for updated while the the command is
     /// in flight, like command progress.
-    pub async fn update(&self, update: impl UpdateDevice + Send + 'static) {
-        self.update_tx.send(Box::new(update)).await;
+    pub async fn update(&self, update: Update) {
+        let _: Result<_, _> = self.update_tx.send(update).await;
     }
 }
 
@@ -221,20 +228,6 @@ pub enum Command {
     Session(PathBuf, Box<dyn ExecuteSession>),
 }
 
-impl Command {
-    pub fn device_list(command: impl DeviceListCommand) -> Self {
-        Self::DeviceList(Box::new(command))
-    }
-
-    pub fn tper(device: PathBuf, command: impl TperCommand) -> Self {
-        Self::Tper(device, Box::new(command))
-    }
-
-    pub fn session(device: PathBuf, command: impl SessionCommand) -> Self {
-        Self::Session(device, Box::new(command))
-    }
-}
-
 pub type CommandTx = async_channel::Sender<Command>;
 pub type CommandRx = async_channel::Receiver<Command>;
 
@@ -252,29 +245,31 @@ impl<C: DeviceListCommand> ExecuteDeviceList for C {
 
 #[async_trait]
 pub trait ExecuteTper: Send {
-    async fn execute(self: Box<Self>, device: &Device, update_tx: &DeviceUpdateTx);
+    async fn execute(self: Box<Self>, path: &Path, device: &Device, update_tx: &UpdateTx);
 }
 
 #[async_trait]
 impl<C: TperCommand> ExecuteTper for C {
-    async fn execute(self: Box<Self>, device: &Device, update_tx: &DeviceUpdateTx) {
-        let ctx = TperContext::new(device, update_tx);
-        let update = (*self).run(&ctx).await;
-        update_tx.send(update).await;
+    async fn execute(self: Box<Self>, path: &Path, device: &Device, update_tx: &UpdateTx) {
+        let ctx = TperContext::new(path, device, update_tx);
+        for update in (*self).run(&ctx).await {
+            let _: Result<_, _> = update_tx.send(update).await;
+        }
     }
 }
 
 #[async_trait]
 pub trait ExecuteSession: Send {
-    async fn execute(self: Box<Self>, device: &Device, session: &mut Session, update_tx: &DeviceUpdateTx);
+    async fn execute(self: Box<Self>, path: &Path, device: &Device, session: &mut Session, update_tx: &UpdateTx);
 }
 
 #[async_trait]
 impl<C: SessionCommand> ExecuteSession for C {
-    async fn execute(self: Box<Self>, device: &Device, session: &mut Session, update_tx: &DeviceUpdateTx) {
+    async fn execute(self: Box<Self>, path: &Path, device: &Device, session: &mut Session, update_tx: &UpdateTx) {
         let session = C::Session::acquire(device, session).await;
-        let mut ctx = SessionContext::new(device, session, update_tx);
-        let update = (*self).run(&mut ctx).await;
-        update_tx.send(update).await;
+        let mut ctx = SessionContext::new(path, device, session, update_tx);
+        for update in (*self).run(&mut ctx).await {
+            let _: Result<_, _> = update_tx.send(update).await;
+        }
     }
 }
