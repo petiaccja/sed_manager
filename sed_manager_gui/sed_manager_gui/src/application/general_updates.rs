@@ -48,13 +48,11 @@ where
 // Follow-up commands
 //------------------------------------------------------------------------------
 
-pub struct NextCommand {
-    pub command: Command,
-}
+pub struct NextCommand(pub Command);
 
 impl UpdateGeneral for NextCommand {
     fn apply(self: Box<Self>, ctx: &mut UpdateContext) {
-        ctx.enqueue(self.command)
+        ctx.enqueue(self.0)
     }
 }
 

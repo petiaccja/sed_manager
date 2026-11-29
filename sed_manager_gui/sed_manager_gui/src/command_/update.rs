@@ -11,8 +11,8 @@ use sed_manager::DeviceSpec;
 use sed_manager_gui_slint as ui;
 use slint::ToSharedString;
 
-use crate::command_::Command;
 use crate::associative_model::AssociativeModel;
+use crate::command_::Command;
 use crate::toast::ToastQueue;
 
 //------------------------------------------------------------------------------
@@ -99,5 +99,18 @@ impl UpdateContext {
 
     pub fn enqueue(&mut self, command: Command) {
         self.enqueued.push(command);
+    }
+}
+
+pub trait IntoDeviceUpdate {
+    fn into_update(self, path: impl Into<PathBuf>) -> Update;
+}
+
+impl<T> IntoDeviceUpdate for T
+where
+    T: UpdateDevice + Send + 'static,
+{
+    fn into_update(self, path: impl Into<PathBuf>) -> Update {
+        Update::Device(path.into(), Box::new(self) as _)
     }
 }

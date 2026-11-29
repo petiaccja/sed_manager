@@ -13,7 +13,7 @@ use sed_manager::{Device, Host, LockingConfigSession, SetupSession};
 
 use crate::Error;
 use crate::command_::command_executor::DeviceExecutor;
-use crate::command_::update::{Update, UpdateDevice, UpdateDeviceList, UpdateTx};
+use crate::command_::update::{Update, UpdateTx};
 use crate::session::Session;
 
 //------------------------------------------------------------------------------
@@ -47,7 +47,7 @@ pub struct DeviceListContext<'a> {
     runtime: &'a Arc<PolyRuntime>,
     host: &'a Host,
     /// All known devices. `None` means the device is known, but opening it failed.
-    devices: &'a mut HashMap<PathBuf, Option<DeviceExecutor>>,
+    devices_list: &'a mut HashMap<PathBuf, Option<DeviceExecutor>>,
     update_tx: &'a UpdateTx,
 }
 
@@ -55,64 +55,30 @@ impl<'a> DeviceListContext<'a> {
     pub fn new(
         runtime: &'a Arc<PolyRuntime>,
         host: &'a Host,
-        devices: &'a mut HashMap<PathBuf, Option<DeviceExecutor>>,
+        devices_list: &'a mut HashMap<PathBuf, Option<DeviceExecutor>>,
         update_tx: &'a UpdateTx,
     ) -> Self {
-        Self { runtime, host, devices, update_tx }
+        Self { runtime, host, devices_list, update_tx }
     }
 
-    /// Query the host system for the paths of all storage devices.
-    pub async fn list_devices(&self) -> Result<Vec<PathBuf>, Error> {
-        self.host.list_devices().await.map_err(Into::into)
+    pub fn host(&self) -> &'a Host {
+        self.host
     }
 
-    /// The paths of all known devices, including those that failed to open.
-    pub fn known_devices(&self) -> Vec<PathBuf> {
-        self.devices.keys().cloned().collect()
+    pub fn runtime(&self) -> Arc<PolyRuntime> {
+        self.runtime.clone()
     }
 
-    /// Whether the device is known, including if it failed to open.
-    pub fn is_known(&self, path: &Path) -> bool {
-        self.devices.contains_key(path)
+    pub fn update_tx(&self) -> UpdateTx {
+        self.update_tx.clone()
     }
 
-    /// Open the device and start executing its commands.
-    ///
-    /// The device becomes known even if opening it fails, so that a later
-    /// [`close`](Self::close) can forget it.
-    pub async fn open(&mut self, path: PathBuf) -> Result<(), Error> {
-        if let Some(Some(_)) = self.devices.get(&path) {
-            return Ok(());
-        }
-        match self.host.open_device(&path).await {
-            Ok(device) => {
-                let update_tx = self.update_tx.clone();
-                let executor = DeviceExecutor::new(self.runtime.clone(), path.clone(), device, update_tx);
-                self.devices.insert(path, Some(executor));
-                Ok(())
-            }
-            Err(err) => {
-                self.devices.insert(path, None);
-                Err(err.into())
-            }
-        }
+    pub fn device_list<'b>(&'b mut self) -> &'b mut HashMap<PathBuf, Option<DeviceExecutor>> {
+        self.devices_list
     }
 
-    /// Close the device and forget it.
-    ///
-    /// Waits for all commands queued on the device to finish.
-    pub async fn close(&mut self, path: &Path) {
-        if let Some(Some(executor)) = self.devices.remove(path) {
-            executor.close().await;
-        }
-    }
-
-    pub async fn update(&self, update: impl UpdateDeviceList + Send + 'static) {
-        let _: Result<_, _> = self.update_tx.send(Update::DeviceList(Box::new(update))).await;
-    }
-
-    pub async fn update_device(&self, path: PathBuf, update: impl UpdateDevice + Send + 'static) {
-        let _: Result<_, _> = self.update_tx.send(Update::Device(path, Box::new(update))).await;
+    pub async fn update(&self, update: impl Into<Update>) {
+        let _: Result<_, _> = self.update_tx.send(update.into()).await;
     }
 }
 
