@@ -8,6 +8,7 @@ pub mod app;
 pub mod associative_model;
 mod busy;
 mod command;
+mod command_;
 mod device_list;
 mod diff_model;
 mod error;

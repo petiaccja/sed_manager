@@ -11,9 +11,9 @@ use sed_manager_gui_slint as ui;
 use slint::ToSharedString as _;
 
 use crate::Error;
-use crate::application::command::{DeviceListCommand, DeviceListContext};
-use crate::application::update::{UpdateContext, UpdateDevice, UpdateDeviceList};
 use crate::associative_model::AssociativeModel;
+use crate::command_::{DeviceListCommand, DeviceListContext};
+use crate::command_::{UpdateContext, UpdateDevice, UpdateDeviceList};
 
 //------------------------------------------------------------------------------
 // Commands

@@ -12,8 +12,8 @@ use sed_async::PolyRuntime;
 use sed_manager::{Device, Host, LockingConfigSession, SetupSession};
 
 use crate::Error;
-use crate::application::command_executor::DeviceExecutor;
-use crate::application::update::{Update, UpdateDevice, UpdateDeviceList, UpdateTx};
+use crate::command_::command_executor::DeviceExecutor;
+use crate::command_::update::{Update, UpdateDevice, UpdateDeviceList, UpdateTx};
 use crate::session::Session;
 
 //------------------------------------------------------------------------------

@@ -3,7 +3,7 @@ use sed_manager_gui_slint as ui;
 use sed_packet::discovery::Discovery;
 
 use crate::{
-    application::update::{UpdateContext, UpdateDevice},
+    command_::{UpdateContext, UpdateDevice},
     ui_conv::IntoUi as _,
 };
 

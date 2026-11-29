@@ -8,12 +8,10 @@ use sed_packet::MaxBytes;
 use slint::SharedString;
 
 use crate::Error;
-use crate::application::command::{Command, SessionCommand, SessionContext, TperCommand};
 use crate::application::device_updates::UpdateDiscovery;
-use crate::application::update::{NextCommand, Toast, Update};
+use crate::application::general_updates::{NextCommand, Toast};
+use crate::command_::{Command, SessionCommand, SessionContext, TperCommand, TperContext, Update};
 use crate::error::InputError;
-
-use super::command::TperContext;
 
 //------------------------------------------------------------------------------
 // Discover
