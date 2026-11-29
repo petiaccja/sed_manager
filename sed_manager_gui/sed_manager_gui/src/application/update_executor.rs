@@ -39,6 +39,7 @@ impl UpdateExecutor {
                         device_list.set(&path, device);
                     }
                 }
+                Update::General(update) => update.apply(&mut ctx),
             }
             for command in ctx.into_enqueued() {
                 let _: Result<_, _> = command_tx.try_send(command);
