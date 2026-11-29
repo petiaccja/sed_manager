@@ -8,9 +8,9 @@ use sed_packet::MaxBytes;
 use slint::SharedString;
 
 use crate::Error;
-use crate::application::device_updates::UpdateDiscovery;
+use crate::application::device_updates::SetDiscovery;
 use crate::application::general_updates::{NextCommand, Toast};
-use crate::command_::{Command, SessionCommand, SessionContext, TperCommand, TperContext, Update};
+use crate::command_::{Command, IntoDeviceUpdate, SessionCommand, SessionContext, TperCommand, TperContext, Update};
 use crate::error::InputError;
 
 //------------------------------------------------------------------------------
@@ -23,7 +23,7 @@ impl TperCommand for Discover {
     async fn run(self, ctx: &TperContext<'_>) -> Vec<Update> {
         let result = ctx.device().discover().await;
         match result {
-            Ok(discovery) => vec![Update::device(ctx.path(), UpdateDiscovery { discovery })],
+            Ok(discovery) => vec![SetDiscovery(discovery).into_update(ctx.path())],
             Err(err) => vec![Toast::error("L0 discovery failed", err).into()].into(),
         }
     }
@@ -58,7 +58,7 @@ impl SessionCommand for TakeOwnership {
         match result {
             Ok(_) => vec![
                 Toast::success("Taken ownership", "").into(),
-                NextCommand { command: Command::Tper(ctx.path().to_owned(), Box::new(Discover)) }.into(),
+                NextCommand(Command::Tper(ctx.path().to_owned(), Box::new(Discover))).into(),
             ],
             Err(err) => vec![Toast::error("Couldn't take ownership", err).into()],
         }

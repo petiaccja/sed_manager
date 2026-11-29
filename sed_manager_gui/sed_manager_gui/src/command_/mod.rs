@@ -7,4 +7,6 @@ pub use command::{
     Command, DeviceListCommand, DeviceListContext, SessionCommand, SessionContext, TperCommand, TperContext,
 };
 
-pub use update::{Update, UpdateContext, UpdateDevice, UpdateDeviceList, UpdateGeneral};
+pub use command_executor::{CommandExecutor, DeviceExecutor};
+
+pub use update::{IntoDeviceUpdate, Update, UpdateContext, UpdateDevice, UpdateDeviceList, UpdateGeneral};
