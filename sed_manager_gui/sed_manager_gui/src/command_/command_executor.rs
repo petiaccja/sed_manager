@@ -12,8 +12,8 @@ use sed_async::{PolyJoinHandle, PolyRuntime, Runtime};
 use sed_manager::{Device, Host};
 use tracing::warn;
 
-use crate::application::command::{Command, CommandTx, DeviceListContext, ExecuteSession, ExecuteTper};
-use crate::application::update::UpdateTx;
+use crate::command_::command::{Command, CommandTx, DeviceListContext, ExecuteSession, ExecuteTper};
+use crate::command_::update::UpdateTx;
 use crate::session::Session;
 
 /// Executes commands triggered by UI callbacks.

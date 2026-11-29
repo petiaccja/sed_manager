@@ -3,11 +3,8 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-pub mod command;
-pub mod command_executor;
 pub mod device_list;
 pub mod device_updates;
-pub mod locking_config_session;
+mod general_updates;
+pub mod locking_session_commands;
 pub mod setup_session_commands;
-pub mod update;
-pub mod update_executor;

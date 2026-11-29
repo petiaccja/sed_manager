@@ -7,9 +7,9 @@ use std::{path::PathBuf, rc::Rc};
 
 use sed_manager_gui_slint as ui;
 
-use crate::application::command::CommandTx;
-use crate::application::update::{UpdateContext, UpdateRx};
 use crate::associative_model::AssociativeModel;
+use crate::command_::command::CommandTx;
+use crate::command_::update::{UpdateContext, UpdateRx};
 use crate::toast::ToastQueue;
 
 use super::update::Update;
