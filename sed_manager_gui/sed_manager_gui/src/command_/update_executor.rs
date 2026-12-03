@@ -6,6 +6,7 @@
 use std::{path::PathBuf, rc::Rc};
 
 use sed_manager_gui_slint as ui;
+use slint::{ModelExt as _, ModelRc, SharedString};
 
 use crate::associative_model::AssociativeModel;
 use crate::command_::command::CommandTx;
@@ -24,6 +25,16 @@ pub struct UpdateExecutor {
 impl UpdateExecutor {
     pub fn new(toast_queue: Rc<ToastQueue>, update_rx: UpdateRx, command_tx: CommandTx) -> Self {
         Self { device_list: AssociativeModel::new(), toast_queue, update_rx, command_tx }
+    }
+
+    pub fn model(&self) -> ModelRc<ui::Device> {
+        fn key(identity: &ui::Identity) -> (bool, &SharedString, &SharedString) {
+            (!identity.security_commands, &identity.name, &identity.serial)
+        }
+
+        let model = self.device_list.inner();
+        let sorted_model = model.sort_by(|lhs, rhs| key(&lhs.identity).cmp(&key(&rhs.identity)));
+        Rc::from(sorted_model).into()
     }
 
     pub async fn execute_updates(self) {

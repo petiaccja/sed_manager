@@ -189,6 +189,8 @@ impl AcquireSession for LockingConfigSession {
 //------------------------------------------------------------------------------
 
 pub enum Command {
+    /// Terminate the command executor task.
+    Close,
     DeviceList(Box<dyn ExecuteDeviceList>),
     Tper(PathBuf, Box<dyn ExecuteTper>),
     Session(PathBuf, Box<dyn ExecuteSession>),

@@ -1,11 +1,9 @@
-use std::path::PathBuf;
-
 use sed_manager::DeviceSpec;
 use sed_manager_gui_slint as ui;
 use sed_packet::discovery::Discovery;
 
 use crate::{
-    command_::{Update, UpdateContext, UpdateDevice},
+    command_::{UpdateContext, UpdateDevice},
     ui_conv::IntoUi as _,
 };
 

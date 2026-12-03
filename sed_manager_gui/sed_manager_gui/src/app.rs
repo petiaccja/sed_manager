@@ -62,7 +62,7 @@ impl App {
 
         let view_model = Rc::from(Self {
             ui: ui.clone_strong(),
-            toast_queue: notification_queue,
+            toast_queue,
             device_list: Rc::new(RwLock::new(device_list)),
             host,
             runtime: Arc::new(runtime),

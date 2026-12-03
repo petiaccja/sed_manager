@@ -12,7 +12,7 @@ use sed_async::{PolyJoinHandle, PolyRuntime, Runtime};
 use sed_manager::{Device, Host};
 use tracing::warn;
 
-use crate::command_::command::{Command, CommandTx, DeviceListContext, ExecuteSession, ExecuteTper};
+use crate::command_::command::{Command, CommandRx, CommandTx, DeviceListContext, ExecuteSession, ExecuteTper};
 use crate::command_::update::UpdateTx;
 use crate::session::Session;
 
@@ -34,40 +34,29 @@ use crate::session::Session;
 /// These rules ensure that commands don't interfere with each other, but it
 /// still allows for interrupting session commands via a stack reset.
 pub struct CommandExecutor {
+    runtime: Arc<PolyRuntime>,
+    host: Host,
     command_tx: CommandTx,
-    task: PolyJoinHandle<()>,
+    command_rx: CommandRx,
+    update_tx: UpdateTx,
 }
 
 impl CommandExecutor {
     pub fn new(runtime: Arc<PolyRuntime>, host: Host, update_tx: UpdateTx) -> Self {
         let (command_tx, command_rx) = async_channel::unbounded();
-        let task = runtime.clone().spawn(Self::execute_commands(runtime, host, command_rx, update_tx));
-        Self { command_tx, task }
+        Self { runtime, host, command_tx, command_rx, update_tx }
     }
 
     pub fn sender(&self) -> CommandTx {
         self.command_tx.clone()
     }
 
-    pub fn submit(&self, command: Command) {
-        let _: Result<_, _> = self.command_tx.try_send(command);
-    }
-
-    pub async fn close(self) {
-        let Self { command_tx, task } = self;
-        drop(command_tx);
-        let _: Result<_, _> = task.await;
-    }
-
-    async fn execute_commands(
-        runtime: Arc<PolyRuntime>,
-        host: Host,
-        command_rx: async_channel::Receiver<Command>,
-        update_tx: UpdateTx,
-    ) {
+    pub async fn execute_commands(self) {
+        let Self { runtime, host, command_tx: _, command_rx, update_tx } = self;
         let mut devices: HashMap<PathBuf, Option<DeviceExecutor>> = HashMap::new();
         while let Ok(command) = command_rx.recv().await {
             match command {
+                Command::Close => break,
                 Command::DeviceList(command) => {
                     let mut ctx = DeviceListContext::new(&runtime, &host, &mut devices, &update_tx);
                     command.execute(&mut ctx).await;
