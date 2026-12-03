@@ -6,21 +6,14 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use sed_manager::DeviceSpec;
 use sed_manager_gui_slint as ui;
 use slint::ToSharedString as _;
 
-use crate::Error;
 use crate::application::device_list_updates::{AddDevice, RemoveDevice};
 use crate::application::device_updates::SetDeviceStatus;
 use crate::application::general_updates::{NextCommand, Toast};
 use crate::application::setup_session_commands::Discover;
-use crate::associative_model::AssociativeModel;
-use crate::command_::{
-    Command, DeviceExecutor, DeviceListCommand, DeviceListContext, IntoDeviceUpdate as _, Update, UpdateContext,
-    UpdateDevice, UpdateDeviceList,
-};
-use crate::ui_conv::IntoBackend;
+use crate::command_::{Command, DeviceExecutor, DeviceListCommand, DeviceListContext, IntoDeviceUpdate as _};
 
 /// Get a fresh list of storage devices on the host. Newly attached devices are
 /// opened, detached devices are closed.
@@ -38,7 +31,7 @@ impl DeviceListCommand for ScanDevices {
         };
 
         // Filter non-unicode devices.
-        for non_unicode in paths.extract_if(|path| path == path.to_string_lossy().as_ref()) {
+        for non_unicode in paths.extract_if(|path| path != path.to_string_lossy().as_ref()) {
             let non_unicode = non_unicode.to_string_lossy();
             ctx.update(Toast::warning(
                 "Non-unicode device path ignored",
@@ -51,7 +44,7 @@ impl DeviceListCommand for ScanDevices {
         #[cfg(not(any(debug_assertions, feature = "virtual_device")))]
         {
             use sed_manager::VIRTUAL_DEVICE_DIR;
-            new_paths.retain(|path| !path.parent().is_some_and(|dir| dir == VIRTUAL_DEVICE_DIR));
+            paths.retain(|path| !path.parent().is_some_and(|dir| dir == VIRTUAL_DEVICE_DIR));
         };
 
         // Remove devices that no longer show up.
@@ -64,29 +57,25 @@ impl DeviceListCommand for ScanDevices {
         }
 
         // Add devices that have newly appeared.
-        let added: Vec<_> = paths.into_iter().filter(|path| ctx.device_list().contains_key(path)).collect();
+        let added: Vec<_> = paths.into_iter().filter(|path| !ctx.device_list().contains_key(path)).collect();
         for path in added {
-            match ctx.host().open_device(&path).await {
+            // Try to open the device.
+            let (device_executor, device_status) = match ctx.host().open_device(&path).await {
                 Ok(device) => {
-                    let runtime = ctx.runtime();
-                    let update_tx = ctx.update_tx();
-                    ctx.device_list()
-                        .insert(path.clone(), Some(DeviceExecutor::new(runtime, path.clone(), device, update_tx)));
-                    ctx.update(
-                        SetDeviceStatus(ui::Status { outcome: ui::Outcome::Success, ..Default::default() })
-                            .into_update(path.clone()),
-                    )
-                    .await;
-                    ctx.update(NextCommand(Command::Tper(path, Box::new(Discover)))).await;
+                    let executor = Some(DeviceExecutor::new(ctx.runtime(), path.clone(), device, ctx.update_tx()));
+                    let status = ui::Status { outcome: ui::Outcome::Success, ..Default::default() };
+                    (executor, status)
                 }
-                Err(err) => {
-                    ctx.device_list().insert(path.clone(), None);
-                    ctx.update(
-                        SetDeviceStatus(ui::Status { message: err.to_shared_string(), outcome: ui::Outcome::Error })
-                            .into_update(path),
-                    )
-                    .await;
-                }
+                Err(err) => (None, ui::Status { message: err.to_shared_string(), outcome: ui::Outcome::Error }),
+            };
+
+            // Send out UI updates based on the opening result.
+            let is_open = device_executor.is_some();
+            ctx.device_list().insert(path.clone(), device_executor);
+            ctx.update(AddDevice(path.clone())).await;
+            ctx.update(SetDeviceStatus(device_status).into_update(path.clone())).await;
+            if is_open {
+                ctx.update(NextCommand(Command::Tper(path, Box::new(Discover)))).await;
             }
         }
     }
