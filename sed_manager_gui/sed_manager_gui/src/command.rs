@@ -10,7 +10,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use async_lock::RwLock;
-use sed_async::{PolyRuntime, Runtime as _};
 use sed_manager::{Device, DeviceSpec};
 use sed_manager_gui_slint as ui;
 use slint::EventLoopError;
@@ -26,16 +25,16 @@ use crate::toast::ToastQueue;
 // Command initial
 //------------------------------------------------------------------------------
 
-pub struct Command {
-    runtime: Arc<PolyRuntime>,
+pub struct Command<Runtime: sed_async::Runtime> {
+    runtime: Arc<Runtime>,
     device_list: Rc<RwLock<DeviceList>>,
     toast_queue: Rc<ToastQueue>,
     success_msg: Option<String>,
     error_msg: Option<String>,
 }
 
-impl Command {
-    pub fn new(runtime: Arc<PolyRuntime>, device_list: Rc<RwLock<DeviceList>>, toast_queue: Rc<ToastQueue>) -> Self {
+impl<Runtime: sed_async::Runtime> Command<Runtime> {
+    pub fn new(runtime: Arc<Runtime>, device_list: Rc<RwLock<DeviceList>>, toast_queue: Rc<ToastQueue>) -> Self {
         Self { runtime, device_list, toast_queue, success_msg: None, error_msg: None }
     }
 
@@ -72,7 +71,11 @@ impl Command {
         }
     }
 
-    pub fn on_device_entry<RunFn, Output>(self, device: PathBuf, run_fn: RunFn) -> CommandOnDeviceEntry<RunFn, Output>
+    pub fn on_device_entry<RunFn, Output>(
+        self,
+        device: PathBuf,
+        run_fn: RunFn,
+    ) -> CommandOnDeviceEntry<Runtime, RunFn, Output>
     where
         RunFn: for<'x> OnDeviceEntryRunFn<'x, Output = Result<Output, Error>> + Send + 'static,
         for<'x> <RunFn as OnDeviceEntryRunFn<'x>>::Future: Send,
@@ -93,7 +96,7 @@ impl Command {
         }
     }
 
-    pub fn on_device<RunFn, Output>(self, device_id: PathBuf, run_fn: RunFn) -> CommandOnDevice<RunFn, Output>
+    pub fn on_device<RunFn, Output>(self, device_id: PathBuf, run_fn: RunFn) -> CommandOnDevice<Runtime, RunFn, Output>
     where
         RunFn: for<'x> OnDeviceRunFn<'x, Output = Result<Output, Error>> + Send + 'static,
         for<'x> <RunFn as OnDeviceRunFn<'x>>::Future: Send,
@@ -114,7 +117,11 @@ impl Command {
         }
     }
 
-    pub fn on_session<RunFn, Output>(self, device_id: PathBuf, run_fn: RunFn) -> CommandOnSession<RunFn, Output>
+    pub fn on_session<RunFn, Output>(
+        self,
+        device_id: PathBuf,
+        run_fn: RunFn,
+    ) -> CommandOnSession<Runtime, RunFn, Output>
     where
         RunFn: for<'x> OnSessionRunFn<'x, Output = Result<Output, Error>> + Send + 'static,
         for<'x> <RunFn as OnSessionRunFn<'x>>::Future: Send,
@@ -263,8 +270,8 @@ where
 //------------------------------------------------------------------------------
 // Command on device
 //------------------------------------------------------------------------------
-pub struct CommandOnDeviceEntry<RunFn, Output> {
-    runtime: Arc<PolyRuntime>,
+pub struct CommandOnDeviceEntry<Runtime, RunFn, Output> {
+    runtime: Arc<Runtime>,
     device_list: Rc<RwLock<DeviceList>>,
     toast_queue: Rc<ToastQueue>,
     device_id: PathBuf,
@@ -276,7 +283,7 @@ pub struct CommandOnDeviceEntry<RunFn, Output> {
     error_msg: Option<String>,
 }
 
-impl<RunFn, Output> CommandOnDeviceEntry<RunFn, Output>
+impl<Runtime: sed_async::Runtime + 'static, RunFn, Output> CommandOnDeviceEntry<Runtime, RunFn, Output>
 where
     RunFn: for<'x> OnDeviceEntryRunFn<'x, Output = Result<Output, Error>> + Send + 'static,
     for<'x> <RunFn as OnDeviceEntryRunFn<'x>>::Future: Send,
@@ -382,8 +389,8 @@ fn process_result<Output>(
 // Command on Tper
 //------------------------------------------------------------------------------
 
-pub struct CommandOnDevice<RunFn, Output> {
-    runtime: Arc<PolyRuntime>,
+pub struct CommandOnDevice<Runtime, RunFn, Output> {
+    runtime: Arc<Runtime>,
     device_list: Rc<RwLock<DeviceList>>,
     toast_queue: Rc<ToastQueue>,
     device_id: PathBuf,
@@ -395,7 +402,7 @@ pub struct CommandOnDevice<RunFn, Output> {
     error_msg: Option<String>,
 }
 
-impl<RunFn, Output> CommandOnDevice<RunFn, Output>
+impl<Runtime: sed_async::Runtime + 'static, RunFn, Output> CommandOnDevice<Runtime, RunFn, Output>
 where
     RunFn: for<'x> OnDeviceRunFn<'x, Output = Result<Output, Error>> + Send + 'static,
     for<'x> <RunFn as OnDeviceRunFn<'x>>::Future: Send,
@@ -495,8 +502,8 @@ where
 // Command on session
 //------------------------------------------------------------------------------
 
-pub struct CommandOnSession<RunFn, Output> {
-    runtime: Arc<PolyRuntime>,
+pub struct CommandOnSession<Runtime, RunFn, Output> {
+    runtime: Arc<Runtime>,
     device_list: Rc<RwLock<DeviceList>>,
     toast_queue: Rc<ToastQueue>,
     device_id: PathBuf,
@@ -508,7 +515,7 @@ pub struct CommandOnSession<RunFn, Output> {
     error_msg: Option<String>,
 }
 
-impl<RunFn, Output> CommandOnSession<RunFn, Output>
+impl<Runtime: sed_async::Runtime + 'static, RunFn, Output> CommandOnSession<Runtime, RunFn, Output>
 where
     RunFn: for<'x> OnSessionRunFn<'x, Output = Result<Output, Error>> + Send + 'static,
     for<'x> <RunFn as OnSessionRunFn<'x>>::Future: Send,

@@ -14,7 +14,7 @@ use pin_project::pin_project;
 use slint::EventLoopError;
 
 use crate::Runtime;
-use crate::runtime::{JoinError, ShutdownError, TimeoutError};
+use crate::runtime::{JoinError, TimeoutError, Timer};
 use crate::sync_wrapper::SyncWrapper;
 
 #[derive(Debug)]
@@ -22,10 +22,7 @@ pub struct SlintRuntime;
 
 impl Runtime for SlintRuntime {
     type JoinHandle<T> = SlintJoinHandle<T>;
-    type Sleep = SlintSleep;
-    type SleepUntil = SlintSleep;
-    type Timeout<F: Future> = SlintTimeout<F>;
-    type TimeoutAt<F: Future> = SlintTimeout<F>;
+    type Timer = SlintTimer;
 
     // Spawns `f` on the runtime, blocks the current thread until it finishies,
     // and returns the result of the spawned future.
@@ -61,17 +58,16 @@ impl Runtime for SlintRuntime {
             Err(error) => panic!("the event loop is not running: {error}"),
         }
     }
+}
 
-    /// Returns [`ShutdownError::ProxyRuntime`] and does not modify the runtime.
-    fn shutdown(self, _duration: Duration) -> Result<(), ShutdownError> {
-        Err(ShutdownError::ProxyRuntime)
-    }
+#[derive(Debug)]
+pub struct SlintTimer;
 
-    async fn yield_now(&self) {
-        // Slint does not seem to have a yield equivalent.
-    }
+impl Timer for SlintTimer {
+    type Sleep = SlintSleep;
+    type SleepUntil = SlintSleep;
 
-    fn sleep(&self, duration: Duration) -> Self::Sleep {
+    fn sleep(duration: Duration) -> Self::Sleep {
         let (tx, rx) = oneshot::async_channel();
         if duration == Duration::ZERO {
             let _ = tx.send(());
@@ -89,34 +85,9 @@ impl Runtime for SlintRuntime {
         SlintSleep { elapsed: rx }
     }
 
-    fn sleep_until(&self, time: Instant) -> Self::SleepUntil {
+    fn sleep_until(time: Instant) -> Self::SleepUntil {
         let duration = time.saturating_duration_since(Instant::now());
-        self.sleep(duration)
-    }
-
-    fn timeout<F>(&self, duration: Duration, future: F) -> Self::Timeout<F>
-    where
-        F: Future,
-    {
-        let (tx, rx) = oneshot::async_channel();
-        let invoke_result = slint::invoke_from_event_loop(move || {
-            slint::Timer::single_shot(duration, move || {
-                let _ = tx.send(());
-            })
-        });
-        match invoke_result {
-            Ok(_) => (),
-            Err(error) => panic!("the event loop is not running: {error}"),
-        };
-        SlintTimeout { timeout: rx, future }
-    }
-
-    fn timeout_at<F>(&self, time: Instant, future: F) -> Self::TimeoutAt<F>
-    where
-        F: Future,
-    {
-        let duration = time.saturating_duration_since(Instant::now());
-        self.timeout(duration, future)
+        Self::sleep(duration)
     }
 }
 
@@ -128,6 +99,9 @@ pub enum SlintJoinHandle<T> {
     ),
     Join(#[pin] slint::JoinHandle<Result<T, Box<dyn Any + Send>>>),
 }
+
+// SAFETY: slint::JoinHandle implements `Send`.
+unsafe impl<T: Send> Send for SlintJoinHandle<T> {}
 
 impl<T> Future for SlintJoinHandle<T> {
     type Output = Result<T, JoinError>;
@@ -266,7 +240,7 @@ mod tests {
         let (tx, rx) = oneshot::channel();
         runtime.clone().spawn(async move {
             let start = Instant::now();
-            let _ = runtime.sleep(Duration::from_millis(32)).await;
+            let _ = SlintTimer::sleep(Duration::from_millis(32)).await;
             let end = Instant::now();
             let _ = tx.send(end - start);
         });
@@ -281,7 +255,7 @@ mod tests {
         let (tx, rx) = oneshot::channel();
         runtime.clone().spawn(async move {
             let start = Instant::now();
-            let _ = runtime.sleep_until(start + Duration::from_millis(32)).await;
+            let _ = SlintTimer::sleep_until(start + Duration::from_millis(32)).await;
             let end = Instant::now();
             let _ = tx.send(end - start);
         });
@@ -295,7 +269,7 @@ mod tests {
         let runtime = Arc::new(SlintRuntime);
         let (tx, rx) = oneshot::channel();
         runtime.clone().spawn(async move {
-            let result = runtime.timeout(Duration::from_millis(16), async {}).await;
+            let result = SlintTimer::timeout(Duration::from_millis(16), async {}).await;
             let _ = tx.send(result);
         });
         assert_that!(rx.recv_timeout(Duration::from_secs(5)), ok(ok(eq(&()))));
@@ -308,11 +282,10 @@ mod tests {
         let runtime = Arc::new(SlintRuntime);
         let (tx, rx) = oneshot::channel();
         runtime.clone().spawn(async move {
-            let result = runtime
-                .timeout(Duration::from_millis(16), async {
-                    std::future::pending::<()>().await;
-                })
-                .await;
+            let result = SlintTimer::timeout(Duration::from_millis(16), async {
+                std::future::pending::<()>().await;
+            })
+            .await;
             let _ = tx.send(result);
         });
         assert_that!(rx.recv_timeout(Duration::from_secs(5)), ok(err(eq(&TimeoutError))));
@@ -325,7 +298,7 @@ mod tests {
         let runtime = Arc::new(SlintRuntime);
         let (tx, rx) = oneshot::channel();
         runtime.clone().spawn(async move {
-            let result = runtime.timeout_at(Instant::now() + Duration::from_millis(16), async {}).await;
+            let result = SlintTimer::timeout_at(Instant::now() + Duration::from_millis(16), async {}).await;
             let _ = tx.send(result);
         });
         assert_that!(rx.recv_timeout(Duration::from_secs(5)), ok(ok(eq(&()))));
@@ -338,11 +311,10 @@ mod tests {
         let runtime = Arc::new(SlintRuntime);
         let (tx, rx) = oneshot::channel();
         runtime.clone().spawn(async move {
-            let result = runtime
-                .timeout_at(Instant::now() + Duration::from_millis(16), async {
-                    std::future::pending::<()>().await;
-                })
-                .await;
+            let result = SlintTimer::timeout_at(Instant::now() + Duration::from_millis(16), async {
+                std::future::pending::<()>().await;
+            })
+            .await;
             let _ = tx.send(result);
         });
         assert_that!(rx.recv_timeout(Duration::from_secs(5)), ok(err(eq(&TimeoutError))));

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use clap::Parser;
-use sed_async::{PolyRuntime, TokioRuntime};
+use sed_async::TokioRuntime;
 use sed_manager::Host;
 use sed_manager_gui::app::App;
 use sed_manager_gui::telemetry::{init_telemetry, parse_log_filter};
@@ -35,8 +35,8 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
     let args = Args::parse();
     // Declared first so that it's dropped last, after the spans of the runtime's tasks have closed.
     let _otlp_flush_guard = init_telemetry(args.log_file, args.log_level.as_deref());
-    let runtime = Arc::new(PolyRuntime::Tokio(TokioRuntime::multi_threaded(Some(1))?));
-    let host = Arc::new(Host::new(runtime.clone()));
+    let runtime = TokioRuntime::multi_threaded(Some(1))?;
+    let host = Arc::new(Host::new());
     let ui = ui::MainWindow::new()?;
     let notification_queue = ToastQueue::new(ui.clone_strong());
     let main_app = App::new(ui.clone_strong(), notification_queue.clone(), host, runtime);
