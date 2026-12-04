@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use googletest::assert_that;
 use googletest::matchers::*;
-use sed_async::{PolyRuntime, TokioRuntime};
+use sed_async::Runtime;
+use sed_async::TokioRuntime;
 use sed_packet::com_id::ComIdExt;
 use sed_packet::discovery::LockingDescriptor;
 use sed_packet::token_stream::token::{Atom as _, MediumAtom};
@@ -35,9 +36,10 @@ fn spawn_session(
     sp: SecurityProviderRef,
     authority: Option<AuthorityRef>,
 ) -> (Session, JoinHandle<()>) {
-    let runtime = Arc::new(PolyRuntime::Tokio(TokioRuntime::current().unwrap()));
+    type Timer = <TokioRuntime as Runtime>::Timer;
+
     let session_id = device.insert_session(1, sp, authority).unwrap();
-    let (protocol, controller) = Protocol::new(BASE_COM_ID, ComIdExt(0), None, device.clone(), runtime, false);
+    let (protocol, controller) = Protocol::<Timer>::new(BASE_COM_ID, ComIdExt(0), None, device.clone(), false);
     let protocol = tokio::spawn(protocol.run());
 
     controller.spawn(session_id, SessionProperties::INITIAL_OPAL_FAMILY);
@@ -50,8 +52,8 @@ fn spawn_session(
 #[with_tracing]
 async fn session_lifetime() {
     let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
-    let runtime = Arc::new(PolyRuntime::Tokio(TokioRuntime::current().unwrap()));
-    let tper = Tper::connect(BASE_COM_ID, ComIdExt(0), None, device.clone(), runtime);
+    let runtime = TokioRuntime::current().unwrap();
+    let tper = Tper::connect(BASE_COM_ID, ComIdExt(0), None, device.clone(), &runtime);
     assert!(device.sessions(BASE_COM_ID, ComIdExt(0)).unwrap().is_empty());
 
     let session = tper.start_session(sp::ADMIN, None, None).await.unwrap();

@@ -4,14 +4,13 @@
 //L-----------------------------------------------------------------------------
 
 use std::any::Any;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 pub trait Runtime {
     type JoinHandle<T>: Future<Output = Result<T, JoinError>>;
-    type Sleep: Future<Output = ()>;
-    type SleepUntil: Future<Output = ()>;
-    type Timeout<F: Future>: Future<Output = Result<F::Output, TimeoutError>>;
-    type TimeoutAt<F: Future>: Future<Output = Result<F::Output, TimeoutError>>;
+    type Timer: Timer;
 
     fn block_on<F>(&self, f: F) -> F::Output
     where
@@ -22,22 +21,29 @@ pub trait Runtime {
     where
         F: Future + Send + 'static,
         F::Output: Send + 'static;
+}
 
-    fn shutdown(self, duration: Duration) -> Result<(), ShutdownError>;
+pub trait Timer: Send + Sync + 'static {
+    type Sleep: Future<Output = ()> + Send + 'static;
+    type SleepUntil: Future<Output = ()> + Send + 'static;
 
-    fn yield_now(&self) -> impl Future<Output = ()>;
+    fn sleep(duration: Duration) -> Self::Sleep;
 
-    fn sleep(&self, duration: Duration) -> Self::Sleep;
+    fn sleep_until(time: Instant) -> Self::SleepUntil;
 
-    fn sleep_until(&self, time: Instant) -> Self::SleepUntil;
-
-    fn timeout<F>(&self, duration: Duration, future: F) -> Self::Timeout<F>
+    fn timeout<F>(duration: Duration, future: F) -> TimeoutAt<F, Self::Sleep>
     where
-        F: Future;
+        F: Future,
+    {
+        TimeoutAt { future, sleep: Self::sleep(duration) }
+    }
 
-    fn timeout_at<F>(&self, time: Instant, future: F) -> Self::TimeoutAt<F>
+    fn timeout_at<F>(time: Instant, future: F) -> TimeoutAt<F, Self::SleepUntil>
     where
-        F: Future;
+        F: Future,
+    {
+        TimeoutAt { future, sleep: Self::sleep_until(time) }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -52,8 +58,25 @@ pub enum JoinError {
 #[error("timed out")]
 pub struct TimeoutError;
 
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
-pub enum ShutdownError {
-    #[error("this is a proxy runtime, shut down the runtime through its primary handle")]
-    ProxyRuntime,
+#[pin_project::pin_project]
+pub struct TimeoutAt<F: Future, S: Future<Output = ()>> {
+    #[pin]
+    future: F,
+    #[pin]
+    sleep: S,
+}
+
+impl<F: Future, S: Future<Output = ()>> Future for TimeoutAt<F, S> {
+    type Output = Result<F::Output, TimeoutError>;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        let projected = self.project();
+        if let Poll::Ready(output) = projected.future.poll(cx) {
+            Poll::Ready(Ok(output))
+        } else if let Poll::Ready(()) = projected.sleep.poll(cx) {
+            Poll::Ready(Err(TimeoutError))
+        } else {
+            Poll::Pending
+        }
+    }
 }

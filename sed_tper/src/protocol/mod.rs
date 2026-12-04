@@ -12,13 +12,13 @@ mod session;
 mod shared;
 mod synchronous_protocol;
 
+use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::Instant;
 
 use async_channel::RecvError;
 pub use protocol_state::CAPABILITIES;
 use protocol_state::ProtocolState;
-use sed_async::{PolyRuntime, Runtime as _};
 use sed_device::StorageDevice;
 use sed_packet::com_id::{ComId, ComIdExt};
 use sed_packet::com_id_request::{ComIdRequest, ComIdResponse};
@@ -35,15 +35,21 @@ use crate::Error;
 
 /// The full protocol to communicate with the TPer via packets and ComID requests.
 #[derive(Debug)]
-pub struct Protocol {
+pub struct Protocol<Timer: sed_async::Timer> {
     com_id: ComId,
     device: Arc<dyn StorageDevice>,
     command_rx: async_channel::Receiver<Command>,
     state: ProtocolState,
-    runtime: Arc<PolyRuntime>,
+    _timer: PhantomData<Timer>,
 }
 
-impl Protocol {
+pub fn send(_: impl Send + 'static) {}
+
+pub fn test<Timer: sed_async::Timer>(protocol: Protocol<Timer>) {
+    send(protocol);
+}
+
+impl<Timer: sed_async::Timer> Protocol<Timer> {
     /// Create a new protocol stack for the `device` on the given ComID and
     /// ComID extension.
     ///
@@ -58,13 +64,12 @@ impl Protocol {
         com_id_ext: ComIdExt,
         ssc: Option<Ssc>,
         device: Arc<dyn StorageDevice>,
-        runtime: Arc<PolyRuntime>,
         auto_sync_properties: bool,
     ) -> (Self, Controller) {
         let (command_tx, command_rx) = async_channel::unbounded();
         let state = ProtocolState::new(com_id, com_id_ext, ssc, auto_sync_properties);
         let controller = Controller::new(command_tx, state.properties_changed());
-        let protocol = Self { com_id, device, command_rx, state, runtime };
+        let protocol = Self { com_id, device, command_rx, state, _timer: PhantomData };
         (protocol, controller)
     }
 
@@ -81,13 +86,13 @@ impl Protocol {
     /// stack on the device's side ready for a subsequent session, but might
     /// take a little time.
     pub async fn run(self) {
-        let Self { com_id, device, command_rx, mut state, runtime } = self;
+        let Self { com_id, device, command_rx, mut state, _timer: _ } = self;
 
         loop {
             let (action, spans) = state.poll_action(Instant::now());
             let is_idle = matches!(action, Action::None);
             let command =
-                perform_action_or_recv(&*device, com_id, &mut state, &command_rx, action, spans, &runtime).await;
+                perform_action_or_recv::<Timer>(&*device, com_id, &mut state, &command_rx, action, spans).await;
             if let Some(command) = command {
                 inject_command(&mut state, command);
             } else if is_idle {
@@ -196,14 +201,13 @@ fn inject_command(state: &mut ProtocolState, command: Command) {
 /// Perform the `action`, or wait for a command if there is nothing to do.
 ///
 /// The `spans` are those of the requests carried by an [`Action::Send`].
-async fn perform_action_or_recv(
+async fn perform_action_or_recv<Timer: sed_async::Timer>(
     device: &dyn StorageDevice,
     com_id: ComId,
     protocol_state: &mut ProtocolState,
     rx: &async_channel::Receiver<Command>,
     action: Action,
     request_spans: Vec<Span>,
-    runtime: &PolyRuntime,
 ) -> Option<Command> {
     let com_id_bytes = com_id.to_be_bytes();
     match action {
@@ -246,7 +250,7 @@ async fn perform_action_or_recv(
             None
         }
         Action::Sleep { until } => {
-            let result = runtime.timeout_at(until, rx.recv()).await;
+            let result = Timer::timeout_at(until, rx.recv()).await;
             match result {
                 Ok(Ok(command)) => Some(command),
                 Ok(Err(RecvError)) => None,
@@ -277,6 +281,8 @@ mod tests {
     use crate::protocol::shared::tests::{start_session_call, sync_session_call};
 
     const SESSION_ID: SessionId = SessionId { hsn: 1, tsn: 2 };
+
+    type TokioTimer = <TokioRuntime as sed_async::Runtime>::Timer;
 
     #[tokio::test]
     async fn method_call_completed() {
@@ -324,9 +330,7 @@ mod tests {
         ];
 
         let device = MockDevice::new(scenario.into_iter());
-        let runtime = PolyRuntime::Tokio(TokioRuntime::current().unwrap());
-        let (protocol, controller) =
-            Protocol::new(ComId(1), ComIdExt(0), None, Arc::new(device), Arc::new(runtime), false);
+        let (protocol, controller) = Protocol::<TokioTimer>::new(ComId(1), ComIdExt(0), None, Arc::new(device), false);
         let task = tokio::spawn(protocol.run());
 
         let response_rx = controller.call_start_session(call.parameters.clone());

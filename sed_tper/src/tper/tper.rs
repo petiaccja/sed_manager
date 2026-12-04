@@ -3,10 +3,10 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use sed_async::{PolyRuntime, Runtime};
 use sed_device::StorageDevice;
 use sed_packet::MaxBytes;
 use sed_packet::com_id::{ComId, ComIdExt};
@@ -31,13 +31,12 @@ use crate::{Error, Session};
 /// pair, and will most certainly lead to catastrophe. You should use dynamic
 /// ComID management if your device supports it, or stick with one `Tper` per
 /// base ComID.
-#[derive(Debug)]
 pub struct Tper {
     com_id: ComId,
     com_id_ext: ComIdExt,
     device: Arc<dyn StorageDevice>,
     controller: Controller,
-    protocol_task: <PolyRuntime as Runtime>::JoinHandle<()>,
+    protocol_task: Pin<Box<dyn Future<Output = Result<(), sed_async::JoinError>> + Send + Sync + 'static>>,
     host_session_id: Arc<AtomicU32>,
 }
 
@@ -100,15 +99,19 @@ impl Tper {
     /// subsequent requests will time out, and you'll likely need to do a stack
     /// reset to get the device's communication stack synchronized again.
     #[instrument(level = "info", skip(runtime))]
-    pub fn connect(
+    pub fn connect<Runtime>(
         com_id: ComId,
         com_id_ext: ComIdExt,
         ssc: Option<Ssc>,
         device: Arc<dyn StorageDevice>,
-        runtime: Arc<PolyRuntime>,
-    ) -> Self {
-        let (protocol, controller) = Protocol::new(com_id, com_id_ext, ssc, device.clone(), runtime.clone(), true);
-        let protocol_task = runtime.spawn(protocol.run());
+        runtime: &Runtime,
+    ) -> Self
+    where
+        Runtime: sed_async::Runtime,
+        Runtime::JoinHandle<()>: Send + Sync + 'static,
+    {
+        let (protocol, controller) = Protocol::<Runtime::Timer>::new(com_id, com_id_ext, ssc, device.clone(), true);
+        let protocol_task = Box::pin(runtime.spawn(protocol.run()));
         let host_session_id = Arc::new(AtomicU32::new(1));
         Self { com_id, com_id_ext, device, controller, protocol_task, host_session_id }
     }
@@ -208,8 +211,20 @@ impl Tper {
     /// needs to be shut down and dropped, otherwise the protocol stack will not be
     /// able to shut down.
     #[instrument(level = "debug", skip(self))]
-    pub fn close(self) -> <PolyRuntime as Runtime>::JoinHandle<()> {
+    pub fn close(self) -> Pin<Box<dyn Future<Output = Result<(), sed_async::JoinError>> + Send + 'static>> {
         self.protocol_task
+    }
+}
+
+impl core::fmt::Debug for Tper {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tper")
+            .field("com_id", &self.com_id)
+            .field("com_id_ext", &self.com_id_ext)
+            .field("device", &self.device)
+            .field("controller", &self.controller)
+            .field("host_session_id", &self.host_session_id)
+            .finish()
     }
 }
 
