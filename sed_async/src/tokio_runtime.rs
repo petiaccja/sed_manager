@@ -57,6 +57,10 @@ impl Runtime for TokioRuntime {
     {
         TokioJoinHandle { inner: self.handle().spawn(f) }
     }
+
+    fn timer(&self) -> Self::Timer {
+        TokioTimer
+    }
 }
 
 pub struct TokioTimer;
@@ -65,11 +69,11 @@ impl Timer for TokioTimer {
     type Sleep = TokioSleep;
     type SleepUntil = TokioSleep;
 
-    fn sleep(duration: std::time::Duration) -> Self::Sleep {
+    fn sleep(&self, duration: std::time::Duration) -> Self::Sleep {
         tokio::time::sleep(duration)
     }
 
-    fn sleep_until(time: std::time::Instant) -> Self::SleepUntil {
+    fn sleep_until(&self, time: std::time::Instant) -> Self::SleepUntil {
         tokio::time::sleep_until(time.into())
     }
 }
@@ -150,7 +154,7 @@ mod tests {
         let (tx, rx) = oneshot::channel();
         runtime.spawn(async move {
             let start = Instant::now();
-            let _ = TokioTimer::sleep(Duration::from_millis(16)).await;
+            let _ = TokioTimer.sleep(Duration::from_millis(16)).await;
             let end = Instant::now();
             let _ = tx.send(end - start);
         });
@@ -163,7 +167,7 @@ mod tests {
         let (tx, rx) = oneshot::channel();
         runtime.spawn(async move {
             let start = Instant::now();
-            let _ = TokioTimer::sleep_until(start + Duration::from_millis(16)).await;
+            let _ = TokioTimer.sleep_until(start + Duration::from_millis(16)).await;
             let end = Instant::now();
             let _ = tx.send(end - start);
         });
@@ -175,7 +179,7 @@ mod tests {
         let runtime = Arc::new(TokioRuntime::multi_threaded(Some(1)).unwrap());
         let (tx, rx) = oneshot::channel();
         runtime.spawn(async move {
-            let result = TokioTimer::timeout(Duration::from_millis(16), async {}).await;
+            let result = TokioTimer.timeout(Duration::from_millis(16), async {}).await;
             let _ = tx.send(result);
         });
         assert_that!(rx.recv_timeout(Duration::from_secs(5)), ok(ok(eq(&()))));
@@ -186,10 +190,11 @@ mod tests {
         let runtime = Arc::new(TokioRuntime::multi_threaded(Some(1)).unwrap());
         let (tx, rx) = oneshot::channel();
         runtime.spawn(async move {
-            let result = TokioTimer::timeout(Duration::from_millis(16), async {
-                std::future::pending::<()>().await;
-            })
-            .await;
+            let result = TokioTimer
+                .timeout(Duration::from_millis(16), async {
+                    std::future::pending::<()>().await;
+                })
+                .await;
             let _ = tx.send(result);
         });
         assert_that!(rx.recv_timeout(Duration::from_secs(5)), ok(err(eq(&TimeoutError))));
@@ -200,7 +205,7 @@ mod tests {
         let runtime = Arc::new(TokioRuntime::multi_threaded(Some(1)).unwrap());
         let (tx, rx) = oneshot::channel();
         runtime.spawn(async move {
-            let result = TokioTimer::timeout_at(Instant::now() + Duration::from_millis(16), async {}).await;
+            let result = TokioTimer.timeout_at(Instant::now() + Duration::from_millis(16), async {}).await;
             let _ = tx.send(result);
         });
         assert_that!(rx.recv_timeout(Duration::from_secs(5)), ok(ok(eq(&()))));
@@ -211,10 +216,11 @@ mod tests {
         let runtime = Arc::new(TokioRuntime::multi_threaded(Some(1)).unwrap());
         let (tx, rx) = oneshot::channel();
         runtime.spawn(async move {
-            let result = TokioTimer::timeout_at(Instant::now() + Duration::from_millis(16), async {
-                std::future::pending::<()>().await;
-            })
-            .await;
+            let result = TokioTimer
+                .timeout_at(Instant::now() + Duration::from_millis(16), async {
+                    std::future::pending::<()>().await;
+                })
+                .await;
             let _ = tx.send(result);
         });
         assert_that!(rx.recv_timeout(Duration::from_secs(5)), ok(err(eq(&TimeoutError))));

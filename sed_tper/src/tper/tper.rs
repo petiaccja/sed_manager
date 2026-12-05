@@ -110,7 +110,7 @@ impl Tper {
         Runtime: sed_async::Runtime,
         Runtime::JoinHandle<()>: Send + Sync + 'static,
     {
-        let (protocol, controller) = Protocol::<Runtime::Timer>::new(com_id, com_id_ext, ssc, device.clone(), true);
+        let (protocol, controller) = Protocol::new(com_id, com_id_ext, ssc, device.clone(), true, runtime.timer());
         let protocol_task = Box::pin(runtime.spawn(protocol.run()));
         let host_session_id = Arc::new(AtomicU32::new(1));
         Self { com_id, com_id_ext, device, controller, protocol_task, host_session_id }

@@ -21,28 +21,30 @@ pub trait Runtime {
     where
         F: Future + Send + 'static,
         F::Output: Send + 'static;
+
+    fn timer(&self) -> Self::Timer;
 }
 
 pub trait Timer: Send + Sync + 'static {
     type Sleep: Future<Output = ()> + Send + 'static;
     type SleepUntil: Future<Output = ()> + Send + 'static;
 
-    fn sleep(duration: Duration) -> Self::Sleep;
+    fn sleep(&self, duration: Duration) -> Self::Sleep;
 
-    fn sleep_until(time: Instant) -> Self::SleepUntil;
+    fn sleep_until(&self, time: Instant) -> Self::SleepUntil;
 
-    fn timeout<F>(duration: Duration, future: F) -> TimeoutAt<F, Self::Sleep>
+    fn timeout<F>(&self, duration: Duration, future: F) -> TimeoutAt<F, Self::Sleep>
     where
         F: Future,
     {
-        TimeoutAt { future, sleep: Self::sleep(duration) }
+        TimeoutAt { future, sleep: self.sleep(duration) }
     }
 
-    fn timeout_at<F>(time: Instant, future: F) -> TimeoutAt<F, Self::SleepUntil>
+    fn timeout_at<F>(&self, time: Instant, future: F) -> TimeoutAt<F, Self::SleepUntil>
     where
         F: Future,
     {
-        TimeoutAt { future, sleep: Self::sleep_until(time) }
+        TimeoutAt { future, sleep: self.sleep_until(time) }
     }
 }
 

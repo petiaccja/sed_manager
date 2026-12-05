@@ -14,6 +14,6 @@ mod tokio_runtime;
 pub use cancellation_token::{CancelSender, CancelToken, cancel_channel};
 pub use runtime::{JoinError, Runtime, Timer};
 #[cfg(feature = "slint")]
-pub use slint_runtime::{SlintJoinHandle, SlintRuntime, SlintSleep, SlintTimeout};
+pub use slint_runtime::{SlintJoinHandle, SlintRuntime, SlintSleep, SlintTimeout, SlintTimer};
 #[cfg(feature = "tokio")]
-pub use tokio_runtime::{TokioJoinHandle, TokioRuntime, TokioSleep, TokioTimeout};
+pub use tokio_runtime::{TokioJoinHandle, TokioRuntime, TokioSleep, TokioTimeout, TokioTimer};
