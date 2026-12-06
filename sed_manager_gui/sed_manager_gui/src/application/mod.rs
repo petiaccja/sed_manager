@@ -6,16 +6,17 @@
 use std::{path::PathBuf, sync::Arc};
 
 use sed_async::Runtime;
-use sed_manager::Host;
+use sed_manager::{Host, SetupSession};
 use sed_manager_gui_slint as ui;
 use slint::ComponentHandle;
 
 use crate::{
     application::{
         device_list_commands::{CloseDevice, ScanDevices},
-        setup_session_commands::TakeOwnership,
+        general_updates::Toast,
+        setup_session_commands::{convert_password, take_ownership},
     },
-    command_::{Command, CommandExecutor, CommandTx, UpdateExecutor, UpdateTx},
+    command_::{Command, CommandExecutor, CommandTx, SessionContext, UpdateExecutor, UpdateTx},
     toast::ToastQueue,
 };
 
@@ -94,12 +95,15 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
         let (command_tx, update_tx) = (command_tx.clone(), update_tx.clone());
         main_window.on_take_owneship(move |path, password| {
             let path = PathBuf::from(String::from(path));
-            match TakeOwnership::new(password) {
-                Ok(command) => {
-                    let _ = command_tx.try_send(Command::Session(path, Box::new(command)));
+            match convert_password(&password) {
+                Ok(password) => {
+                    let command = Command::session_fn(path, async move |ctx: SessionContext<'_, SetupSession>| {
+                        take_ownership(ctx, password).await
+                    });
+                    let _ = command_tx.try_send(command);
                 }
-                Err(update) => {
-                    let _ = update_tx.try_send(update);
+                Err(err) => {
+                    let _ = update_tx.try_send(Toast::error("Couldn't take ownership", err).into());
                 }
             };
         });
