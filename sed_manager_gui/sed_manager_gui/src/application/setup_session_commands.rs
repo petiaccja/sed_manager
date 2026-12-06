@@ -65,11 +65,26 @@ impl SessionCommand for TakeOwnership {
     }
 }
 
+pub async fn take_ownership(mut ctx: SessionContext<'_, SetupSession>, new_password: MaxBytes<32>) {
+    let result = async {
+        let session = ctx.session()?;
+        session.take_owneship(new_password).await.map_err(Error::from)
+    }
+    .await;
+    match result {
+        Ok(_) => {
+            ctx.update(Toast::success("Taken ownership", "").into()).await;
+            ctx.update(NextCommand(Command::Tper(ctx.path().to_owned(), Box::new(Discover))).into()).await;
+        }
+        Err(err) => ctx.update(Toast::error("Couldn't take ownership", err).into()).await,
+    };
+}
+
 //------------------------------------------------------------------------------
 // Utility
 //------------------------------------------------------------------------------
 
-fn convert_password(password: &str) -> Result<MaxBytes<32>, Error> {
+pub fn convert_password(password: &str) -> Result<MaxBytes<32>, Error> {
     let bytes = password.as_bytes();
     bytes
         .try_into()

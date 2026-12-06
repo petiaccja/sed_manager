@@ -4,6 +4,7 @@
 //L-----------------------------------------------------------------------------
 
 use std::collections::HashMap;
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
@@ -215,15 +216,22 @@ pub trait ExecuteDeviceList: Send {
 }
 
 #[async_trait]
+pub trait ExecuteTper: Send {
+    async fn execute(self: Box<Self>, ctx: TperContext<'_>);
+}
+
+#[async_trait]
+pub trait ExecuteSession: Send {
+    async fn execute(self: Box<Self>, ctx: SessionContext<'_, Session>);
+}
+
+// Commands implemented as structs.
+
+#[async_trait]
 impl<C: DeviceListCommand> ExecuteDeviceList for C {
     async fn execute(self: Box<Self>, ctx: DeviceListContext<'_>) {
         (*self).run(ctx).await;
     }
-}
-
-#[async_trait]
-pub trait ExecuteTper: Send {
-    async fn execute(self: Box<Self>, ctx: TperContext<'_>);
 }
 
 #[async_trait]
@@ -234,14 +242,150 @@ impl<C: TperCommand> ExecuteTper for C {
 }
 
 #[async_trait]
-pub trait ExecuteSession: Send {
-    async fn execute(self: Box<Self>, ctx: SessionContext<'_, Session>);
-}
-
-#[async_trait]
 impl<C: SessionCommand> ExecuteSession for C {
     async fn execute(self: Box<Self>, ctx: SessionContext<'_, Session>) {
         let ctx = ctx.acquire().await;
         (*self).run(ctx).await;
+    }
+}
+
+//------------------------------------------------------------------------------
+// Commands implemented as async closures
+//------------------------------------------------------------------------------
+
+// The context borrows from the executor, so the future returned by a command
+// closure borrows from its argument and is a different type for each lifetime.
+// A plain `F: FnOnce(Ctx<'_>) -> Fut` bound cannot express this, because `Fut`
+// is chosen before the lifetime. The helper traits below take the lifetime as
+// a trait parameter, which lets `Fut` depend on it, and also lets us require
+// that `Fut` is `Send`, which `AsyncFnOnce` bounds cannot do on stable Rust.
+//
+// The closures are wrapped in dedicated types instead of getting blanket impls
+// of `Execute*`, because the blanket impls would overlap with the ones above
+// (and, for sessions, `S` would be unconstrained).
+//
+// Closures must be `async` closures (`async move |ctx: Ctx<'_, ..>| ..`) or
+// named async functions. A regular closure returning an `async` block does not
+// compile, because its return type cannot mention the argument's lifetime.
+// The type of the context parameter must be annotated.
+
+pub trait DeviceListFn<'a>: Send + 'static {
+    type Fut: Future<Output = ()> + Send + 'a;
+    fn call(self, ctx: DeviceListContext<'a>) -> Self::Fut;
+}
+
+impl<'a, F, Fut> DeviceListFn<'a> for F
+where
+    F: FnOnce(DeviceListContext<'a>) -> Fut + Send + 'static,
+    Fut: Future<Output = ()> + Send + 'a,
+{
+    type Fut = Fut;
+    fn call(self, ctx: DeviceListContext<'a>) -> Fut {
+        self(ctx)
+    }
+}
+
+pub trait TperFn<'a>: Send + 'static {
+    type Fut: Future<Output = ()> + Send + 'a;
+    fn call(self, ctx: TperContext<'a>) -> Self::Fut;
+}
+
+impl<'a, F, Fut> TperFn<'a> for F
+where
+    F: FnOnce(TperContext<'a>) -> Fut + Send + 'static,
+    Fut: Future<Output = ()> + Send + 'a,
+{
+    type Fut = Fut;
+    fn call(self, ctx: TperContext<'a>) -> Fut {
+        self(ctx)
+    }
+}
+
+pub trait SessionFn<'a, S: 'a>: Send + 'static {
+    type Fut: Future<Output = ()> + Send + 'a;
+    fn call(self, ctx: SessionContext<'a, S>) -> Self::Fut;
+}
+
+impl<'a, S: 'a, F, Fut> SessionFn<'a, S> for F
+where
+    F: FnOnce(SessionContext<'a, S>) -> Fut + Send + 'static,
+    Fut: Future<Output = ()> + Send + 'a,
+{
+    type Fut = Fut;
+    fn call(self, ctx: SessionContext<'a, S>) -> Fut {
+        self(ctx)
+    }
+}
+
+struct DeviceListClosure<F>(F);
+struct TperClosure<F>(F);
+struct SessionClosure<S, F>(F, PhantomData<fn() -> S>);
+
+#[async_trait]
+impl<F> ExecuteDeviceList for DeviceListClosure<F>
+where
+    F: for<'a> DeviceListFn<'a>,
+{
+    async fn execute(self: Box<Self>, ctx: DeviceListContext<'_>) {
+        self.0.call(ctx).await;
+    }
+}
+
+#[async_trait]
+impl<F> ExecuteTper for TperClosure<F>
+where
+    F: for<'a> TperFn<'a>,
+{
+    async fn execute(self: Box<Self>, ctx: TperContext<'_>) {
+        self.0.call(ctx).await;
+    }
+}
+
+#[async_trait]
+impl<S, F> ExecuteSession for SessionClosure<S, F>
+where
+    S: AcquireSession,
+    F: for<'a> SessionFn<'a, S>,
+{
+    async fn execute(self: Box<Self>, ctx: SessionContext<'_, Session>) {
+        let ctx = ctx.acquire::<S>().await;
+        self.0.call(ctx).await;
+    }
+}
+
+impl Command {
+    /// A device list command from a struct.
+    pub fn device_list(command: impl DeviceListCommand) -> Self {
+        Self::DeviceList(Box::new(command))
+    }
+
+    /// A TPer command from a struct.
+    pub fn tper(path: impl Into<PathBuf>, command: impl TperCommand) -> Self {
+        Self::Tper(path.into(), Box::new(command))
+    }
+
+    /// A session command from a struct.
+    pub fn session(path: impl Into<PathBuf>, command: impl SessionCommand) -> Self {
+        Self::Session(path.into(), Box::new(command))
+    }
+
+    /// A device list command from an async closure or function.
+    pub fn device_list_fn<F: for<'a> DeviceListFn<'a>>(command: F) -> Self {
+        Self::DeviceList(Box::new(DeviceListClosure(command)))
+    }
+
+    /// A TPer command from an async closure or function.
+    pub fn tper_fn<F: for<'a> TperFn<'a>>(path: impl Into<PathBuf>, command: F) -> Self {
+        Self::Tper(path.into(), Box::new(TperClosure(command)))
+    }
+
+    /// A session command from an async closure or function. The type of the
+    /// session is inferred from the closure's parameter.
+    pub fn session_fn<S, F>(path: impl Into<PathBuf>, command: F) -> Self
+    where
+        S: AcquireSession,
+        F: for<'a> SessionFn<'a, S>,
+    {
+        Self::Session(path.into(), Box::new(SessionClosure(command, PhantomData)))
     }
 }
