@@ -42,6 +42,10 @@ impl Runtime for TokioRuntime {
         self.handle().spawn(Box::into_pin(future));
     }
 
+    fn block_on_boxed(&self, future: Box<dyn Future<Output = ()> + Send + 'static>) {
+        self.handle().block_on(Box::into_pin(future));
+    }
+
     fn timer(&self) -> Box<dyn Timer> {
         Box::new(TokioTimer)
     }

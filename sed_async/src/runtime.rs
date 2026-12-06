@@ -5,7 +5,7 @@
 
 use std::any::Any;
 use std::fmt::Debug;
-use std::panic::AssertUnwindSafe;
+use std::panic::{AssertUnwindSafe, resume_unwind};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
@@ -17,8 +17,19 @@ pub trait Runtime {
     /// Spawn a future on the runtime. Use [`RuntimeExt::spawn`] instead.
     fn spawn_boxed(&self, future: Box<dyn Future<Output = ()> + Send + 'static>);
 
+    /// Run the `future` to completion. Use [`RuntimeExt::block_on`] instead.
+    fn block_on_boxed(&self, future: Box<dyn Future<Output = ()> + Send + 'static>);
+
     /// Return a [`Timer`] that works together with the runtime.
     fn timer(&self) -> Box<dyn Timer>;
+}
+
+pub trait LocalRuntime: Runtime {
+    /// Spawn a `future` on the runtime. Use [`LocalRuntimeExt::spawn_local`] instead.
+    fn spawn_local_boxed(&self, future: Box<dyn Future<Output = ()>>);
+
+    /// Run the `future` to completion. Use [`LocalRuntimeExt::block_on_local`] instead.
+    fn block_on_local_boxed(&self, future: Box<dyn Future<Output = ()>>);
 }
 
 pub trait Timer: Debug + Send + Sync + 'static {
@@ -35,6 +46,26 @@ pub trait RuntimeExt: Runtime {
     where
         F: Future + Send + 'static,
         F::Output: Send + 'static;
+
+    /// Run the `future` to completion and return its result. The current thread
+    /// is blocked until the future finishes.
+    fn block_on<F>(&self, future: F) -> F::Output
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static;
+}
+
+pub trait LocalRuntimeExt: LocalRuntime {
+    /// Spawn a `future` on the runtime, returning its result and catching panics.
+    fn spawn_local<F>(&self, future: F) -> JoinHandle<F::Output>
+    where
+        F: Future + 'static;
+
+    /// Run the `future` to completion and return its result. The current thread
+    /// is blocked until the future finishes.
+    fn block_on_local<F>(&self, future: F) -> F::Output
+    where
+        F: Future + 'static;
 }
 
 pub trait TimerExt: Timer {
@@ -62,19 +93,72 @@ pub trait TimerExt: Timer {
 }
 
 impl<T: Runtime + ?Sized> RuntimeExt for T {
-    fn spawn<F>(&self, f: F) -> JoinHandle<F::Output>
+    fn spawn<F>(&self, future: F) -> JoinHandle<F::Output>
     where
         F: Future + Send + 'static,
         F::Output: Send + 'static,
     {
         let (tx, rx) = oneshot::async_channel();
         self.spawn_boxed(Box::new(async move {
-            let _: Result<_, _> = match AssertUnwindSafe(f).catch_unwind().await {
+            let _: Result<_, _> = match AssertUnwindSafe(future).catch_unwind().await {
                 Ok(output) => tx.send(Ok(output)),
                 Err(panic) => tx.send(Err(JoinError::Panicked(panic))),
             };
         }));
         JoinHandle { inner: rx }
+    }
+
+    fn block_on<F>(&self, future: F) -> F::Output
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        let (tx, rx) = oneshot::channel();
+        self.block_on_boxed(Box::new(async move {
+            let _: Result<_, _> = match AssertUnwindSafe(future).catch_unwind().await {
+                Ok(output) => tx.send(Ok(output)),
+                Err(panic) => tx.send(Err(JoinError::Panicked(panic))),
+            };
+        }));
+        match rx.recv() {
+            Ok(Ok(output)) => output,
+            Ok(Err(JoinError::Panicked(panic))) => resume_unwind(panic),
+            Ok(Err(JoinError::Cancelled)) | Err(_) => unreachable!("blocking the thread ensures the future completes"),
+        }
+    }
+}
+
+impl<T: LocalRuntime + ?Sized> LocalRuntimeExt for T {
+    fn spawn_local<F>(&self, future: F) -> JoinHandle<F::Output>
+    where
+        F: Future + 'static,
+    {
+        let (tx, rx) = oneshot::async_channel();
+        self.spawn_local_boxed(Box::new(async move {
+            let _: Result<_, _> = match AssertUnwindSafe(future).catch_unwind().await {
+                Ok(output) => tx.send(Ok(output)),
+                Err(panic) => tx.send(Err(JoinError::Panicked(panic))),
+            };
+        }));
+        JoinHandle { inner: rx }
+    }
+
+    fn block_on_local<F>(&self, future: F) -> F::Output
+    where
+        F: Future + 'static,
+    {
+        let (tx, rx) = oneshot::channel();
+        self.block_on_local_boxed(Box::new(async move {
+            let _: Result<_, _> = match AssertUnwindSafe(future).catch_unwind().await {
+                Ok(output) => tx.send(Ok(output)),
+                Err(panic) => tx.send(Err(JoinError::Panicked(panic))),
+            };
+        }));
+        match rx.recv() {
+            Ok(Ok(output)) => output,
+            Ok(Err(JoinError::Panicked(panic))) => resume_unwind(panic),
+            Ok(Err(JoinError::Cancelled)) | Err(_) => unreachable!("blocking the thread ensures the future completes"),
+        }
     }
 }
 

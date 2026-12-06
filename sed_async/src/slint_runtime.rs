@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use futures::FutureExt;
 
-use crate::Runtime;
 use crate::runtime::Timer;
+use crate::{LocalRuntime, Runtime};
 
 #[derive(Debug)]
 pub struct SlintRuntime;
@@ -23,8 +23,22 @@ impl Runtime for SlintRuntime {
         .expect("must only be called when the Slint event loop is active");
     }
 
+    fn block_on_boxed(&self, _future: Box<dyn Future<Output = ()> + Send + 'static>) {
+        panic!("the Slint runtime cannot block on a future because all futures run in the UI event loop")
+    }
+
     fn timer(&self) -> Box<dyn Timer> {
         Box::new(SlintTimer)
+    }
+}
+
+impl LocalRuntime for SlintRuntime {
+    fn spawn_local_boxed(&self, future: Box<dyn Future<Output = ()>>) {
+        slint::spawn_local(Box::into_pin(future)).expect("must call this from the UI thread");
+    }
+
+    fn block_on_local_boxed(&self, _future: Box<dyn Future<Output = ()>>) {
+        panic!("the Slint runtime cannot block on a future because all futures run in the UI event loop")
     }
 }
 
