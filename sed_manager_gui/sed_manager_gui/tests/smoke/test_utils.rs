@@ -85,7 +85,7 @@ pub async fn sleep_until_condition(mut condition: impl FnMut() -> bool, timeout:
         if Instant::now() >= deadline {
             return Err(TimeoutError);
         }
-        SlintRuntime.sleep(Duration::from_millis(20)).await;
+        SlintRuntime.timer().sleep(Duration::from_millis(20)).await;
     }
     Ok(())
 }

@@ -4,12 +4,10 @@
 //L-----------------------------------------------------------------------------
 
 use std::pin::Pin;
-use std::task::{Context, Poll};
-
-use pin_project::pin_project;
+use std::time::{Duration, Instant};
 
 use crate::Runtime;
-use crate::runtime::{JoinError, ShutdownError, TimeoutError};
+use crate::runtime::Timer;
 
 #[derive(Debug)]
 pub enum TokioRuntime {
@@ -40,113 +38,29 @@ impl TokioRuntime {
 }
 
 impl Runtime for TokioRuntime {
-    type JoinHandle<T> = TokioJoinHandle<T>;
-    type Sleep = TokioSleep;
-    type SleepUntil = TokioSleep;
-    type Timeout<F: Future> = TokioTimeout<F>;
-    type TimeoutAt<F: Future> = TokioTimeout<F>;
-
-    fn block_on<F>(&self, f: F) -> F::Output
-    where
-        F: Future,
-    {
-        self.handle().block_on(f)
+    fn spawn_boxed(&self, future: Box<dyn Future<Output = ()> + Send + 'static>) {
+        self.handle().spawn(Box::into_pin(future));
     }
 
-    fn spawn<F>(&self, f: F) -> Self::JoinHandle<F::Output>
-    where
-        F: Future + Send + 'static,
-        F::Output: Send + 'static,
-    {
-        TokioJoinHandle { inner: self.handle().spawn(f) }
+    fn block_on_boxed(&self, future: Box<dyn Future<Output = ()> + Send + 'static>) {
+        self.handle().block_on(Box::into_pin(future));
     }
 
-    /// Shuts down the runtime if the underlying [`tokio`] runtime is owned
-    /// by `self`. If the underlying runtime is just a [`Handle`],
-    /// [`ShutdownError::ProxyRuntime`] is returned.
-    ///
-    /// [`Handle`]: tokio::runtime::Handle
-    fn shutdown(self, duration: std::time::Duration) -> Result<(), ShutdownError> {
-        match self {
-            TokioRuntime::Runtime(runtime) => {
-                runtime.shutdown_timeout(duration);
-                Ok(())
-            }
-            TokioRuntime::Handle(_handle) => Err(ShutdownError::ProxyRuntime),
-        }
-    }
-
-    fn yield_now(&self) -> impl Future<Output = ()> {
-        tokio::task::yield_now()
-    }
-
-    fn sleep(&self, duration: std::time::Duration) -> Self::Sleep {
-        tokio::time::sleep(duration)
-    }
-
-    fn sleep_until(&self, time: std::time::Instant) -> Self::SleepUntil {
-        tokio::time::sleep_until(time.into())
-    }
-
-    fn timeout<F>(&self, duration: std::time::Duration, future: F) -> Self::Timeout<F>
-    where
-        F: Future,
-    {
-        TokioTimeout { inner: tokio::time::timeout(duration, future) }
-    }
-
-    fn timeout_at<F>(&self, time: std::time::Instant, future: F) -> Self::TimeoutAt<F>
-    where
-        F: Future,
-    {
-        TokioTimeout { inner: tokio::time::timeout_at(time.into(), future) }
+    fn timer(&self) -> Box<dyn Timer> {
+        Box::new(TokioTimer)
     }
 }
 
 #[derive(Debug)]
-#[pin_project]
-pub struct TokioJoinHandle<T> {
-    #[pin]
-    inner: tokio::task::JoinHandle<T>,
-}
+pub struct TokioTimer;
 
-impl<T> Future for TokioJoinHandle<T> {
-    type Output = Result<T, JoinError>;
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        match self.project().inner.poll(cx) {
-            Poll::Ready(result) => Poll::Ready(result.map_err(|err| {
-                if let Ok(panic) = err.try_into_panic() {
-                    JoinError::Panicked(panic)
-                } else {
-                    JoinError::Cancelled
-                }
-            })),
-            Poll::Pending => Poll::Pending,
-        }
+impl Timer for TokioTimer {
+    fn sleep(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + 'static>> {
+        Box::pin(tokio::time::sleep(duration))
     }
-}
 
-pub type TokioSleep = tokio::time::Sleep;
-
-#[derive(Debug)]
-#[pin_project]
-pub struct TokioTimeout<F> {
-    #[pin]
-    inner: tokio::time::Timeout<F>,
-}
-
-impl<F> Future for TokioTimeout<F>
-where
-    F: Future,
-{
-    type Output = Result<F::Output, TimeoutError>;
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        match self.project().inner.poll(cx) {
-            Poll::Ready(result) => Poll::Ready(result.map_err(|_err| TimeoutError)),
-            Poll::Pending => Poll::Pending,
-        }
+    fn sleep_until(&self, deadline: Instant) -> Pin<Box<dyn Future<Output = ()> + Send + 'static>> {
+        Box::pin(tokio::time::sleep_until(deadline.into()))
     }
 }
 
@@ -157,6 +71,8 @@ mod tests {
 
     use googletest::assert_that;
     use googletest::matchers::*;
+
+    use crate::runtime::{RuntimeExt as _, TimeoutError, TimerExt as _};
 
     use super::*;
 
@@ -173,11 +89,10 @@ mod tests {
     #[test]
     fn sleep() {
         let runtime = Arc::new(TokioRuntime::multi_threaded(Some(1)).unwrap());
-        let runtime_ = runtime.clone();
         let (tx, rx) = oneshot::channel();
         runtime.spawn(async move {
             let start = Instant::now();
-            let _ = runtime_.sleep(Duration::from_millis(16)).await;
+            let _ = TokioTimer.sleep(Duration::from_millis(16)).await;
             let end = Instant::now();
             let _ = tx.send(end - start);
         });
@@ -187,11 +102,10 @@ mod tests {
     #[test]
     fn sleep_until() {
         let runtime = Arc::new(TokioRuntime::multi_threaded(Some(1)).unwrap());
-        let runtime_ = runtime.clone();
         let (tx, rx) = oneshot::channel();
         runtime.spawn(async move {
             let start = Instant::now();
-            let _ = runtime_.sleep_until(start + Duration::from_millis(16)).await;
+            let _ = TokioTimer.sleep_until(start + Duration::from_millis(16)).await;
             let end = Instant::now();
             let _ = tx.send(end - start);
         });
@@ -201,10 +115,9 @@ mod tests {
     #[test]
     fn timeout_completed() {
         let runtime = Arc::new(TokioRuntime::multi_threaded(Some(1)).unwrap());
-        let runtime_ = runtime.clone();
         let (tx, rx) = oneshot::channel();
         runtime.spawn(async move {
-            let result = runtime_.timeout(Duration::from_millis(16), async {}).await;
+            let result = TokioTimer.timeout(Duration::from_millis(16), async {}).await;
             let _ = tx.send(result);
         });
         assert_that!(rx.recv_timeout(Duration::from_secs(5)), ok(ok(eq(&()))));
@@ -213,10 +126,9 @@ mod tests {
     #[test]
     fn timeout_failed() {
         let runtime = Arc::new(TokioRuntime::multi_threaded(Some(1)).unwrap());
-        let runtime_ = runtime.clone();
         let (tx, rx) = oneshot::channel();
         runtime.spawn(async move {
-            let result = runtime_
+            let result = TokioTimer
                 .timeout(Duration::from_millis(16), async {
                     std::future::pending::<()>().await;
                 })
@@ -229,10 +141,9 @@ mod tests {
     #[test]
     fn timeout_at_completed() {
         let runtime = Arc::new(TokioRuntime::multi_threaded(Some(1)).unwrap());
-        let runtime_ = runtime.clone();
         let (tx, rx) = oneshot::channel();
         runtime.spawn(async move {
-            let result = runtime_.timeout_at(Instant::now() + Duration::from_millis(16), async {}).await;
+            let result = TokioTimer.timeout_at(Instant::now() + Duration::from_millis(16), async {}).await;
             let _ = tx.send(result);
         });
         assert_that!(rx.recv_timeout(Duration::from_secs(5)), ok(ok(eq(&()))));
@@ -241,10 +152,9 @@ mod tests {
     #[test]
     fn timeout_at_failed() {
         let runtime = Arc::new(TokioRuntime::multi_threaded(Some(1)).unwrap());
-        let runtime_ = runtime.clone();
         let (tx, rx) = oneshot::channel();
         runtime.spawn(async move {
-            let result = runtime_
+            let result = TokioTimer
                 .timeout_at(Instant::now() + Duration::from_millis(16), async {
                     std::future::pending::<()>().await;
                 })
