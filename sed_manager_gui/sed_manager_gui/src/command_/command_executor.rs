@@ -14,6 +14,7 @@ use tracing::warn;
 
 use crate::command_::command::{Command, CommandRx, CommandTx, DeviceListContext, ExecuteSession, ExecuteTper};
 use crate::command_::update::UpdateTx;
+use crate::command_::{SessionContext, TperContext};
 use crate::session::Session;
 
 /// Executes commands triggered by UI callbacks.
@@ -58,8 +59,8 @@ impl CommandExecutor {
             match command {
                 Command::Close => break,
                 Command::DeviceList(command) => {
-                    let mut ctx = DeviceListContext::new(&*runtime, &host, &mut devices, &update_tx);
-                    command.execute(&mut ctx).await;
+                    let ctx = DeviceListContext::new(&*runtime, &host, &mut devices, &update_tx);
+                    command.execute(ctx).await;
                 }
                 Command::Tper(path, command) => match devices.get(&path) {
                     Some(Some(device)) => device.enqueue_tper(command).await,
@@ -121,13 +122,15 @@ impl DeviceExecutor {
     ) {
         let tper_lane = async {
             while let Ok(command) = tper_command_rx.recv().await {
-                command.execute(&path, &device, &update_tx).await;
+                let ctx = TperContext::new(&path, &device, &update_tx);
+                command.execute(ctx).await;
             }
         };
         let session_lane = async {
             let mut session = Session::default();
             while let Ok(command) = session_command_rx.recv().await {
-                command.execute(&path, &device, &mut session, &update_tx).await;
+                let ctx = SessionContext::new(&path, &device, Ok(&mut session), &update_tx);
+                command.execute(ctx).await;
             }
             let _: Result<_, _> = session.close().await;
         };

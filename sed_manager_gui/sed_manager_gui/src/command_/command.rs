@@ -21,12 +21,12 @@ use crate::session::Session;
 
 /// A command that changes the set of open devices.
 pub trait DeviceListCommand: Send + 'static {
-    fn run(self, ctx: &mut DeviceListContext<'_>) -> impl Future<Output = ()> + Send;
+    fn run(self, ctx: DeviceListContext<'_>) -> impl Future<Output = ()> + Send;
 }
 
 /// A command that works on the SD or the TPer, without a tokenized session.
 pub trait TperCommand: Send + 'static {
-    fn run(self, ctx: &TperContext<'_>) -> impl Future<Output = Vec<Update>> + Send;
+    fn run(self, ctx: TperContext<'_>) -> impl Future<Output = ()> + Send;
 }
 
 /// A command that needs to open or use tokenized sessions.
@@ -35,7 +35,7 @@ pub trait SessionCommand: Send + 'static {
     /// or [`LockingConfigSession`].
     type Session: AcquireSession;
 
-    fn run(self, ctx: &mut SessionContext<'_, Self::Session>) -> impl Future<Output = Vec<Update>> + Send;
+    fn run(self, ctx: SessionContext<'_, Self::Session>) -> impl Future<Output = ()> + Send;
 }
 
 //------------------------------------------------------------------------------
@@ -146,6 +146,17 @@ impl<'a, S> SessionContext<'a, S> {
     }
 }
 
+impl<'a> SessionContext<'a, Session> {
+    pub async fn acquire<S: AcquireSession>(self) -> SessionContext<'a, S> {
+        let Self { path, device, session, update_tx } = self;
+        let session = match session {
+            Ok(session) => S::acquire(device, session).await,
+            Err(err) => Err(err),
+        };
+        SessionContext { path, device, session, update_tx }
+    }
+}
+
 //------------------------------------------------------------------------------
 // Session acquisition
 //------------------------------------------------------------------------------
@@ -200,43 +211,37 @@ pub type CommandRx = async_channel::Receiver<Command>;
 
 #[async_trait]
 pub trait ExecuteDeviceList: Send {
-    async fn execute(self: Box<Self>, ctx: &mut DeviceListContext<'_>);
+    async fn execute(self: Box<Self>, ctx: DeviceListContext<'_>);
 }
 
 #[async_trait]
 impl<C: DeviceListCommand> ExecuteDeviceList for C {
-    async fn execute(self: Box<Self>, ctx: &mut DeviceListContext<'_>) {
+    async fn execute(self: Box<Self>, ctx: DeviceListContext<'_>) {
         (*self).run(ctx).await;
     }
 }
 
 #[async_trait]
 pub trait ExecuteTper: Send {
-    async fn execute(self: Box<Self>, path: &Path, device: &Device, update_tx: &UpdateTx);
+    async fn execute(self: Box<Self>, ctx: TperContext<'_>);
 }
 
 #[async_trait]
 impl<C: TperCommand> ExecuteTper for C {
-    async fn execute(self: Box<Self>, path: &Path, device: &Device, update_tx: &UpdateTx) {
-        let ctx = TperContext::new(path, device, update_tx);
-        for update in (*self).run(&ctx).await {
-            let _: Result<_, _> = update_tx.send(update).await;
-        }
+    async fn execute(self: Box<Self>, ctx: TperContext<'_>) {
+        (*self).run(ctx).await;
     }
 }
 
 #[async_trait]
 pub trait ExecuteSession: Send {
-    async fn execute(self: Box<Self>, path: &Path, device: &Device, session: &mut Session, update_tx: &UpdateTx);
+    async fn execute(self: Box<Self>, ctx: SessionContext<'_, Session>);
 }
 
 #[async_trait]
 impl<C: SessionCommand> ExecuteSession for C {
-    async fn execute(self: Box<Self>, path: &Path, device: &Device, session: &mut Session, update_tx: &UpdateTx) {
-        let session = C::Session::acquire(device, session).await;
-        let mut ctx = SessionContext::new(path, device, session, update_tx);
-        for update in (*self).run(&mut ctx).await {
-            let _: Result<_, _> = update_tx.send(update).await;
-        }
+    async fn execute(self: Box<Self>, ctx: SessionContext<'_, Session>) {
+        let ctx = ctx.acquire().await;
+        (*self).run(ctx).await;
     }
 }
