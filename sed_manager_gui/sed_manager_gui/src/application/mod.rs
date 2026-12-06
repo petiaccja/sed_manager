@@ -5,7 +5,7 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use sed_async::{PolyJoinHandle, PolyRuntime, Runtime};
+use sed_async::{JoinHandle, Runtime, RuntimeExt as _};
 use sed_manager::Host;
 use sed_manager_gui_slint as ui;
 use slint::ComponentHandle;
@@ -28,12 +28,12 @@ pub mod setup_session_commands;
 
 pub struct Application {
     command_tx: CommandTx,
-    command_task: PolyJoinHandle<()>,
+    command_task: JoinHandle<()>,
 }
 
 impl Application {
-    pub fn new(
-        runtime: Arc<PolyRuntime>,
+    pub fn new<R: Runtime + Send + Sync + 'static>(
+        runtime: Arc<R>,
         host: Host,
         main_window: ui::MainWindow,
     ) -> Result<Self, slint::EventLoopError> {

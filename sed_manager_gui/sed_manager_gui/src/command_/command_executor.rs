@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use futures::join;
-use sed_async::{PolyJoinHandle, PolyRuntime, Runtime};
+use sed_async::{JoinHandle, Runtime, RuntimeExt as _};
 use sed_manager::{Device, Host};
 use tracing::warn;
 
@@ -34,7 +34,7 @@ use crate::session::Session;
 /// These rules ensure that commands don't interfere with each other, but it
 /// still allows for interrupting session commands via a stack reset.
 pub struct CommandExecutor {
-    runtime: Arc<PolyRuntime>,
+    runtime: Arc<dyn Runtime + Send + Sync>,
     host: Host,
     command_tx: CommandTx,
     command_rx: CommandRx,
@@ -42,7 +42,7 @@ pub struct CommandExecutor {
 }
 
 impl CommandExecutor {
-    pub fn new(runtime: Arc<PolyRuntime>, host: Host, update_tx: UpdateTx) -> Self {
+    pub fn new(runtime: Arc<dyn Runtime + Send + Sync>, host: Host, update_tx: UpdateTx) -> Self {
         let (command_tx, command_rx) = async_channel::unbounded();
         Self { runtime, host, command_tx, command_rx, update_tx }
     }
@@ -58,7 +58,7 @@ impl CommandExecutor {
             match command {
                 Command::Close => break,
                 Command::DeviceList(command) => {
-                    let mut ctx = DeviceListContext::new(&runtime, &host, &mut devices, &update_tx);
+                    let mut ctx = DeviceListContext::new(&*runtime, &host, &mut devices, &update_tx);
                     command.execute(&mut ctx).await;
                 }
                 Command::Tper(path, command) => match devices.get(&path) {
@@ -87,11 +87,11 @@ impl CommandExecutor {
 pub struct DeviceExecutor {
     tper_command_tx: async_channel::Sender<Box<dyn ExecuteTper>>,
     session_command_tx: async_channel::Sender<Box<dyn ExecuteSession>>,
-    task: PolyJoinHandle<()>,
+    task: JoinHandle<()>,
 }
 
 impl DeviceExecutor {
-    pub fn new(runtime: Arc<PolyRuntime>, path: PathBuf, device: Device, update_tx: UpdateTx) -> Self {
+    pub fn new(runtime: &(dyn Runtime + Send + Sync), path: PathBuf, device: Device, update_tx: UpdateTx) -> Self {
         let (tper_command_tx, tper_command_rx) = async_channel::unbounded();
         let (session_command_tx, session_command_rx) = async_channel::unbounded();
         let task = runtime.spawn(Self::execute_commands(path, device, update_tx, tper_command_rx, session_command_rx));
