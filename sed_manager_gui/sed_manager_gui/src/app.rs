@@ -53,7 +53,7 @@ pub struct App {
 impl App {
     pub fn new<R: Runtime + Send + Sync + 'static>(
         ui: ui::MainWindow,
-        notification_queue: Rc<ToastQueue>,
+        toast_queue: Rc<ToastQueue>,
         host: Arc<Host>,
         runtime: R,
     ) -> Rc<Self> {

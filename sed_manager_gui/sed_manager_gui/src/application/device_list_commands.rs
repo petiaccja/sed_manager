@@ -60,7 +60,7 @@ impl DeviceListCommand for ScanDevices {
         let added: Vec<_> = paths.into_iter().filter(|path| !ctx.device_list().contains_key(path)).collect();
         for path in added {
             // Try to open the device.
-            let (device_executor, device_status) = match ctx.host().open_device(&path).await {
+            let (device_executor, device_status) = match ctx.host().open_device(&path, ctx.runtime()).await {
                 Ok(device) => {
                     let executor = Some(DeviceExecutor::new(ctx.runtime(), path.clone(), device, ctx.update_tx()));
                     let status = ui::Status { outcome: ui::Outcome::Success, ..Default::default() };

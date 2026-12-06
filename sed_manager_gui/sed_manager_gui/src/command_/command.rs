@@ -5,10 +5,9 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use async_trait::async_trait;
-use sed_async::PolyRuntime;
+use sed_async::Runtime;
 use sed_manager::{Device, Host, LockingConfigSession, SetupSession};
 
 use crate::Error;
@@ -44,7 +43,7 @@ pub trait SessionCommand: Send + 'static {
 //------------------------------------------------------------------------------
 
 pub struct DeviceListContext<'a> {
-    runtime: &'a Arc<PolyRuntime>,
+    runtime: &'a (dyn Runtime + Send + Sync),
     host: &'a Host,
     /// All known devices. `None` means the device is known, but opening it failed.
     devices_list: &'a mut HashMap<PathBuf, Option<DeviceExecutor>>,
@@ -53,7 +52,7 @@ pub struct DeviceListContext<'a> {
 
 impl<'a> DeviceListContext<'a> {
     pub fn new(
-        runtime: &'a Arc<PolyRuntime>,
+        runtime: &'a (dyn Runtime + Send + Sync),
         host: &'a Host,
         devices_list: &'a mut HashMap<PathBuf, Option<DeviceExecutor>>,
         update_tx: &'a UpdateTx,
@@ -65,8 +64,8 @@ impl<'a> DeviceListContext<'a> {
         self.host
     }
 
-    pub fn runtime(&self) -> Arc<PolyRuntime> {
-        self.runtime.clone()
+    pub fn runtime(&self) -> &(dyn Runtime + Send + Sync) {
+        self.runtime
     }
 
     pub fn update_tx(&self) -> UpdateTx {

@@ -36,8 +36,8 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
     let args = Args::parse();
     // Declared first so that it's dropped last, after the spans of the runtime's tasks have closed.
     let _otlp_flush_guard = init_telemetry(args.log_file, args.log_level.as_deref());
-    let runtime = Arc::new(PolyRuntime::Tokio(TokioRuntime::multi_threaded(Some(1))?));
-    let host = Host::new(runtime.clone());
+    let runtime = Arc::new(TokioRuntime::multi_threaded(Some(1))?);
+    let host = Host::new();
     let main_window = ui::MainWindow::new()?;
     //let toast_queue = ToastQueue::new(main_window.clone_strong());
     //let main_app = App::new(ui.clone_strong(), toast_queue.clone(), host, runtime);
@@ -46,6 +46,6 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
     main_window.show()?;
     slint::run_event_loop()?;
     main_window.hide()?;
-    runtime.block_on(application.close());
+    futures::executor::block_on(application.close());
     Ok(())
 }
