@@ -3,10 +3,10 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use sed_async::{JoinHandle, Runtime, RuntimeExt as _};
 use sed_device::StorageDevice;
 use sed_packet::MaxBytes;
 use sed_packet::com_id::{ComId, ComIdExt};
@@ -36,7 +36,7 @@ pub struct Tper {
     com_id_ext: ComIdExt,
     device: Arc<dyn StorageDevice>,
     controller: Controller,
-    protocol_task: Pin<Box<dyn Future<Output = Result<(), sed_async::JoinError>> + Send + Sync + 'static>>,
+    protocol_task: JoinHandle<()>,
     host_session_id: Arc<AtomicU32>,
 }
 
@@ -99,19 +99,15 @@ impl Tper {
     /// subsequent requests will time out, and you'll likely need to do a stack
     /// reset to get the device's communication stack synchronized again.
     #[instrument(level = "info", skip(runtime))]
-    pub fn connect<Runtime>(
+    pub fn connect<R: Runtime + ?Sized>(
         com_id: ComId,
         com_id_ext: ComIdExt,
         ssc: Option<Ssc>,
         device: Arc<dyn StorageDevice>,
-        runtime: &Runtime,
-    ) -> Self
-    where
-        Runtime: sed_async::Runtime,
-        Runtime::JoinHandle<()>: Send + Sync + 'static,
-    {
+        runtime: &R,
+    ) -> Self {
         let (protocol, controller) = Protocol::new(com_id, com_id_ext, ssc, device.clone(), true, runtime.timer());
-        let protocol_task = Box::pin(runtime.spawn(protocol.run()));
+        let protocol_task = runtime.spawn(protocol.run());
         let host_session_id = Arc::new(AtomicU32::new(1));
         Self { com_id, com_id_ext, device, controller, protocol_task, host_session_id }
     }
@@ -211,7 +207,7 @@ impl Tper {
     /// needs to be shut down and dropped, otherwise the protocol stack will not be
     /// able to shut down.
     #[instrument(level = "debug", skip(self))]
-    pub fn close(self) -> Pin<Box<dyn Future<Output = Result<(), sed_async::JoinError>> + Send + 'static>> {
+    pub fn close(self) -> JoinHandle<()> {
         self.protocol_task
     }
 }

@@ -6,6 +6,7 @@
 use core::fmt::Debug;
 use std::path::{Path, PathBuf};
 
+use sed_async::Runtime;
 use sed_device::{list_storage_devices, open_storage_device};
 use tracing::instrument;
 
@@ -61,12 +62,11 @@ impl Host {
     /// Opens a drive by the path identifying it.
     /// See [`open_storage_device`] to learn more.
     #[instrument(level = "info", skip(self, runtime), err)]
-    pub async fn open_device<Runtime>(&self, path: impl AsRef<Path> + Debug, runtime: &Runtime) -> Result<Device, Error>
-    where
-        Runtime: sed_async::Runtime,
-        Runtime::Timer: Send + 'static,
-        Runtime::JoinHandle<()>: Send + Sync + 'static,
-    {
+    pub async fn open_device<R: Runtime + ?Sized>(
+        &self,
+        path: impl AsRef<Path> + Debug,
+        runtime: &R,
+    ) -> Result<Device, Error> {
         #[cfg(feature = "virtual_device")]
         if path.as_ref().parent().is_some_and(|dir| dir == VIRTUAL_DEVICE_DIR) {
             use sed_spec::ssc::Ssc;

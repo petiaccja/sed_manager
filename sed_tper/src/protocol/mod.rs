@@ -18,6 +18,7 @@ use std::time::Instant;
 use async_channel::RecvError;
 pub use protocol_state::CAPABILITIES;
 use protocol_state::ProtocolState;
+use sed_async::{Timer, TimerExt as _};
 use sed_device::StorageDevice;
 use sed_packet::com_id::{ComId, ComIdExt};
 use sed_packet::com_id_request::{ComIdRequest, ComIdResponse};
@@ -34,21 +35,15 @@ use crate::Error;
 
 /// The full protocol to communicate with the TPer via packets and ComID requests.
 #[derive(Debug)]
-pub struct Protocol<Timer: sed_async::Timer> {
+pub struct Protocol {
     com_id: ComId,
     device: Arc<dyn StorageDevice>,
     command_rx: async_channel::Receiver<Command>,
     state: ProtocolState,
-    timer: Timer,
+    timer: Box<dyn Timer>,
 }
 
-pub fn send(_: impl Send + 'static) {}
-
-pub fn test<Timer: sed_async::Timer>(protocol: Protocol<Timer>) {
-    send(protocol);
-}
-
-impl<Timer: sed_async::Timer> Protocol<Timer> {
+impl Protocol {
     /// Create a new protocol stack for the `device` on the given ComID and
     /// ComID extension.
     ///
@@ -64,7 +59,7 @@ impl<Timer: sed_async::Timer> Protocol<Timer> {
         ssc: Option<Ssc>,
         device: Arc<dyn StorageDevice>,
         auto_sync_properties: bool,
-        timer: Timer,
+        timer: Box<dyn Timer>,
     ) -> (Self, Controller) {
         let (command_tx, command_rx) = async_channel::unbounded();
         let state = ProtocolState::new(com_id, com_id_ext, ssc, auto_sync_properties);
@@ -92,7 +87,7 @@ impl<Timer: sed_async::Timer> Protocol<Timer> {
             let (action, spans) = state.poll_action(Instant::now());
             let is_idle = matches!(action, Action::None);
             let command =
-                perform_action_or_recv(&*device, com_id, &mut state, &command_rx, action, spans, &timer).await;
+                perform_action_or_recv(&*device, com_id, &mut state, &command_rx, action, spans, &*timer).await;
             if let Some(command) = command {
                 inject_command(&mut state, command);
             } else if is_idle {
@@ -201,14 +196,14 @@ fn inject_command(state: &mut ProtocolState, command: Command) {
 /// Perform the `action`, or wait for a command if there is nothing to do.
 ///
 /// The `spans` are those of the requests carried by an [`Action::Send`].
-async fn perform_action_or_recv<Timer: sed_async::Timer>(
+async fn perform_action_or_recv(
     device: &dyn StorageDevice,
     com_id: ComId,
     protocol_state: &mut ProtocolState,
     rx: &async_channel::Receiver<Command>,
     action: Action,
     request_spans: Vec<Span>,
-    timer: &Timer,
+    timer: &dyn Timer,
 ) -> Option<Command> {
     let com_id_bytes = com_id.to_be_bytes();
     match action {
@@ -268,7 +263,8 @@ mod tests {
 
     use googletest::assert_that;
     use googletest::matchers::*;
-    use sed_async::TokioTimer;
+    use sed_async::Runtime;
+    use sed_async::TokioRuntime;
     use sed_device::mock_device::{MockDevice, MockEvent};
     use sed_packet::com_id::{ComId, ComIdExt};
     use sed_packet::packet::ComPacket;
@@ -329,7 +325,9 @@ mod tests {
         ];
 
         let device = MockDevice::new(scenario.into_iter());
-        let (protocol, controller) = Protocol::new(ComId(1), ComIdExt(0), None, Arc::new(device), false, TokioTimer);
+        let runtime = TokioRuntime::current().unwrap();
+        let (protocol, controller) =
+            Protocol::new(ComId(1), ComIdExt(0), None, Arc::new(device), false, runtime.timer());
         let task = tokio::spawn(protocol.run());
 
         let response_rx = controller.call_start_session(call.parameters.clone());

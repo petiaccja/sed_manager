@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use sed_async::Runtime;
 use sed_device::StorageDevice;
 use sed_packet::MaxBytes;
 use sed_packet::com_id::{ComId, ComIdExt};
@@ -28,12 +29,7 @@ pub struct Device {
 impl Device {
     /// Create a new device holding a reference the to provided [`StorageDevice`].
     #[instrument(level = "info", skip(runtime))]
-    pub async fn new<Runtime>(storage_device: Box<dyn StorageDevice>, runtime: &Runtime) -> Self
-    where
-        Runtime: sed_async::Runtime,
-        Runtime::Timer: Send + 'static,
-        Runtime::JoinHandle<()>: Send + Sync + 'static,
-    {
+    pub async fn new<R: Runtime + ?Sized>(storage_device: Box<dyn StorageDevice>, runtime: &R) -> Self {
         let storage_device = Arc::from(storage_device);
         let spec = Tper::discover(&*storage_device).await.map_err(Error::from).and_then(DeviceSpec::try_new);
         let tper = spec

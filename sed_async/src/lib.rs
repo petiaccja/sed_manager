@@ -12,8 +12,8 @@ mod sync_wrapper;
 mod tokio_runtime;
 
 pub use cancellation_token::{CancelSender, CancelToken, cancel_channel};
-pub use runtime::{JoinError, Runtime, Timer};
+pub use runtime::{JoinError, JoinHandle, Runtime, RuntimeExt, Timer, TimerExt};
 #[cfg(feature = "slint")]
-pub use slint_runtime::{SlintJoinHandle, SlintRuntime, SlintSleep, SlintTimeout, SlintTimer};
+pub use slint_runtime::SlintRuntime;
 #[cfg(feature = "tokio")]
-pub use tokio_runtime::{TokioJoinHandle, TokioRuntime, TokioSleep, TokioTimeout, TokioTimer};
+pub use tokio_runtime::TokioRuntime;

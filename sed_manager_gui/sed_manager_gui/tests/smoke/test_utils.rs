@@ -10,7 +10,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use futures::FutureExt;
-use sed_async::{SlintTimer, Timer as _};
+use sed_async::{Runtime, SlintRuntime};
 
 static EVENT_LOOP: OnceLock<std::thread::JoinHandle<()>> = OnceLock::new();
 static TEST_LOCK: Mutex<()> = Mutex::new(());
@@ -85,7 +85,7 @@ pub async fn sleep_until_condition(mut condition: impl FnMut() -> bool, timeout:
         if Instant::now() >= deadline {
             return Err(TimeoutError);
         }
-        SlintTimer.sleep(Duration::from_millis(20)).await;
+        SlintRuntime.timer().sleep(Duration::from_millis(20)).await;
     }
     Ok(())
 }

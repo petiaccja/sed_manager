@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use async_broadcast::RecvError;
 use async_lock::RwLock;
 use futures::AsyncReadExt;
+use sed_async::Runtime;
 use sed_manager::{Device, DeviceSpec, Error as SedError, Geometry, Host};
 use sed_manager_gui_slint as ui;
 use sed_packet::MaxBytes;
@@ -40,22 +41,22 @@ use crate::toast::ToastQueue;
 use crate::ui_conv::{CombinedProperties, ConversionError, FromUi as _, IntoUi, IntoUiName, MbrDesc, TryFromUi};
 use crate::ui_ext::{DeviceExt as _, DiscoveryExt, StackStatusExt};
 
-pub struct App<Runtime: sed_async::Runtime> {
+pub struct App {
     ui: ui::MainWindow,
     device_list: Rc<RwLock<DeviceList>>,
     toast_queue: Rc<ToastQueue>,
     host: Arc<Host>,
-    runtime: Arc<Runtime>,
+    runtime: Arc<dyn Runtime + Send + Sync>,
     cancel_requests: Arc<Mutex<HashSet<PathBuf>>>,
 }
 
-impl<Runtime> App<Runtime>
-where
-    Runtime: sed_async::Runtime + Send + Sync + 'static,
-    Runtime::Timer: Send + 'static,
-    Runtime::JoinHandle<()>: Send + Sync + 'static,
-{
-    pub fn new(ui: ui::MainWindow, notification_queue: Rc<ToastQueue>, host: Arc<Host>, runtime: Runtime) -> Rc<Self> {
+impl App {
+    pub fn new<R: Runtime + Send + Sync + 'static>(
+        ui: ui::MainWindow,
+        notification_queue: Rc<ToastQueue>,
+        host: Arc<Host>,
+        runtime: R,
+    ) -> Rc<Self> {
         let device_list = DeviceList::default();
         let device_list_ui = device_list.ui.inner();
 
@@ -226,7 +227,7 @@ where
         view_model
     }
 
-    fn command(&self) -> Command<Runtime> {
+    fn command(&self) -> Command {
         Command::new(self.runtime.clone(), self.device_list.clone(), self.toast_queue.clone())
     }
 

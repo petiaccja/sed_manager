@@ -4,12 +4,10 @@
 //L-----------------------------------------------------------------------------
 
 use std::pin::Pin;
-use std::task::{Context, Poll};
-
-use pin_project::pin_project;
+use std::time::{Duration, Instant};
 
 use crate::Runtime;
-use crate::runtime::{JoinError, TimeoutError, Timer};
+use crate::runtime::Timer;
 
 #[derive(Debug)]
 pub enum TokioRuntime {
@@ -40,91 +38,25 @@ impl TokioRuntime {
 }
 
 impl Runtime for TokioRuntime {
-    type JoinHandle<T> = TokioJoinHandle<T>;
-    type Timer = TokioTimer;
-
-    fn block_on<F>(&self, f: F) -> F::Output
-    where
-        F: Future,
-    {
-        self.handle().block_on(f)
+    fn spawn_boxed(&self, future: Box<dyn Future<Output = ()> + Send + 'static>) {
+        self.handle().spawn(Box::into_pin(future));
     }
 
-    fn spawn<F>(&self, f: F) -> Self::JoinHandle<F::Output>
-    where
-        F: Future + Send + 'static,
-        F::Output: Send + 'static,
-    {
-        TokioJoinHandle { inner: self.handle().spawn(f) }
-    }
-
-    fn timer(&self) -> Self::Timer {
-        TokioTimer
+    fn timer(&self) -> Box<dyn Timer> {
+        Box::new(TokioTimer)
     }
 }
 
+#[derive(Debug)]
 pub struct TokioTimer;
 
 impl Timer for TokioTimer {
-    type Sleep = TokioSleep;
-    type SleepUntil = TokioSleep;
-
-    fn sleep(&self, duration: std::time::Duration) -> Self::Sleep {
-        tokio::time::sleep(duration)
+    fn sleep(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + 'static>> {
+        Box::pin(tokio::time::sleep(duration))
     }
 
-    fn sleep_until(&self, time: std::time::Instant) -> Self::SleepUntil {
-        tokio::time::sleep_until(time.into())
-    }
-}
-
-#[derive(Debug)]
-#[pin_project]
-pub struct TokioJoinHandle<T> {
-    #[pin]
-    inner: tokio::task::JoinHandle<T>,
-}
-
-// SAFETY: tokio::task::JoinHandle implements `Send`.
-unsafe impl<T: Send> Send for TokioJoinHandle<T> {}
-
-impl<T> Future for TokioJoinHandle<T> {
-    type Output = Result<T, JoinError>;
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        match self.project().inner.poll(cx) {
-            Poll::Ready(result) => Poll::Ready(result.map_err(|err| {
-                if let Ok(panic) = err.try_into_panic() {
-                    JoinError::Panicked(panic)
-                } else {
-                    JoinError::Cancelled
-                }
-            })),
-            Poll::Pending => Poll::Pending,
-        }
-    }
-}
-
-pub type TokioSleep = tokio::time::Sleep;
-
-#[derive(Debug)]
-#[pin_project]
-pub struct TokioTimeout<F> {
-    #[pin]
-    inner: tokio::time::Timeout<F>,
-}
-
-impl<F> Future for TokioTimeout<F>
-where
-    F: Future,
-{
-    type Output = Result<F::Output, TimeoutError>;
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        match self.project().inner.poll(cx) {
-            Poll::Ready(result) => Poll::Ready(result.map_err(|_err| TimeoutError)),
-            Poll::Pending => Poll::Pending,
-        }
+    fn sleep_until(&self, deadline: Instant) -> Pin<Box<dyn Future<Output = ()> + Send + 'static>> {
+        Box::pin(tokio::time::sleep_until(deadline.into()))
     }
 }
 
@@ -135,6 +67,8 @@ mod tests {
 
     use googletest::assert_that;
     use googletest::matchers::*;
+
+    use crate::runtime::{RuntimeExt as _, TimeoutError, TimerExt as _};
 
     use super::*;
 
