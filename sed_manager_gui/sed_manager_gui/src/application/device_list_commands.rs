@@ -20,7 +20,7 @@ use crate::command_::{Command, DeviceExecutor, DeviceListCommand, DeviceListCont
 pub struct ScanDevices;
 
 impl DeviceListCommand for ScanDevices {
-    async fn run(self, ctx: &mut DeviceListContext<'_>) {
+    async fn run(self, mut ctx: DeviceListContext<'_>) {
         // Get a fresh list of device paths.
         let mut paths: HashSet<_> = match ctx.host().list_devices().await {
             Ok(paths) => paths.into_iter().collect(),
@@ -85,7 +85,7 @@ impl DeviceListCommand for ScanDevices {
 pub struct CloseDevice(pub PathBuf);
 
 impl DeviceListCommand for CloseDevice {
-    async fn run(self, ctx: &mut DeviceListContext<'_>) {
+    async fn run(self, mut ctx: DeviceListContext<'_>) {
         if let Some(maybe_exec) = ctx.device_list().remove(&self.0) {
             if let Some(exec) = maybe_exec {
                 exec.close().await;

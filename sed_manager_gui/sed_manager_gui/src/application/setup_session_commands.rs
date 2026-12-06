@@ -20,11 +20,11 @@ use crate::error::InputError;
 pub struct Discover;
 
 impl TperCommand for Discover {
-    async fn run(self, ctx: &TperContext<'_>) -> Vec<Update> {
+    async fn run(self, ctx: TperContext<'_>) {
         let result = ctx.device().discover().await;
         match result {
-            Ok(discovery) => vec![SetDiscovery(discovery).into_update(ctx.path())],
-            Err(err) => vec![Toast::error("L0 discovery failed", err).into()].into(),
+            Ok(discovery) => ctx.update(SetDiscovery(discovery).into_update(ctx.path())).await,
+            Err(err) => ctx.update(Toast::error("L0 discovery failed", err).into()).await,
         }
     }
 }
@@ -49,19 +49,19 @@ impl TakeOwnership {
 impl SessionCommand for TakeOwnership {
     type Session = SetupSession;
 
-    async fn run(self, ctx: &mut SessionContext<'_, SetupSession>) -> Vec<Update> {
+    async fn run(self, mut ctx: SessionContext<'_, SetupSession>) {
         let result = async {
             let session = ctx.session()?;
             session.take_owneship(self.new_password).await.map_err(Error::from)
         }
         .await;
         match result {
-            Ok(_) => vec![
-                Toast::success("Taken ownership", "").into(),
-                NextCommand(Command::Tper(ctx.path().to_owned(), Box::new(Discover))).into(),
-            ],
-            Err(err) => vec![Toast::error("Couldn't take ownership", err).into()],
-        }
+            Ok(_) => {
+                ctx.update(Toast::success("Taken ownership", "").into()).await;
+                ctx.update(NextCommand(Command::Tper(ctx.path().to_owned(), Box::new(Discover))).into()).await;
+            }
+            Err(err) => ctx.update(Toast::error("Couldn't take ownership", err).into()).await,
+        };
     }
 }
 
