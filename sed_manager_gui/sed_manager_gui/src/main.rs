@@ -49,12 +49,21 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
         // Initialize application.
         let (command_loop, update_loop, cancel) = create_application(host, main_window);
 
-        // The commands run on a dedicated thread with a single-threaded
-        // runtime, so that they are not delayed by the UI event loop.
-        let command_thread = std::thread::Builder::new().name("command".to_owned()).spawn(move || {
-            let runtime = Rc::new(LocalTokioRuntime::new()?);
+        // Start command execution loop.
+        let command_thread = std::thread::Builder::new().name("command_loop".to_owned()).spawn(move || {
+            let runtime = match LocalTokioRuntime::new() {
+                Ok(runtime) => runtime,
+                Err(err) => {
+                    // Commands wouldn't be processed. Quit the event loop immediately.
+                    let _ = slint::invoke_from_event_loop(|| {
+                        let _ = slint::quit_event_loop();
+                    });
+                    return Err(err);
+                }
+            };
+            let runtime = Rc::new(runtime);
             runtime.block_on_local(command_loop.run(runtime.clone()));
-            Ok::<_, std::io::Error>(())
+            Ok(())
         })?;
 
         // The updates are applied on the UI thread.

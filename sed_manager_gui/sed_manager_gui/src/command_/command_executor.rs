@@ -47,12 +47,27 @@ impl CommandExecutor {
         Self { host, command_tx, command_rx, update_tx }
     }
 
+    /// Use this channel to send commands the executor. [`Self::execute_commands`]
+    /// is listening and executing these commands.
     pub fn sender(&self) -> CommandTx {
         self.command_tx.clone()
     }
 
-    /// Execute commands until [`Command::Close`] is received. The executor is
-    /// created on any thread, but it must be run on the thread of `runtime`.
+    /// Execute the commands received on the channel returned by [`Self::sender`].
+    ///
+    /// Issue a [`Command::Close`] to terminate [`Self::execute_commands`].
+    /// Dropping all senders will also terminate the execution loop, but that
+    /// may be impractical.
+    ///
+    /// When the execution loop is terminated, all per-device execution loops
+    /// are terminated too. For both this queue and the per-device queue,
+    /// in-flight commands are cleanly run to a finish, leaving the device in
+    /// a consistent state.
+    ///
+    /// The `runtime` is used to spawn per-device work, like TPer protocols and
+    /// per-device command queues. This will typically be the same runtime you
+    /// spawn [`Self::execute_commands`] on, though this is not strictly
+    /// necessary.
     pub async fn execute_commands(self, runtime: Rc<dyn LocalRuntime>) {
         let Self { host, command_tx: _, command_rx, update_tx } = self;
         let mut devices: HashMap<PathBuf, Option<DeviceExecutor>> = HashMap::new();
