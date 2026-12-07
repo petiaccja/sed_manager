@@ -5,14 +5,14 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::rc::Rc;
 
 use futures::join;
-use sed_async::{JoinHandle, Runtime, RuntimeExt as _};
+use sed_async::{JoinHandle, LocalRuntime, LocalRuntimeExt as _};
 use sed_manager::{Device, Host};
 use tracing::warn;
 
-use crate::command_::command::{Command, CommandRx, CommandTx, DeviceListContext, ExecuteSession, ExecuteTper};
+use crate::command_::command::{Command, CommandRx, CommandTx, DeviceListContext, SessionCommand, TperCommand};
 use crate::command_::update::UpdateTx;
 use crate::command_::{SessionContext, TperContext};
 use crate::session::Session;
@@ -35,7 +35,6 @@ use crate::session::Session;
 /// These rules ensure that commands don't interfere with each other, but it
 /// still allows for interrupting session commands via a stack reset.
 pub struct CommandExecutor {
-    runtime: Arc<dyn Runtime + Send + Sync>,
     host: Host,
     command_tx: CommandTx,
     command_rx: CommandRx,
@@ -43,24 +42,26 @@ pub struct CommandExecutor {
 }
 
 impl CommandExecutor {
-    pub fn new(runtime: Arc<dyn Runtime + Send + Sync>, host: Host, update_tx: UpdateTx) -> Self {
+    pub fn new(host: Host, update_tx: UpdateTx) -> Self {
         let (command_tx, command_rx) = async_channel::unbounded();
-        Self { runtime, host, command_tx, command_rx, update_tx }
+        Self { host, command_tx, command_rx, update_tx }
     }
 
     pub fn sender(&self) -> CommandTx {
         self.command_tx.clone()
     }
 
-    pub async fn execute_commands(self) {
-        let Self { runtime, host, command_tx: _, command_rx, update_tx } = self;
+    /// Execute commands until [`Command::Close`] is received. The executor is
+    /// created on any thread, but it must be run on the thread of `runtime`.
+    pub async fn execute_commands(self, runtime: Rc<dyn LocalRuntime>) {
+        let Self { host, command_tx: _, command_rx, update_tx } = self;
         let mut devices: HashMap<PathBuf, Option<DeviceExecutor>> = HashMap::new();
         while let Ok(command) = command_rx.recv().await {
             match command {
                 Command::Close => break,
                 Command::DeviceList(command) => {
                     let ctx = DeviceListContext::new(&*runtime, &host, &mut devices, &update_tx);
-                    command.execute(ctx).await;
+                    command(ctx).await;
                 }
                 Command::Tper(path, command) => match devices.get(&path) {
                     Some(Some(device)) => device.enqueue_tper(command).await,
@@ -86,24 +87,25 @@ impl CommandExecutor {
 /// concurrently. This enables interrupting the session lane with TPer commands
 /// like a stack reset.
 pub struct DeviceExecutor {
-    tper_command_tx: async_channel::Sender<Box<dyn ExecuteTper>>,
-    session_command_tx: async_channel::Sender<Box<dyn ExecuteSession>>,
+    tper_command_tx: async_channel::Sender<TperCommand>,
+    session_command_tx: async_channel::Sender<SessionCommand>,
     task: JoinHandle<()>,
 }
 
 impl DeviceExecutor {
-    pub fn new(runtime: &(dyn Runtime + Send + Sync), path: PathBuf, device: Device, update_tx: UpdateTx) -> Self {
+    pub fn new(runtime: &dyn LocalRuntime, path: PathBuf, device: Device, update_tx: UpdateTx) -> Self {
         let (tper_command_tx, tper_command_rx) = async_channel::unbounded();
         let (session_command_tx, session_command_rx) = async_channel::unbounded();
-        let task = runtime.spawn(Self::execute_commands(path, device, update_tx, tper_command_rx, session_command_rx));
+        let task =
+            runtime.spawn_local(Self::execute_commands(path, device, update_tx, tper_command_rx, session_command_rx));
         Self { tper_command_tx, session_command_tx, task }
     }
 
-    async fn enqueue_tper(&self, command: Box<dyn ExecuteTper>) {
+    async fn enqueue_tper(&self, command: TperCommand) {
         let _: Result<_, _> = self.tper_command_tx.send(command).await;
     }
 
-    async fn enqueue_session(&self, command: Box<dyn ExecuteSession>) {
+    async fn enqueue_session(&self, command: SessionCommand) {
         let _: Result<_, _> = self.session_command_tx.send(command).await;
     }
 
@@ -117,20 +119,20 @@ impl DeviceExecutor {
         path: PathBuf,
         device: Device,
         update_tx: UpdateTx,
-        tper_command_rx: async_channel::Receiver<Box<dyn ExecuteTper>>,
-        session_command_rx: async_channel::Receiver<Box<dyn ExecuteSession>>,
+        tper_command_rx: async_channel::Receiver<TperCommand>,
+        session_command_rx: async_channel::Receiver<SessionCommand>,
     ) {
         let tper_lane = async {
             while let Ok(command) = tper_command_rx.recv().await {
                 let ctx = TperContext::new(&path, &device, &update_tx);
-                command.execute(ctx).await;
+                command(ctx).await;
             }
         };
         let session_lane = async {
             let mut session = Session::default();
             while let Ok(command) = session_command_rx.recv().await {
                 let ctx = SessionContext::new(&path, &device, Ok(&mut session), &update_tx);
-                command.execute(ctx).await;
+                command(ctx).await;
             }
             let _: Result<_, _> = session.close().await;
         };

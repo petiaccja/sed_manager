@@ -5,10 +5,11 @@
 //L-----------------------------------------------------------------------------
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use clap::Parser;
-use sed_async::{RuntimeExt, TokioRuntime};
+use sed_async::{LocalRuntimeExt as _, LocalTokioRuntime, TokioRuntime};
 use sed_manager::Host;
 use sed_manager_gui::app::App;
 use sed_manager_gui::application::create_application;
@@ -42,22 +43,30 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
 
         // Create resources.
         let host = Host::new();
-        let runtime = Arc::new(TokioRuntime::multi_threaded(Some(1))?);
         let main_window = ui::MainWindow::new()?;
         main_window.show()?;
 
         // Initialize application.
-        let (command_loop, update_loop, cancel) = create_application(host, main_window, runtime.clone());
+        let (command_loop, update_loop, cancel) = create_application(host, main_window);
 
-        // Schedule tasks.
-        let command_task = runtime.spawn(command_loop.run());
+        // The commands run on a dedicated thread with a single-threaded
+        // runtime, so that they are not delayed by the UI event loop.
+        let command_thread = std::thread::Builder::new().name("command".to_owned()).spawn(move || {
+            let runtime = Rc::new(LocalTokioRuntime::new()?);
+            runtime.block_on_local(command_loop.run(runtime.clone()));
+            Ok::<_, std::io::Error>(())
+        })?;
+
+        // The updates are applied on the UI thread.
         slint::spawn_local(update_loop.run())?;
         slint::run_event_loop()?;
 
         // Shutdown.
         cancel.cancel();
-        let _ = runtime.block_on(command_task);
-        Ok(())
+        match command_thread.join() {
+            Ok(result) => Ok(result?),
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
     }
     // Run the old application.
     else {

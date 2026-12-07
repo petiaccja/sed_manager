@@ -25,7 +25,6 @@ tracing-subscriber = { workspace = true, features = ["env-filter"] }
 async-broadcast.workspace = true
 async-fs.workspace = true
 async-channel.workspace = true
-async-trait.workspace = true
 futures.workspace = true
 oneshot.workspace = true
 clap.workspace = true

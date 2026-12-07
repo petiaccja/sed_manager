@@ -4466,7 +4466,6 @@ dependencies = [
  "async-channel",
  "async-fs",
  "async-lock",
- "async-trait",
  "chrono",
  "clap",
  "futures",
