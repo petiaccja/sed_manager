@@ -19,12 +19,6 @@ use crate::session::Session;
 // Command classes
 //------------------------------------------------------------------------------
 
-// A command is an async function or closure that receives a context by value.
-// The command is created on the UI thread and executed on the command thread,
-// so the closure must be `Send`. The future it returns is only ever polled on
-// the command thread, so it does not need to be `Send`, and it may borrow from
-// the context.
-
 /// A command that changes the set of open devices.
 pub type DeviceListCommand = Box<dyn for<'a> FnOnce(DeviceListContext<'a>) -> LocalBoxFuture<'a, ()> + Send>;
 
@@ -41,7 +35,6 @@ pub type SessionCommand = Box<dyn for<'a> FnOnce(SessionContext<'a, Session>) ->
 pub struct DeviceListContext<'a> {
     runtime: &'a dyn LocalRuntime,
     host: &'a Host,
-    /// All known devices. `None` means the device is known, but opening it failed.
     devices_list: &'a mut HashMap<PathBuf, Option<DeviceExecutor>>,
     update_tx: &'a UpdateTx,
 }
@@ -56,22 +49,29 @@ impl<'a> DeviceListContext<'a> {
         Self { runtime, host, devices_list, update_tx }
     }
 
+    /// Get access to the devices of the host computer.
     pub fn host(&self) -> &'a Host {
         self.host
     }
 
+    /// The async runtime on which new TPer protocol stacks and per-device
+    /// command executors can be spawned.
     pub fn runtime(&self) -> &'a dyn LocalRuntime {
         self.runtime
     }
 
+    /// The channel through which updates are sent to the UI.
     pub fn update_tx(&self) -> UpdateTx {
         self.update_tx.clone()
     }
 
+    /// The current list of devices. Add or remove devices as necessary. For
+    /// devices that could not be opened, the executor is `None`.
     pub fn device_list<'b>(&'b mut self) -> &'b mut HashMap<PathBuf, Option<DeviceExecutor>> {
         self.devices_list
     }
 
+    /// Send an update to the UI.
     pub async fn update(&self, update: impl Into<Update>) {
         let _: Result<_, _> = self.update_tx.send(update.into()).await;
     }
@@ -92,16 +92,17 @@ impl<'a> TperContext<'a> {
         Self { path, device, update_tx }
     }
 
+    /// The path of the device this context is associated with.
     pub fn path(&self) -> &'a Path {
         self.path
     }
 
+    /// The handle to the open device.
     pub fn device(&self) -> &'a Device {
         self.device
     }
 
-    /// Send an update to the UI. Use this for updated while the the command is
-    /// in flight, like command progress.
+    /// Send an update to the UI.
     pub async fn update(&self, update: Update) {
         let _: Result<_, _> = self.update_tx.send(update).await;
     }
@@ -123,26 +124,30 @@ impl<'a, S> SessionContext<'a, S> {
         Self { path, device, session, update_tx }
     }
 
+    /// The path of the device this context is associated with.
     pub fn path(&self) -> &'a Path {
         self.path
     }
 
+    /// The handle to the open device.
     pub fn device(&self) -> &'a Device {
         self.device
     }
 
+    /// The session opened on the TPer. In case the session could not be opened
+    /// (e.g. due to SP being busy), the error during open is returned.
     pub fn session(&mut self) -> Result<&mut S, Error> {
         self.session.as_deref_mut().map_err(|err| err.clone())
     }
 
-    /// Send an update to the UI. Use this for updated while the the command is
-    /// in flight, like command progress.
+    /// Send an update to the UI.
     pub async fn update(&self, update: Update) {
         let _: Result<_, _> = self.update_tx.send(update).await;
     }
 }
 
 impl<'a> SessionContext<'a, Session> {
+    /// Start more specific sessions, like a [`SetupSession`] or a [`LockingConfigSession`].
     pub async fn acquire<S: AcquireSession>(self) -> SessionContext<'a, S> {
         let Self { path, device, session, update_tx } = self;
         let session = match session {
@@ -157,8 +162,7 @@ impl<'a> SessionContext<'a, Session> {
 // Session acquisition
 //------------------------------------------------------------------------------
 
-/// Derives from the [`Session`] whatever specific type of session a
-/// [`SessionCommand`] needs.
+/// Start a more specific that is needed by a [`SessionCommand`].
 pub trait AcquireSession: Sized + 'static {
     fn acquire<'a>(
         device: &'a Device,
@@ -205,17 +209,6 @@ pub enum Command {
 pub type CommandTx = async_channel::Sender<Command>;
 pub type CommandRx = async_channel::Receiver<Command>;
 
-// The constructors take async closures or async functions, e.g.:
-//
-//     Command::tper(path, discover)
-//     Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
-//         take_ownership(ctx, password).await
-//     })
-//
-// The type of the context parameter must be annotated on closures. A regular
-// closure returning an `async` block does not compile, because its return type
-// cannot mention the lifetime of the argument.
-
 impl Command {
     pub fn device_list(command: impl AsyncFnOnce(DeviceListContext<'_>) + Send + 'static) -> Self {
         Self::DeviceList(Box::new(move |ctx| Box::pin(command(ctx))))
@@ -225,7 +218,6 @@ impl Command {
         Self::Tper(path.into(), Box::new(move |ctx| Box::pin(command(ctx))))
     }
 
-    /// The type of the session is inferred from the parameter of the `command`.
     pub fn session<S: AcquireSession>(
         path: impl Into<PathBuf>,
         command: impl AsyncFnOnce(SessionContext<'_, S>) + Send + 'static,
