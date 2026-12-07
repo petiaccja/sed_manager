@@ -3,20 +3,21 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-use std::{path::PathBuf, sync::Arc};
+use std::path::PathBuf;
+use std::rc::Rc;
 
-use sed_async::Runtime;
+use sed_async::LocalRuntime;
 use sed_manager::{Host, SetupSession};
 use sed_manager_gui_slint as ui;
 use slint::ComponentHandle;
 
 use crate::{
     application::{
-        device_list_commands::{CloseDevice, ScanDevices},
+        device_list_commands::{close_device, scan_devices},
         general_updates::Toast,
         setup_session_commands::{convert_password, take_ownership},
     },
-    command_::{Command, CommandExecutor, CommandTx, SessionContext, UpdateExecutor, UpdateTx},
+    command_::{Command, CommandExecutor, CommandTx, DeviceListContext, SessionContext, UpdateExecutor, UpdateTx},
     toast::ToastQueue,
 };
 
@@ -27,14 +28,15 @@ pub mod general_updates;
 pub mod locking_session_commands;
 pub mod setup_session_commands;
 
-pub fn create_application<R: Runtime + Send + Sync + 'static>(
+/// Create the application. The [`UpdateLoop`] must run on the UI thread, while
+/// the [`CommandLoop`] can be sent to any thread that runs a [`LocalRuntime`].
+pub fn create_application(
     host: Host,
     main_window: ui::MainWindow,
-    runtime: Arc<R>,
 ) -> (CommandLoop, UpdateLoop, CommandLoopCancellation) {
     let (update_tx, update_rx) = async_channel::unbounded();
     let toast_queue = ToastQueue::new(main_window.clone_strong());
-    let command_executor = CommandExecutor::new(runtime.clone(), host, update_tx.clone());
+    let command_executor = CommandExecutor::new(host, update_tx.clone());
     let command_tx = command_executor.sender();
     let update_executor = UpdateExecutor::new(toast_queue, update_rx, command_tx.clone());
     main_window.set_devices(update_executor.model());
@@ -50,8 +52,9 @@ pub struct CommandLoop {
 }
 
 impl CommandLoop {
-    pub async fn run(self) {
-        self.executor.execute_commands().await;
+    /// Run the command loop until it is cancelled. Must be polled by `runtime`.
+    pub async fn run(self, runtime: Rc<dyn LocalRuntime>) {
+        self.executor.execute_commands(runtime).await;
     }
 }
 
@@ -79,7 +82,7 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
     {
         let command_tx = command_tx.clone();
         main_window.on_scan(move || {
-            let _ = command_tx.try_send(Command::DeviceList(Box::new(ScanDevices)));
+            let _ = command_tx.try_send(Command::device_list(scan_devices));
         });
     }
 
@@ -87,7 +90,8 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
         let command_tx = command_tx.clone();
         main_window.on_close_device(move |path| {
             let path = PathBuf::from(String::from(path));
-            let _ = command_tx.try_send(Command::DeviceList(Box::new(CloseDevice(path))));
+            let _ = command_tx
+                .try_send(Command::device_list(async move |ctx: DeviceListContext<'_>| close_device(path, ctx).await));
         });
     }
 
@@ -97,7 +101,7 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
             let path = PathBuf::from(String::from(path));
             match convert_password(&password) {
                 Ok(password) => {
-                    let command = Command::session_fn(path, async move |ctx: SessionContext<'_, SetupSession>| {
+                    let command = Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
                         take_ownership(ctx, password).await
                     });
                     let _ = command_tx.try_send(command);
