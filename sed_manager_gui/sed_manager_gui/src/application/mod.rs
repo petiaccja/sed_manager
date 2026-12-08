@@ -33,21 +33,17 @@ pub mod setup_session_commands;
 
 /// Create the application. The [`UpdateLoop`] must run on the UI thread, while
 /// the [`CommandLoop`] can be sent to any thread that runs a [`LocalRuntime`].
-pub fn create_application(
-    host: Host,
-    main_window: ui::MainWindow,
-) -> (CommandLoop, UpdateLoop, CommandLoopCancellation) {
+pub fn create_application(host: Host, main_window: ui::MainWindow) -> (CommandLoop, UpdateLoop, CommandTx) {
     let (update_tx, update_rx) = async_channel::unbounded();
     let toast_queue = ToastQueue::new(main_window.clone_strong());
     let command_executor = CommandExecutor::new(host, update_tx.clone());
     let command_tx = command_executor.sender();
     let update_executor = UpdateExecutor::new(toast_queue, update_rx, command_tx.clone());
     main_window.set_devices(update_executor.model());
-    let cancellation = CommandLoopCancellation { tx: command_tx.clone() };
 
-    register_callbacks(&main_window, command_tx, update_tx);
+    register_callbacks(&main_window, command_tx.clone(), update_tx);
 
-    (CommandLoop { executor: command_executor }, UpdateLoop { executor: update_executor }, cancellation)
+    (CommandLoop { executor: command_executor }, UpdateLoop { executor: update_executor }, command_tx)
 }
 
 pub struct CommandLoop {
@@ -58,16 +54,6 @@ impl CommandLoop {
     /// Run the command loop until it is cancelled. Must be polled by `runtime`.
     pub async fn run(self, runtime: Rc<dyn LocalRuntime>) {
         self.executor.execute_commands(runtime).await;
-    }
-}
-
-pub struct CommandLoopCancellation {
-    tx: CommandTx,
-}
-
-impl CommandLoopCancellation {
-    pub fn cancel(self) {
-        let _: Result<_, _> = self.tx.try_send(Command::Close);
     }
 }
 

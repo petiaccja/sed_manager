@@ -13,6 +13,8 @@ use sed_async::{LocalRuntimeExt as _, LocalTokioRuntime, TokioRuntime};
 use sed_manager::Host;
 use sed_manager_gui::app::App;
 use sed_manager_gui::application::create_application;
+use sed_manager_gui::application::device_list_commands::scan_devices;
+use sed_manager_gui::command_::Command;
 use sed_manager_gui::telemetry::{init_telemetry, parse_log_filter};
 use sed_manager_gui::toast::ToastQueue;
 use sed_manager_gui_slint::{self as ui};
@@ -47,7 +49,8 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
         main_window.show()?;
 
         // Initialize application.
-        let (command_loop, update_loop, cancel) = create_application(host, main_window);
+        let (command_loop, update_loop, command_tx) = create_application(host, main_window);
+        let _: Result<_, _> = command_tx.try_send(Command::device_list(scan_devices));
 
         // Start command execution loop.
         let command_thread = std::thread::Builder::new().name("command_loop".to_owned()).spawn(move || {
@@ -71,7 +74,7 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
         slint::run_event_loop()?;
 
         // Shutdown.
-        cancel.cancel();
+        command_tx.try_send(Command::Close)?;
         match command_thread.join() {
             Ok(result) => Ok(result?),
             Err(panic) => std::panic::resume_unwind(panic),
