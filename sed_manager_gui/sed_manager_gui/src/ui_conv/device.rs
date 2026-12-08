@@ -11,7 +11,7 @@ use crate::ui_conv::FromBackend;
 impl FromBackend<&dyn StorageDevice> for ui::Identity {
     fn from_backend(value: &dyn StorageDevice) -> Self {
         ui::Identity {
-            status: ui::Status::default(),
+            status: ui::Status { outcome: ui::Outcome::Success, ..Default::default() },
             name: value.model_number().into(),
             serial: value.serial_number().into(),
             path: value.path().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default().into(),
