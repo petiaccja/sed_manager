@@ -8,13 +8,13 @@ use std::path::PathBuf;
 
 use sed_manager_gui_slint as ui;
 use slint::ToSharedString as _;
-use tracing::instrument;
+use tracing::{Instrument as _, info_span, instrument};
 
-use crate::application::device_list_updates::{AddDevice, RemoveDevice};
-use crate::application::device_updates::SetDeviceStatus;
-use crate::application::general_updates::{NextCommand, Toast};
+use crate::application::device_list_updates::{add_device, remove_device};
+use crate::application::device_updates::{set_identity, set_status};
 use crate::application::setup_session_commands::discover;
-use crate::command_::{Command, DeviceExecutor, DeviceListContext, IntoDeviceUpdate as _};
+use crate::command_::{Command, DeviceExecutor, DeviceListContext};
+use crate::ui_conv::IntoUi;
 
 /// Get a fresh list of storage devices on the host. Newly attached devices are
 /// opened, detached devices are closed.
@@ -24,18 +24,20 @@ pub async fn scan_devices(mut ctx: DeviceListContext<'_>) {
     let mut paths: HashSet<_> = match ctx.host().list_devices().await {
         Ok(paths) => paths.into_iter().collect(),
         Err(err) => {
-            ctx.update(Toast::error("Scanning for devices failed", err)).await;
+            ctx.update_general(move |ctx| ctx.error("Scanning for devices failed", err)).await;
             return;
         }
     };
 
     // Filter non-unicode devices.
     for non_unicode in paths.extract_if(|path| path != path.to_string_lossy().as_ref()) {
-        let non_unicode = non_unicode.to_string_lossy();
-        ctx.update(Toast::warning(
-            "Non-unicode device path ignored",
-            format!("The device {non_unicode} has a non-unicode path, which is not supported"),
-        ))
+        let non_unicode = non_unicode.to_string_lossy().to_string();
+        ctx.update_general(move |ctx| {
+            ctx.warning(
+                "Non-unicode device path ignored",
+                format!("The device {non_unicode} has a non-unicode path, which is not supported"),
+            )
+        })
         .await;
     }
 
@@ -52,30 +54,37 @@ pub async fn scan_devices(mut ctx: DeviceListContext<'_>) {
         if let Some(exec) = exec {
             exec.close().await;
         }
-        ctx.update(RemoveDevice(path)).await;
+        ctx.update_device_list(move |_ctx, device_list| remove_device(device_list, path)).await;
     }
 
     // Add devices that have newly appeared.
     let added: Vec<_> = paths.into_iter().filter(|path| !ctx.device_list().contains_key(path)).collect();
     for path in added {
-        // Try to open the device.
-        let (device_executor, device_status) = match ctx.host().open_device(&path, ctx.runtime()).await {
-            Ok(device) => {
-                let executor = Some(DeviceExecutor::new(ctx.runtime(), path.clone(), device, ctx.update_tx()));
-                let status = ui::Status { outcome: ui::Outcome::Success, ..Default::default() };
-                (executor, status)
-            }
-            Err(err) => (None, ui::Status { message: err.to_shared_string(), outcome: ui::Outcome::Error }),
-        };
+        let span = info_span!("open", path = %path.to_string_lossy());
+        async {
+            // Try to open the device.
+            let (executor, status, identity) = match ctx.host().open_device(&path, ctx.runtime()).await {
+                Ok(device) => {
+                    let identity = (&*device.storage_device()).into_ui();
+                    let executor = Some(DeviceExecutor::new(ctx.runtime(), path.clone(), device, ctx.update_tx()));
+                    let status = ui::Status { outcome: ui::Outcome::Success, ..Default::default() };
+                    (executor, status, Some(identity))
+                }
+                Err(err) => (None, ui::Status { message: err.to_shared_string(), outcome: ui::Outcome::Error }, None),
+            };
 
-        // Send out UI updates based on the opening result.
-        let is_open = device_executor.is_some();
-        ctx.device_list().insert(path.clone(), device_executor);
-        ctx.update(AddDevice(path.clone())).await;
-        ctx.update(SetDeviceStatus(device_status).into_update(path.clone())).await;
-        if is_open {
-            ctx.update(NextCommand(Command::tper(path, discover))).await;
+            // Send out UI updates based on the opening result.
+            let path_ = path.clone();
+            ctx.device_list().insert(path.clone(), executor);
+            ctx.update_device_list(move |_ctx, device_list| add_device(device_list, path)).await;
+            ctx.update_device(&path_, |_ctx, device, _spec| set_status(device, status)).await;
+            if let Some(identity) = identity {
+                ctx.update_device(&path_, |_ctx, device, _spec| set_identity(device, identity)).await;
+                ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path_, discover))).await;
+            }
         }
+        .instrument(span)
+        .await;
     }
 }
 
@@ -86,6 +95,6 @@ pub async fn close_device(mut ctx: DeviceListContext<'_>, path: PathBuf) {
         if let Some(exec) = maybe_exec {
             exec.close().await;
         }
-        ctx.update(RemoveDevice(path)).await;
+        ctx.update_device_list(|_ctx, list| remove_device(list, path)).await;
     }
 }

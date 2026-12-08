@@ -8,10 +8,13 @@ use std::path::{Path, PathBuf};
 
 use futures::future::LocalBoxFuture;
 use sed_async::LocalRuntime;
-use sed_manager::{Device, Host, LockingConfigSession, SetupSession};
+use sed_manager::{Device, DeviceSpec, Host, LockingConfigSession, SetupSession};
+use sed_manager_gui_slint as ui;
 use tracing::Span;
 
 use crate::Error;
+use crate::associative_model::AssociativeModel;
+use crate::command_::UpdateContext;
 use crate::command_::command_executor::DeviceExecutor;
 use crate::command_::update::{Update, UpdateTx};
 use crate::session::Session;
@@ -72,9 +75,26 @@ impl<'a> DeviceListContext<'a> {
         self.devices_list
     }
 
-    /// Send an update to the UI.
-    pub async fn update(&self, update: impl Into<Update>) {
-        let _: Result<_, _> = self.update_tx.send(update.into()).await;
+    /// Send a general update to the UI.
+    pub async fn update_general(&self, update: impl FnOnce(&mut UpdateContext) + Send + 'static) {
+        let _: Result<_, _> = self.update_tx.send(Update::general(update)).await;
+    }
+
+    /// Update the device list in the UI.
+    pub async fn update_device_list(
+        &self,
+        update: impl FnOnce(&mut UpdateContext, &mut AssociativeModel<PathBuf, ui::Device>) + Send + 'static,
+    ) {
+        let _: Result<_, _> = self.update_tx.send(Update::device_list(update)).await;
+    }
+
+    /// Update this context's device in the UI.
+    pub async fn update_device(
+        &self,
+        path: impl Into<PathBuf>,
+        update: impl FnOnce(&mut UpdateContext, &mut ui::Device, Option<&DeviceSpec>) + Send + 'static,
+    ) {
+        let _: Result<_, _> = self.update_tx.send(Update::device(path, update)).await;
     }
 }
 
@@ -103,9 +123,17 @@ impl<'a> TperContext<'a> {
         self.device
     }
 
-    /// Send an update to the UI.
-    pub async fn update(&self, update: Update) {
-        let _: Result<_, _> = self.update_tx.send(update).await;
+    /// Send a general update to the UI.
+    pub async fn update_general(&self, update: impl FnOnce(&mut UpdateContext) + Send + 'static) {
+        let _: Result<_, _> = self.update_tx.send(Update::general(update)).await;
+    }
+
+    /// Update this context's device in the UI.
+    pub async fn update_device(
+        &self,
+        update: impl FnOnce(&mut UpdateContext, &mut ui::Device, Option<&DeviceSpec>) + Send + 'static,
+    ) {
+        let _: Result<_, _> = self.update_tx.send(Update::device(self.path(), update)).await;
     }
 }
 
@@ -141,9 +169,17 @@ impl<'a, S> SessionContext<'a, S> {
         self.session.as_deref_mut().map_err(|err| err.clone())
     }
 
-    /// Send an update to the UI.
-    pub async fn update(&self, update: Update) {
-        let _: Result<_, _> = self.update_tx.send(update).await;
+    /// Send a general update to the UI.
+    pub async fn update_general(&self, update: impl FnOnce(&mut UpdateContext) + Send + 'static) {
+        let _: Result<_, _> = self.update_tx.send(Update::general(update)).await;
+    }
+
+    /// Update this context's device in the UI.
+    pub async fn update_device(
+        &self,
+        update: impl FnOnce(&mut UpdateContext, &mut ui::Device, Option<&DeviceSpec>) + Send + 'static,
+    ) {
+        let _: Result<_, _> = self.update_tx.send(Update::device(self.path(), update)).await;
     }
 }
 

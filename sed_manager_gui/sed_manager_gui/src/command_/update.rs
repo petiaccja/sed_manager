@@ -10,6 +10,7 @@ use std::rc::Rc;
 use sed_manager::DeviceSpec;
 use sed_manager_gui_slint as ui;
 use slint::ToSharedString;
+use tracing::Span;
 
 use crate::associative_model::AssociativeModel;
 use crate::command_::Command;
@@ -20,40 +21,39 @@ use crate::toast::ToastQueue;
 //------------------------------------------------------------------------------
 
 /// An update to the UI state of a single device.
-pub trait UpdateGeneral {
-    fn apply(self: Box<Self>, ctx: &mut UpdateContext);
-}
-
-/// An update to the UI state of a single device.
-pub trait UpdateDevice {
-    fn apply(self: Box<Self>, ctx: &mut UpdateContext, device: &mut ui::Device, spec: Option<&DeviceSpec>);
-}
+pub type GeneralUpdate = Box<dyn FnOnce(&mut UpdateContext) + Send>;
 
 /// An update to the UI's list of devices (e.g. adding or removing rows).
-pub trait UpdateDeviceList {
-    fn apply(self: Box<Self>, ctx: &mut UpdateContext, devices: &mut AssociativeModel<PathBuf, ui::Device>);
-}
+pub type DeviceListUpdate = Box<dyn FnOnce(&mut UpdateContext, &mut AssociativeModel<PathBuf, ui::Device>) + Send>;
+
+/// An update to the UI state of a single device.
+pub type DeviceUpdate = Box<dyn FnOnce(&mut UpdateContext, &mut ui::Device, Option<&DeviceSpec>) + Send>;
 
 pub enum Update {
-    DeviceList(Box<dyn UpdateDeviceList + Send>),
-    Device(PathBuf, Box<dyn UpdateDevice + Send>),
-    General(Box<dyn UpdateGeneral + Send>),
+    General(Span, GeneralUpdate),
+    DeviceList(Span, DeviceListUpdate),
+    Device(Span, PathBuf, DeviceUpdate),
 }
 
 pub type UpdateTx = async_channel::Sender<Update>;
 pub type UpdateRx = async_channel::Receiver<Update>;
 
 impl Update {
-    pub fn device_list(update: impl UpdateDeviceList + Send + 'static) -> Self {
-        Self::DeviceList(Box::new(update))
+    pub fn general(update: impl FnOnce(&mut UpdateContext) + Send + 'static) -> Self {
+        Self::General(Span::current(), Box::new(update))
     }
 
-    pub fn device(path: impl Into<PathBuf>, update: impl UpdateDevice + Send + 'static) -> Self {
-        Self::Device(path.into(), Box::new(update))
+    pub fn device_list(
+        update: impl FnOnce(&mut UpdateContext, &mut AssociativeModel<PathBuf, ui::Device>) + Send + 'static,
+    ) -> Self {
+        Self::DeviceList(Span::current(), Box::new(update))
     }
 
-    pub fn general(update: impl UpdateGeneral + Send + 'static) -> Self {
-        Self::General(Box::new(update))
+    pub fn device(
+        path: impl Into<PathBuf>,
+        update: impl FnOnce(&mut UpdateContext, &mut ui::Device, Option<&DeviceSpec>) + Send + 'static,
+    ) -> Self {
+        Self::Device(Span::current(), path.into(), Box::new(update))
     }
 }
 
@@ -99,18 +99,5 @@ impl UpdateContext {
 
     pub fn enqueue(&mut self, command: Command) {
         self.enqueued.push(command);
-    }
-}
-
-pub trait IntoDeviceUpdate {
-    fn into_update(self, path: impl Into<PathBuf>) -> Update;
-}
-
-impl<T> IntoDeviceUpdate for T
-where
-    T: UpdateDevice + Send + 'static,
-{
-    fn into_update(self, path: impl Into<PathBuf>) -> Update {
-        Update::Device(path.into(), Box::new(self) as _)
     }
 }

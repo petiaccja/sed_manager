@@ -5,5 +5,5 @@ mod update_executor;
 
 pub use command::{Command, CommandTx, DeviceListContext, SessionContext, TperContext};
 pub use command_executor::{CommandExecutor, DeviceExecutor};
-pub use update::{IntoDeviceUpdate, Update, UpdateContext, UpdateDevice, UpdateDeviceList, UpdateGeneral, UpdateTx};
+pub use update::{Update, UpdateContext, UpdateTx};
 pub use update_executor::UpdateExecutor;

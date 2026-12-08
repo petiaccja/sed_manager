@@ -5,12 +5,14 @@
 
 use sed_manager::SetupSession;
 use sed_packet::MaxBytes;
+use slint::ToSharedString as _;
 use tracing::instrument;
 
+use sed_manager_gui_slint as ui;
+
 use crate::Error;
-use crate::application::device_updates::SetDiscovery;
-use crate::application::general_updates::{NextCommand, Toast};
-use crate::command_::{Command, IntoDeviceUpdate, SessionContext, TperContext};
+use crate::application::device_updates::{set_discovery, set_discovery_status};
+use crate::command_::{Command, SessionContext, TperContext};
 use crate::error::InputError;
 
 //------------------------------------------------------------------------------
@@ -21,8 +23,16 @@ use crate::error::InputError;
 pub async fn discover(ctx: TperContext<'_>) {
     let result = ctx.device().discover().await;
     match result {
-        Ok(discovery) => ctx.update(SetDiscovery(discovery).into_update(ctx.path())).await,
-        Err(err) => ctx.update(Toast::error("L0 discovery failed", err).into()).await,
+        Ok(discovery) => ctx.update_device(move |_ctx, device, _spec| set_discovery(device, discovery)).await,
+        Err(err) => {
+            ctx.update_device(move |_ctx, device, _spec| {
+                set_discovery_status(
+                    device,
+                    ui::Status { message: err.to_shared_string(), outcome: ui::Outcome::Error },
+                )
+            })
+            .await
+        }
     }
 }
 
@@ -39,10 +49,11 @@ pub async fn take_ownership(mut ctx: SessionContext<'_, SetupSession>, new_passw
     .await;
     match result {
         Ok(_) => {
-            ctx.update(Toast::success("Taken ownership", "").into()).await;
-            ctx.update(NextCommand(Command::tper(ctx.path(), discover)).into()).await;
+            let path = ctx.path().to_owned();
+            ctx.update_general(move |ctx| ctx.success("Taken ownership", "")).await;
+            ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path, discover))).await;
         }
-        Err(err) => ctx.update(Toast::error("Couldn't take ownership", err).into()).await,
+        Err(err) => ctx.update_general(move |ctx| ctx.error("Couldn't take ownership", err)).await,
     };
 }
 
