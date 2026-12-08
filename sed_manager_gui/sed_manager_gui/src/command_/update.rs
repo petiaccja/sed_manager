@@ -3,31 +3,28 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-use std::fmt::Display;
-use std::path::PathBuf;
-use std::rc::Rc;
+use std::path::{Path, PathBuf};
 
 use sed_manager::DeviceSpec;
 use sed_manager_gui_slint as ui;
-use slint::ToSharedString;
 use tracing::Span;
 
 use crate::associative_model::AssociativeModel;
-use crate::command_::Command;
+use crate::command_::{Command, CommandTx};
 use crate::toast::ToastQueue;
 
 //------------------------------------------------------------------------------
 // Update classes
 //------------------------------------------------------------------------------
 
-/// An update to the UI state of a single device.
-pub type GeneralUpdate = Box<dyn FnOnce(&mut UpdateContext) + Send>;
+/// An update to the UI that is not tied to the device list or a device.
+pub type GeneralUpdate = Box<dyn FnOnce(GeneralUpdateContext<'_>) + Send>;
 
 /// An update to the UI's list of devices (e.g. adding or removing rows).
-pub type DeviceListUpdate = Box<dyn FnOnce(&mut UpdateContext, &mut AssociativeModel<PathBuf, ui::Device>) + Send>;
+pub type DeviceListUpdate = Box<dyn FnOnce(DeviceListUpdateContext<'_>) + Send>;
 
 /// An update to the UI state of a single device.
-pub type DeviceUpdate = Box<dyn FnOnce(&mut UpdateContext, &mut ui::Device, Option<&DeviceSpec>) + Send>;
+pub type DeviceUpdate = Box<dyn FnOnce(DeviceUpdateContext<'_>) + Send>;
 
 pub enum Update {
     General(Span, GeneralUpdate),
@@ -39,65 +36,124 @@ pub type UpdateTx = async_channel::Sender<Update>;
 pub type UpdateRx = async_channel::Receiver<Update>;
 
 impl Update {
-    pub fn general(update: impl FnOnce(&mut UpdateContext) + Send + 'static) -> Self {
+    pub fn general(update: impl FnOnce(GeneralUpdateContext<'_>) + Send + 'static) -> Self {
         Self::General(Span::current(), Box::new(update))
     }
 
-    pub fn device_list(
-        update: impl FnOnce(&mut UpdateContext, &mut AssociativeModel<PathBuf, ui::Device>) + Send + 'static,
-    ) -> Self {
+    pub fn device_list(update: impl FnOnce(DeviceListUpdateContext<'_>) + Send + 'static) -> Self {
         Self::DeviceList(Span::current(), Box::new(update))
     }
 
-    pub fn device(
-        path: impl Into<PathBuf>,
-        update: impl FnOnce(&mut UpdateContext, &mut ui::Device, Option<&DeviceSpec>) + Send + 'static,
-    ) -> Self {
+    pub fn device(path: impl Into<PathBuf>, update: impl FnOnce(DeviceUpdateContext<'_>) + Send + 'static) -> Self {
         Self::Device(Span::current(), path.into(), Box::new(update))
     }
 }
 
 //------------------------------------------------------------------------------
-// Update context
+// General update context
 //------------------------------------------------------------------------------
 
-pub struct UpdateContext {
-    toast_queue: Rc<ToastQueue>,
-    enqueued: Vec<Command>,
+pub struct GeneralUpdateContext<'a> {
+    toast_queue: &'a ToastQueue,
+    command_tx: &'a CommandTx,
 }
 
-impl UpdateContext {
-    pub fn new(toast_queue: Rc<ToastQueue>) -> Self {
-        Self { toast_queue, enqueued: Vec::new() }
+impl<'a> GeneralUpdateContext<'a> {
+    pub fn new(toast_queue: &'a ToastQueue, command_tx: &'a CommandTx) -> Self {
+        Self { toast_queue, command_tx }
     }
 
-    /// The commands enqueued while applying the update. The caller submits
-    /// them to the executor after the update is applied.
-    pub fn into_enqueued(self) -> Vec<Command> {
-        self.enqueued
+    /// Show a toast notification.
+    pub fn toast(&self, toast: ui::Toast) {
+        self.toast_queue.push(toast);
     }
 
-    pub fn success(&self, title: impl Display, message: impl Display) {
-        self.toast_queue.success(title, message);
+    /// Submit a follow-up command to the command executor.
+    pub fn enqueue(&self, command: Command) {
+        let _: Result<_, _> = self.command_tx.try_send(command);
+    }
+}
+
+//------------------------------------------------------------------------------
+// Device list update context
+//------------------------------------------------------------------------------
+
+pub struct DeviceListUpdateContext<'a> {
+    device_list: &'a mut AssociativeModel<PathBuf, ui::Device>,
+    toast_queue: &'a ToastQueue,
+    command_tx: &'a CommandTx,
+}
+
+impl<'a> DeviceListUpdateContext<'a> {
+    pub fn new(
+        device_list: &'a mut AssociativeModel<PathBuf, ui::Device>,
+        toast_queue: &'a ToastQueue,
+        command_tx: &'a CommandTx,
+    ) -> Self {
+        Self { device_list, toast_queue, command_tx }
     }
 
-    pub fn warning(&self, title: impl Display, message: impl Display) {
-        self.toast_queue.warning(title, message);
+    /// The list of devices shown in the UI. Add or remove devices as necessary.
+    pub fn device_list(&mut self) -> &mut AssociativeModel<PathBuf, ui::Device> {
+        self.device_list
     }
 
-    pub fn error(&self, title: impl Display, message: impl Display) {
-        self.toast_queue.error(title, message);
+    /// Show a toast notification.
+    pub fn toast(&self, toast: ui::Toast) {
+        self.toast_queue.push(toast);
     }
 
-    pub fn toast(&self, title: impl Display, message: impl Display, level: ui::ToastLevel) {
-        self.toast_queue.push(ui::Toast {
-            level,
-            message: message.to_shared_string(),
-            title: title.to_shared_string(),
-        });
+    /// Submit a follow-up command to the command executor.
+    pub fn enqueue(&self, command: Command) {
+        let _: Result<_, _> = self.command_tx.try_send(command);
+    }
+}
+
+//------------------------------------------------------------------------------
+// Device update context
+//------------------------------------------------------------------------------
+
+pub struct DeviceUpdateContext<'a> {
+    path: &'a Path,
+    device: &'a mut ui::Device,
+    spec: Option<&'a DeviceSpec>,
+    toast_queue: &'a ToastQueue,
+    command_tx: &'a CommandTx,
+}
+
+impl<'a> DeviceUpdateContext<'a> {
+    pub fn new(
+        path: &'a Path,
+        device: &'a mut ui::Device,
+        spec: Option<&'a DeviceSpec>,
+        toast_queue: &'a ToastQueue,
+        command_tx: &'a CommandTx,
+    ) -> Self {
+        Self { path, device, spec, toast_queue, command_tx }
     }
 
-    pub fn enqueue(&mut self, command: Command) {
-        self.enqueued.push(command);
+    /// The path of the device this context is associated with.
+    pub fn path(&self) -> &'a Path {
+        self.path
+    }
+
+    /// The UI state of the device.
+    pub fn device(&mut self) -> &mut ui::Device {
+        self.device
+    }
+
+    /// The specification of the device's SSC, if known.
+    pub fn spec(&self) -> Option<&'a DeviceSpec> {
+        self.spec
+    }
+
+    /// Show a toast notification.
+    pub fn toast(&self, toast: ui::Toast) {
+        self.toast_queue.push(toast);
+    }
+
+    /// Submit a follow-up command to the command executor.
+    pub fn enqueue(&self, command: Command) {
+        let _: Result<_, _> = self.command_tx.try_send(command);
     }
 }

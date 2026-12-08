@@ -11,10 +11,8 @@ use tracing::warn;
 
 use crate::associative_model::AssociativeModel;
 use crate::command_::command::CommandTx;
-use crate::command_::update::{UpdateContext, UpdateRx};
+use crate::command_::update::{DeviceListUpdateContext, DeviceUpdateContext, GeneralUpdateContext, Update, UpdateRx};
 use crate::toast::ToastQueue;
-
-use super::update::Update;
 
 pub struct UpdateExecutor {
     device_list: AssociativeModel<PathBuf, ui::Device>,
@@ -42,21 +40,21 @@ impl UpdateExecutor {
         let Self { mut device_list, toast_queue, update_rx, command_tx } = self;
 
         while let Ok(update) = update_rx.recv().await {
-            let mut ctx = UpdateContext::new(toast_queue.clone());
             match update {
-                Update::General(span, update) => span.in_scope(|| update(&mut ctx)),
-                Update::DeviceList(span, update) => span.in_scope(|| update(&mut ctx, &mut device_list)),
+                Update::General(span, update) => span.in_scope(|| {
+                    update(GeneralUpdateContext::new(&toast_queue, &command_tx));
+                }),
+                Update::DeviceList(span, update) => span.in_scope(|| {
+                    update(DeviceListUpdateContext::new(&mut device_list, &toast_queue, &command_tx));
+                }),
                 Update::Device(span, path, update) => span.in_scope(|| {
                     if let Some(mut device) = device_list.get(&path) {
-                        update(&mut ctx, &mut device, None);
+                        update(DeviceUpdateContext::new(&path, &mut device, None, &toast_queue, &command_tx));
                         device_list.set(&path, device);
                     } else {
                         warn!(path = %path.to_string_lossy(), "device_removed");
                     }
                 }),
-            }
-            for command in ctx.into_enqueued() {
-                let _: Result<_, _> = command_tx.try_send(command);
             }
         }
     }

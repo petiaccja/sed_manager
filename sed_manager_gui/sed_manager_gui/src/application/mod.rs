@@ -15,6 +15,7 @@ use tracing::info_span;
 use crate::{
     application::{
         device_list_commands::{close_device, scan_devices},
+        general_updates::toast_error,
         setup_session_commands::{convert_password, take_ownership},
     },
     command_::{
@@ -26,6 +27,7 @@ use crate::{
 pub mod device_list_commands;
 pub mod device_list_updates;
 pub mod device_updates;
+pub mod general_updates;
 pub mod locking_session_commands;
 pub mod setup_session_commands;
 
@@ -111,7 +113,7 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
                     let _ = command_tx.try_send(command);
                 }
                 Err(err) => {
-                    let _ = update_tx.try_send(Update::general(|ctx| ctx.error("Couldn't take ownership", err)));
+                    let _ = update_tx.try_send(Update::general(|ctx| toast_error(ctx, "Couldn't take ownership", err)));
                 }
             };
         });

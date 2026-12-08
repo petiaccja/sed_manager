@@ -8,15 +8,12 @@ use std::path::{Path, PathBuf};
 
 use futures::future::LocalBoxFuture;
 use sed_async::LocalRuntime;
-use sed_manager::{Device, DeviceSpec, Host, LockingConfigSession, SetupSession};
-use sed_manager_gui_slint as ui;
+use sed_manager::{Device, Host, LockingConfigSession, SetupSession};
 use tracing::Span;
 
 use crate::Error;
-use crate::associative_model::AssociativeModel;
-use crate::command_::UpdateContext;
 use crate::command_::command_executor::DeviceExecutor;
-use crate::command_::update::{Update, UpdateTx};
+use crate::command_::update::{DeviceListUpdateContext, DeviceUpdateContext, GeneralUpdateContext, Update, UpdateTx};
 use crate::session::Session;
 
 //------------------------------------------------------------------------------
@@ -71,20 +68,17 @@ impl<'a> DeviceListContext<'a> {
 
     /// The current list of devices. Add or remove devices as necessary. For
     /// devices that could not be opened, the executor is `None`.
-    pub fn device_list<'b>(&'b mut self) -> &'b mut HashMap<PathBuf, Option<DeviceExecutor>> {
+    pub fn device_list(&mut self) -> &mut HashMap<PathBuf, Option<DeviceExecutor>> {
         self.devices_list
     }
 
     /// Send a general update to the UI.
-    pub async fn update_general(&self, update: impl FnOnce(&mut UpdateContext) + Send + 'static) {
+    pub async fn update_general(&self, update: impl FnOnce(GeneralUpdateContext<'_>) + Send + 'static) {
         let _: Result<_, _> = self.update_tx.send(Update::general(update)).await;
     }
 
     /// Update the device list in the UI.
-    pub async fn update_device_list(
-        &self,
-        update: impl FnOnce(&mut UpdateContext, &mut AssociativeModel<PathBuf, ui::Device>) + Send + 'static,
-    ) {
+    pub async fn update_device_list(&self, update: impl FnOnce(DeviceListUpdateContext<'_>) + Send + 'static) {
         let _: Result<_, _> = self.update_tx.send(Update::device_list(update)).await;
     }
 
@@ -92,7 +86,7 @@ impl<'a> DeviceListContext<'a> {
     pub async fn update_device(
         &self,
         path: impl Into<PathBuf>,
-        update: impl FnOnce(&mut UpdateContext, &mut ui::Device, Option<&DeviceSpec>) + Send + 'static,
+        update: impl FnOnce(DeviceUpdateContext<'_>) + Send + 'static,
     ) {
         let _: Result<_, _> = self.update_tx.send(Update::device(path, update)).await;
     }
@@ -124,15 +118,12 @@ impl<'a> TperContext<'a> {
     }
 
     /// Send a general update to the UI.
-    pub async fn update_general(&self, update: impl FnOnce(&mut UpdateContext) + Send + 'static) {
+    pub async fn update_general(&self, update: impl FnOnce(GeneralUpdateContext<'_>) + Send + 'static) {
         let _: Result<_, _> = self.update_tx.send(Update::general(update)).await;
     }
 
     /// Update this context's device in the UI.
-    pub async fn update_device(
-        &self,
-        update: impl FnOnce(&mut UpdateContext, &mut ui::Device, Option<&DeviceSpec>) + Send + 'static,
-    ) {
+    pub async fn update_device(&self, update: impl FnOnce(DeviceUpdateContext<'_>) + Send + 'static) {
         let _: Result<_, _> = self.update_tx.send(Update::device(self.path(), update)).await;
     }
 }
@@ -170,15 +161,12 @@ impl<'a, S> SessionContext<'a, S> {
     }
 
     /// Send a general update to the UI.
-    pub async fn update_general(&self, update: impl FnOnce(&mut UpdateContext) + Send + 'static) {
+    pub async fn update_general(&self, update: impl FnOnce(GeneralUpdateContext<'_>) + Send + 'static) {
         let _: Result<_, _> = self.update_tx.send(Update::general(update)).await;
     }
 
     /// Update this context's device in the UI.
-    pub async fn update_device(
-        &self,
-        update: impl FnOnce(&mut UpdateContext, &mut ui::Device, Option<&DeviceSpec>) + Send + 'static,
-    ) {
+    pub async fn update_device(&self, update: impl FnOnce(DeviceUpdateContext<'_>) + Send + 'static) {
         let _: Result<_, _> = self.update_tx.send(Update::device(self.path(), update)).await;
     }
 }
