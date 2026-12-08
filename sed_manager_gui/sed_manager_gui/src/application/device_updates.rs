@@ -1,44 +1,33 @@
-use sed_manager::DeviceSpec;
 use sed_manager_gui_slint as ui;
 use sed_packet::discovery::Discovery;
+use tracing::instrument;
 
-use crate::{
-    command_::{UpdateContext, UpdateDevice},
-    ui_conv::IntoUi as _,
-};
+use crate::ui_conv::IntoUi as _;
 
 //------------------------------------------------------------------------------
-// Device status
+// Identitity and opening status
 //------------------------------------------------------------------------------
 
-pub struct SetDeviceStatus(pub ui::Status);
-
-impl UpdateDevice for SetDeviceStatus {
-    fn apply(self: Box<Self>, _ctx: &mut UpdateContext, device: &mut ui::Device, _device_spec: Option<&DeviceSpec>) {
-        device.identity.status = self.0;
-    }
+#[instrument(skip(device))]
+pub fn set_status(device: &mut ui::Device, status: ui::Status) {
+    device.identity.status = status;
 }
 
-//------------------------------------------------------------------------------
-// Device identity
-//------------------------------------------------------------------------------
-
-pub struct SetDeviceIdentity(ui::Identity);
-
-impl UpdateDevice for SetDeviceIdentity {
-    fn apply(self: Box<Self>, _ctx: &mut UpdateContext, device: &mut ui::Device, _device_spec: Option<&DeviceSpec>) {
-        device.identity = self.0;
-    }
+#[instrument(skip(device))]
+pub fn set_identity(device: &mut ui::Device, identity: ui::Identity) {
+    device.identity = identity;
 }
 
 //------------------------------------------------------------------------------
 // Discovery
 //------------------------------------------------------------------------------
 
-pub struct SetDiscovery(pub Discovery);
+#[instrument(skip(device))]
+pub fn set_discovery(device: &mut ui::Device, discovery: Discovery) {
+    (device.config, device.discovery) = (&discovery).into_ui();
+}
 
-impl UpdateDevice for SetDiscovery {
-    fn apply(self: Box<Self>, _: &mut UpdateContext, device: &mut ui::Device, _: Option<&DeviceSpec>) {
-        (device.config, device.discovery) = (&self.0).into_ui();
-    }
+#[instrument(skip(device))]
+pub fn set_discovery_status(device: &mut ui::Device, status: ui::Status) {
+    device.discovery.status = status;
 }

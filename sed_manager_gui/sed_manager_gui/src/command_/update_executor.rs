@@ -7,6 +7,7 @@ use std::{path::PathBuf, rc::Rc};
 
 use sed_manager_gui_slint as ui;
 use slint::{ModelExt as _, ModelRc, SharedString};
+use tracing::warn;
 
 use crate::associative_model::AssociativeModel;
 use crate::command_::command::CommandTx;
@@ -43,14 +44,16 @@ impl UpdateExecutor {
         while let Ok(update) = update_rx.recv().await {
             let mut ctx = UpdateContext::new(toast_queue.clone());
             match update {
-                Update::DeviceList(update) => update.apply(&mut ctx, &mut device_list),
-                Update::Device(path, update) => {
+                Update::General(span, update) => span.in_scope(|| update(&mut ctx)),
+                Update::DeviceList(span, update) => span.in_scope(|| update(&mut ctx, &mut device_list)),
+                Update::Device(span, path, update) => span.in_scope(|| {
                     if let Some(mut device) = device_list.get(&path) {
-                        update.apply(&mut ctx, &mut device, None);
+                        update(&mut ctx, &mut device, None);
                         device_list.set(&path, device);
+                    } else {
+                        warn!(path = %path.to_string_lossy(), "device_removed");
                     }
-                }
-                Update::General(update) => update.apply(&mut ctx),
+                }),
             }
             for command in ctx.into_enqueued() {
                 let _: Result<_, _> = command_tx.try_send(command);
