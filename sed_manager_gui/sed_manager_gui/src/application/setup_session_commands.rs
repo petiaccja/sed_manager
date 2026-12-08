@@ -12,6 +12,7 @@ use sed_manager_gui_slint as ui;
 
 use crate::Error;
 use crate::application::device_updates::{set_discovery, set_discovery_status};
+use crate::application::general_updates::{toast_error, toast_success};
 use crate::command_::{Command, SessionContext, TperContext};
 use crate::error::InputError;
 
@@ -23,15 +24,10 @@ use crate::error::InputError;
 pub async fn discover(ctx: TperContext<'_>) {
     let result = ctx.device().discover().await;
     match result {
-        Ok(discovery) => ctx.update_device(move |_ctx, device, _spec| set_discovery(device, discovery)).await,
+        Ok(discovery) => ctx.update_device(move |ctx| set_discovery(ctx, discovery)).await,
         Err(err) => {
-            ctx.update_device(move |_ctx, device, _spec| {
-                set_discovery_status(
-                    device,
-                    ui::Status { message: err.to_shared_string(), outcome: ui::Outcome::Error },
-                )
-            })
-            .await
+            let status = ui::Status { message: err.to_shared_string(), outcome: ui::Outcome::Error };
+            ctx.update_device(move |ctx| set_discovery_status(ctx, status)).await
         }
     }
 }
@@ -50,10 +46,10 @@ pub async fn take_ownership(mut ctx: SessionContext<'_, SetupSession>, new_passw
     match result {
         Ok(_) => {
             let path = ctx.path().to_owned();
-            ctx.update_general(move |ctx| ctx.success("Taken ownership", "")).await;
+            ctx.update_general(move |ctx| toast_success(ctx, "Taken ownership", "")).await;
             ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path, discover))).await;
         }
-        Err(err) => ctx.update_general(move |ctx| ctx.error("Couldn't take ownership", err)).await,
+        Err(err) => ctx.update_general(move |ctx| toast_error(ctx, "Couldn't take ownership", err)).await,
     };
 }
 

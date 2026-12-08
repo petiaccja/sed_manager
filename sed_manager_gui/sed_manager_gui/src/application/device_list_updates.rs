@@ -1,19 +1,24 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
 use sed_manager_gui_slint as ui;
 use slint::ToSharedString as _;
 use std::path::PathBuf;
 use tracing::instrument;
 
-use crate::associative_model::AssociativeModel;
+use crate::command_::DeviceListUpdateContext;
 
-#[instrument(skip(devices))]
-pub fn add_device(devices: &mut AssociativeModel<PathBuf, ui::Device>, path: PathBuf) {
+#[instrument(skip(ctx))]
+pub fn add_device(mut ctx: DeviceListUpdateContext<'_>, path: PathBuf) {
     let path_str = path.to_string_lossy().to_shared_string();
     let mut device = ui::Device::default();
     device.identity.path = path_str;
-    devices.insert(path, device);
+    ctx.device_list().insert(path, device);
 }
 
-#[instrument(skip(devices))]
-pub fn remove_device(devices: &mut AssociativeModel<PathBuf, ui::Device>, path: PathBuf) {
-    devices.remove(&path);
+#[instrument(skip(ctx))]
+pub fn remove_device(mut ctx: DeviceListUpdateContext<'_>, path: PathBuf) {
+    ctx.device_list().remove(&path);
 }
