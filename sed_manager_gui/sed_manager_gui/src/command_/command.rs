@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use futures::future::LocalBoxFuture;
 use sed_async::LocalRuntime;
 use sed_manager::{Device, Host, LockingConfigSession, SetupSession};
+use tracing::Span;
 
 use crate::Error;
 use crate::command_::command_executor::DeviceExecutor;
@@ -201,9 +202,9 @@ impl AcquireSession for LockingConfigSession {
 pub enum Command {
     /// Terminate the command executor task.
     Close,
-    DeviceList(DeviceListCommand),
-    Tper(PathBuf, TperCommand),
-    Session(PathBuf, SessionCommand),
+    DeviceList(Span, DeviceListCommand),
+    Tper(Span, PathBuf, TperCommand),
+    Session(Span, PathBuf, SessionCommand),
 }
 
 pub type CommandTx = async_channel::Sender<Command>;
@@ -211,11 +212,11 @@ pub type CommandRx = async_channel::Receiver<Command>;
 
 impl Command {
     pub fn device_list(command: impl AsyncFnOnce(DeviceListContext<'_>) + Send + 'static) -> Self {
-        Self::DeviceList(Box::new(move |ctx| Box::pin(command(ctx))))
+        Self::DeviceList(Span::current(), Box::new(move |ctx| Box::pin(command(ctx))))
     }
 
     pub fn tper(path: impl Into<PathBuf>, command: impl AsyncFnOnce(TperContext<'_>) + Send + 'static) -> Self {
-        Self::Tper(path.into(), Box::new(move |ctx| Box::pin(command(ctx))))
+        Self::Tper(Span::current(), path.into(), Box::new(move |ctx| Box::pin(command(ctx))))
     }
 
     pub fn session<S: AcquireSession>(
@@ -223,6 +224,7 @@ impl Command {
         command: impl AsyncFnOnce(SessionContext<'_, S>) + Send + 'static,
     ) -> Self {
         Self::Session(
+            Span::current(),
             path.into(),
             Box::new(move |ctx| Box::pin(async move { command(ctx.acquire::<S>().await).await })),
         )
