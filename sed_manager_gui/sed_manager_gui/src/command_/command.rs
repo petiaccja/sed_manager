@@ -159,6 +159,12 @@ impl<'a, S> SessionContext<'a, S> {
     pub fn session(&mut self) -> Result<&mut S, Error> {
         self.session.as_deref_mut().map_err(|err| err.clone())
     }
+    /// Return both the device and the session. See [`Self::device`] and [`Self::session`].
+    pub fn device_and_session(&mut self) -> (&'a Device, Result<&mut S, Error>) {
+        // This is necessary because `self` cannot be borrowed twice. It's a
+        // kinda ugly solution, would be nice to do something better.
+        (self.device, self.session.as_deref_mut().map_err(|err| err.clone()))
+    }
 
     /// Send a general update to the UI.
     pub async fn update_general(&self, update: impl FnOnce(GeneralUpdateContext<'_>) + Send + 'static) {

@@ -9,19 +9,26 @@ use std::rc::Rc;
 use sed_async::LocalRuntime;
 use sed_manager::{Host, SetupSession};
 use sed_manager_gui_slint as ui;
+use sed_packet::MaxBytes;
+use sed_spec::objects::AuthorityRef;
 use slint::ComponentHandle;
 use tracing::info_span;
 
 use crate::{
+    Error,
     application::{
         device_list_commands::{close_device, scan_devices},
         general_updates::toast_error,
-        setup_session_commands::{convert_password, take_ownership},
+        locking_session_commands::{login, logout},
+        setup_session_commands::take_ownership,
     },
     command_::{
         Command, CommandExecutor, CommandTx, DeviceListContext, SessionContext, Update, UpdateExecutor, UpdateTx,
     },
+    error::InputError,
+    session::Session,
     toast::ToastQueue,
+    ui_conv::TryFromUi,
 };
 
 pub mod device_list_commands;
@@ -30,6 +37,7 @@ pub mod device_updates;
 pub mod general_updates;
 pub mod locking_session_commands;
 pub mod setup_session_commands;
+mod tper_commands;
 
 /// Create the application. The [`UpdateLoop`] must run on the UI thread, while
 /// the [`CommandLoop`] can be sent to any thread that runs a [`LocalRuntime`].
@@ -68,6 +76,7 @@ impl UpdateLoop {
 }
 
 fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, update_tx: UpdateTx) {
+    // Device list callbacks.
     {
         let command_tx = command_tx.clone();
         main_window.on_scan(move || {
@@ -86,22 +95,76 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
         });
     }
 
+    // Setup session callbacks.
     {
         let (command_tx, update_tx) = (command_tx.clone(), update_tx.clone());
         main_window.on_take_owneship(move |path, password| {
             let _span = info_span!("on_take_owneship", %path).entered();
             let path = PathBuf::from(String::from(path));
-            match convert_password(&password) {
-                Ok(password) => {
-                    let command = Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
-                        take_ownership(ctx, password).await
-                    });
-                    let _ = command_tx.try_send(command);
-                }
+            let password = match convert_password(&password) {
+                Ok(password) => password,
                 Err(err) => {
                     let _ = update_tx.try_send(Update::general(|ctx| toast_error(ctx, "Couldn't take ownership", err)));
+                    return;
                 }
             };
+
+            let _ = command_tx.try_send(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
+                take_ownership(ctx, password).await
+            }));
         });
     }
+
+    // Locking config session callbacks.
+    {
+        let (command_tx, update_tx) = (command_tx.clone(), update_tx.clone());
+        main_window.on_login(move |path, authority, password| {
+            let _span = info_span!("on_login", %path).entered();
+            let path = PathBuf::from(String::from(path));
+            let password = match convert_password(&password) {
+                Ok(password) => password,
+                Err(err) => {
+                    let _ = update_tx.try_send(Update::general(|ctx| toast_error(ctx, "Couldn't take ownership", err)));
+                    return;
+                }
+            };
+            let authority = match convert_authority(authority) {
+                Ok(authority) => authority,
+                Err(err) => {
+                    let _ = update_tx.try_send(Update::general(|ctx| toast_error(ctx, "Couldn't take ownership", err)));
+                    return;
+                }
+            };
+
+            let _ = command_tx.try_send(Command::session(path, async move |ctx: SessionContext<'_, Session>| {
+                login(ctx, authority, password).await
+            }));
+        });
+    }
+
+    {
+        let command_tx = command_tx.clone();
+        main_window.on_logout(move |path| {
+            let _span = info_span!("on_login", %path).entered();
+            let path = PathBuf::from(String::from(path));
+
+            let _ = command_tx
+                .try_send(Command::session(path, async move |ctx: SessionContext<'_, Session>| logout(ctx).await));
+        });
+    }
+}
+
+//------------------------------------------------------------------------------
+// Input parsing.
+//------------------------------------------------------------------------------
+
+fn convert_password(password: &str) -> Result<MaxBytes<32>, Error> {
+    let bytes = password.as_bytes();
+    bytes
+        .try_into()
+        .map_err(|_| InputError::PasswordTooLong { limit: 32, provided: bytes.len() }.into())
+}
+
+fn convert_authority(authority: ui::Uid) -> Result<AuthorityRef, Error> {
+    AuthorityRef::try_from_ui(&authority).map_err(Into::into)
 }
