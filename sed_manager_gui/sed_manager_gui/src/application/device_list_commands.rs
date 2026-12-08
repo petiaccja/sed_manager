@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use sed_manager_gui_slint as ui;
 use slint::ToSharedString as _;
+use tracing::instrument;
 
 use crate::application::device_list_updates::{AddDevice, RemoveDevice};
 use crate::application::device_updates::SetDeviceStatus;
@@ -17,6 +18,7 @@ use crate::command_::{Command, DeviceExecutor, DeviceListContext, IntoDeviceUpda
 
 /// Get a fresh list of storage devices on the host. Newly attached devices are
 /// opened, detached devices are closed.
+#[instrument(skip(ctx))]
 pub async fn scan_devices(mut ctx: DeviceListContext<'_>) {
     // Get a fresh list of device paths.
     let mut paths: HashSet<_> = match ctx.host().list_devices().await {
@@ -78,7 +80,8 @@ pub async fn scan_devices(mut ctx: DeviceListContext<'_>) {
 }
 
 /// Close the device and remove it from the list.
-pub async fn close_device(path: PathBuf, mut ctx: DeviceListContext<'_>) {
+#[instrument(skip(ctx))]
+pub async fn close_device(mut ctx: DeviceListContext<'_>, path: PathBuf) {
     if let Some(maybe_exec) = ctx.device_list().remove(&path) {
         if let Some(exec) = maybe_exec {
             exec.close().await;

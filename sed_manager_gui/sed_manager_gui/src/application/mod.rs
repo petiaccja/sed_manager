@@ -10,6 +10,7 @@ use sed_async::LocalRuntime;
 use sed_manager::{Host, SetupSession};
 use sed_manager_gui_slint as ui;
 use slint::ComponentHandle;
+use tracing::info_span;
 
 use crate::{
     application::{
@@ -82,6 +83,7 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
     {
         let command_tx = command_tx.clone();
         main_window.on_scan(move || {
+            let _span = info_span!("on_scan").entered();
             let _ = command_tx.try_send(Command::device_list(scan_devices));
         });
     }
@@ -89,15 +91,17 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
     {
         let command_tx = command_tx.clone();
         main_window.on_close_device(move |path| {
+            let _span = info_span!("on_close_device", %path).entered();
             let path = PathBuf::from(String::from(path));
             let _ = command_tx
-                .try_send(Command::device_list(async move |ctx: DeviceListContext<'_>| close_device(path, ctx).await));
+                .try_send(Command::device_list(async move |ctx: DeviceListContext<'_>| close_device(ctx, path).await));
         });
     }
 
     {
         let (command_tx, update_tx) = (command_tx.clone(), update_tx.clone());
         main_window.on_take_owneship(move |path, password| {
+            let _span = info_span!("on_take_owneship", %path).entered();
             let path = PathBuf::from(String::from(path));
             match convert_password(&password) {
                 Ok(password) => {

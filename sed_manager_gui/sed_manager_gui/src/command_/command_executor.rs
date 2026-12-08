@@ -10,7 +10,7 @@ use std::rc::Rc;
 use futures::join;
 use sed_async::{JoinHandle, LocalRuntime, LocalRuntimeExt as _};
 use sed_manager::{Device, Host};
-use tracing::warn;
+use tracing::{Instrument, Span, warn};
 
 use crate::command_::command::{Command, CommandRx, CommandTx, DeviceListContext, SessionCommand, TperCommand};
 use crate::command_::update::UpdateTx;
@@ -74,16 +74,16 @@ impl CommandExecutor {
         while let Ok(command) = command_rx.recv().await {
             match command {
                 Command::Close => break,
-                Command::DeviceList(command) => {
+                Command::DeviceList(span, command) => {
                     let ctx = DeviceListContext::new(&*runtime, &host, &mut devices, &update_tx);
-                    command(ctx).await;
+                    command(ctx).instrument(span).await;
                 }
-                Command::Tper(path, command) => match devices.get(&path) {
-                    Some(Some(device)) => device.enqueue_tper(command).await,
+                Command::Tper(span, path, command) => match devices.get(&path) {
+                    Some(Some(device)) => device.enqueue_tper(span, command).await,
                     _ => warn!(device = %path.display(), "TPer command dropped: device is not open"),
                 },
-                Command::Session(path, command) => match devices.get(&path) {
-                    Some(Some(device)) => device.enqueue_session(command).await,
+                Command::Session(span, path, command) => match devices.get(&path) {
+                    Some(Some(device)) => device.enqueue_session(span, command).await,
                     _ => warn!(device = %path.display(), "session command dropped: device is not open"),
                 },
             }
@@ -102,8 +102,8 @@ impl CommandExecutor {
 /// concurrently. This enables interrupting the session lane with TPer commands
 /// like a stack reset.
 pub struct DeviceExecutor {
-    tper_command_tx: async_channel::Sender<TperCommand>,
-    session_command_tx: async_channel::Sender<SessionCommand>,
+    tper_command_tx: async_channel::Sender<(Span, TperCommand)>,
+    session_command_tx: async_channel::Sender<(Span, SessionCommand)>,
     task: JoinHandle<()>,
 }
 
@@ -116,12 +116,12 @@ impl DeviceExecutor {
         Self { tper_command_tx, session_command_tx, task }
     }
 
-    async fn enqueue_tper(&self, command: TperCommand) {
-        let _: Result<_, _> = self.tper_command_tx.send(command).await;
+    async fn enqueue_tper(&self, span: Span, command: TperCommand) {
+        let _: Result<_, _> = self.tper_command_tx.send((span, command)).await;
     }
 
-    async fn enqueue_session(&self, command: SessionCommand) {
-        let _: Result<_, _> = self.session_command_tx.send(command).await;
+    async fn enqueue_session(&self, span: Span, command: SessionCommand) {
+        let _: Result<_, _> = self.session_command_tx.send((span, command)).await;
     }
 
     pub async fn close(self) {
@@ -134,20 +134,20 @@ impl DeviceExecutor {
         path: PathBuf,
         device: Device,
         update_tx: UpdateTx,
-        tper_command_rx: async_channel::Receiver<TperCommand>,
-        session_command_rx: async_channel::Receiver<SessionCommand>,
+        tper_command_rx: async_channel::Receiver<(Span, TperCommand)>,
+        session_command_rx: async_channel::Receiver<(Span, SessionCommand)>,
     ) {
         let tper_lane = async {
-            while let Ok(command) = tper_command_rx.recv().await {
+            while let Ok((span, command)) = tper_command_rx.recv().await {
                 let ctx = TperContext::new(&path, &device, &update_tx);
-                command(ctx).await;
+                command(ctx).instrument(span).await;
             }
         };
         let session_lane = async {
             let mut session = Session::default();
-            while let Ok(command) = session_command_rx.recv().await {
+            while let Ok((span, command)) = session_command_rx.recv().await {
                 let ctx = SessionContext::new(&path, &device, Ok(&mut session), &update_tx);
-                command(ctx).await;
+                command(ctx).instrument(span).await;
             }
             let _: Result<_, _> = session.close().await;
         };

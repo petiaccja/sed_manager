@@ -5,6 +5,7 @@
 
 use sed_manager::SetupSession;
 use sed_packet::MaxBytes;
+use tracing::instrument;
 
 use crate::Error;
 use crate::application::device_updates::SetDiscovery;
@@ -16,6 +17,7 @@ use crate::error::InputError;
 // Discover
 //------------------------------------------------------------------------------
 
+#[instrument(skip(ctx))]
 pub async fn discover(ctx: TperContext<'_>) {
     let result = ctx.device().discover().await;
     match result {
@@ -28,6 +30,7 @@ pub async fn discover(ctx: TperContext<'_>) {
 // Take ownership
 //------------------------------------------------------------------------------
 
+#[instrument(skip(ctx, new_password))]
 pub async fn take_ownership(mut ctx: SessionContext<'_, SetupSession>, new_password: MaxBytes<32>) {
     let result = async {
         let session = ctx.session()?;
