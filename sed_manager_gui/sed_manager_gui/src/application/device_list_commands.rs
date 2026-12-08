@@ -13,7 +13,7 @@ use tracing::{Instrument as _, info_span, instrument};
 use crate::application::device_list_updates::{add_device, remove_device};
 use crate::application::device_updates::{set_identity, set_status};
 use crate::application::general_updates::{toast_error, toast_warning};
-use crate::application::setup_session_commands::discover;
+use crate::application::tper_commands::discover;
 use crate::command_::{Command, DeviceExecutor, DeviceListContext};
 use crate::ui_conv::IntoUi;
 

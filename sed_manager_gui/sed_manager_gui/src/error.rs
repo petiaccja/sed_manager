@@ -9,6 +9,8 @@ use std::sync::Arc;
 
 use sed_manager::Error as SedError;
 
+use crate::ui_conv::ConversionError;
+
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum Error {
     #[error("The command was skipped.")]
@@ -21,6 +23,8 @@ pub enum Error {
     CommandCancelled,
     #[error(transparent)]
     InvalidInput(#[from] InputError),
+    #[error(transparent)]
+    Conversion(#[from] ConversionError),
 }
 
 #[derive(Debug, Clone, thiserror::Error)]
