@@ -12,9 +12,8 @@ use crate::application::general_updates::{toast_error, toast_success};
 use crate::application::tper_commands::discover;
 use crate::command_::{Command, SessionContext};
 
-//------------------------------------------------------------------------------
-// Take ownership
-//------------------------------------------------------------------------------
+pub const TAKE_OWNERSHIP_SUCCESS: &str = "Taken ownership";
+pub const TAKE_OWNERSHIP_FAIL: &str = "Couldn't take ownership";
 
 #[instrument(skip(ctx, new_password))]
 pub async fn take_ownership(mut ctx: SessionContext<'_, SetupSession>, new_password: MaxBytes<32>) {
@@ -26,9 +25,9 @@ pub async fn take_ownership(mut ctx: SessionContext<'_, SetupSession>, new_passw
     match result {
         Ok(_) => {
             let path = ctx.path().to_owned();
-            ctx.update_general(move |ctx| toast_success(ctx, "Taken ownership", "")).await;
+            ctx.update_general(move |ctx| toast_success(ctx, TAKE_OWNERSHIP_SUCCESS, "")).await;
             ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path, discover))).await;
         }
-        Err(err) => ctx.update_general(move |ctx| toast_error(ctx, "Couldn't take ownership", err)).await,
+        Err(err) => ctx.update_general(move |ctx| toast_error(ctx, TAKE_OWNERSHIP_FAIL, err)).await,
     };
 }
