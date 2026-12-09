@@ -9,10 +9,16 @@ use sed_spec::objects::AuthorityRef;
 
 use crate::{
     Error,
-    application::{general_updates::toast_error, tper_commands::reset_stack},
+    application::{
+        general_updates::{toast_error, toast_warning},
+        tper_commands::reset_stack,
+    },
     command_::{Command, SessionContext},
     session::Session,
 };
+
+pub const LOGIN_FAIL: &str = "Login failed";
+pub const LOGOUT_FAIL: &str = "Logout failed";
 
 pub async fn login(mut ctx: SessionContext<'_, Session>, authority: AuthorityRef, password: MaxBytes<32>) {
     async fn login(
@@ -28,7 +34,7 @@ pub async fn login(mut ctx: SessionContext<'_, Session>, authority: AuthorityRef
     let (device, maybe_session) = ctx.device_and_session();
     match login(device, maybe_session, authority, password).await {
         Ok(_) => (),
-        Err(err) => ctx.update_general(|ctx| toast_error(ctx, "Login failed", err)).await,
+        Err(err) => ctx.update_general(|ctx| toast_error(ctx, LOGIN_FAIL, err)).await,
     }
 }
 
@@ -36,9 +42,17 @@ pub async fn logout(mut ctx: SessionContext<'_, Session>) {
     if let Ok(session) = ctx.session()
         && matches!(session, Session::LockingConfig(_))
     {
-        if let Err(_) = session.close().await {
+        if let Err(error) = session.close().await {
             let path = ctx.path().to_owned();
-            ctx.update_general(|ctx| ctx.enqueue(Command::tper(path, reset_stack))).await
+            ctx.update_general(move |ctx| {
+                toast_warning(
+                    ctx,
+                    LOGOUT_FAIL,
+                    format!("Recovering with a stack reset because the device isn't responding properly: {error}"),
+                )
+            })
+            .await;
+            ctx.update_general(|ctx| ctx.enqueue(Command::tper(path, reset_stack))).await;
         }
     }
 }

@@ -3,8 +3,8 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-use std::path::PathBuf;
 use std::rc::Rc;
+use std::{fmt::Display, path::PathBuf};
 
 use sed_async::LocalRuntime;
 use sed_manager::{Host, SetupSession};
@@ -14,6 +14,8 @@ use sed_spec::objects::AuthorityRef;
 use slint::ComponentHandle;
 use tracing::info_span;
 
+use crate::application::locking_session_commands::{LOGIN_FAIL, LOGOUT_FAIL};
+use crate::application::setup_session_commands::TAKE_OWNERSHIP_FAIL;
 use crate::{
     Error,
     application::{
@@ -76,81 +78,88 @@ impl UpdateLoop {
 }
 
 fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, update_tx: UpdateTx) {
+    let dispatcher = Dispatcher { command_tx, update_tx };
+
     // Device list callbacks.
     {
-        let command_tx = command_tx.clone();
+        let dispatcher = dispatcher.clone();
         main_window.on_scan(move || {
             let _span = info_span!("on_scan").entered();
-            let _ = command_tx.try_send(Command::device_list(scan_devices));
+            dispatcher.dispatch("", || Ok(Command::device_list(scan_devices)));
         });
     }
 
     {
-        let command_tx = command_tx.clone();
+        let dispatcher = dispatcher.clone();
         main_window.on_close_device(move |path| {
             let _span = info_span!("on_close_device", %path).entered();
             let path = PathBuf::from(String::from(path));
-            let _ = command_tx
-                .try_send(Command::device_list(async move |ctx: DeviceListContext<'_>| close_device(ctx, path).await));
+            dispatcher.dispatch("", || {
+                Ok(Command::device_list(async move |ctx: DeviceListContext<'_>| close_device(ctx, path).await))
+            });
         });
     }
 
     // Setup session callbacks.
     {
-        let (command_tx, update_tx) = (command_tx.clone(), update_tx.clone());
+        let dispatcher = dispatcher.clone();
         main_window.on_take_owneship(move |path, password| {
             let _span = info_span!("on_take_owneship", %path).entered();
             let path = PathBuf::from(String::from(path));
-            let password = match convert_password(&password) {
-                Ok(password) => password,
-                Err(err) => {
-                    let _ = update_tx.try_send(Update::general(|ctx| toast_error(ctx, "Couldn't take ownership", err)));
-                    return;
-                }
-            };
-
-            let _ = command_tx.try_send(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
-                take_ownership(ctx, password).await
-            }));
+            dispatcher.dispatch(TAKE_OWNERSHIP_FAIL, || {
+                let password = convert_password(&password)?;
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
+                    take_ownership(ctx, password).await
+                }))
+            });
         });
     }
 
     // Locking config session callbacks.
     {
-        let (command_tx, update_tx) = (command_tx.clone(), update_tx.clone());
+        let dispatcher = dispatcher.clone();
         main_window.on_login(move |path, authority, password| {
             let _span = info_span!("on_login", %path).entered();
             let path = PathBuf::from(String::from(path));
-            let password = match convert_password(&password) {
-                Ok(password) => password,
-                Err(err) => {
-                    let _ = update_tx.try_send(Update::general(|ctx| toast_error(ctx, "Couldn't take ownership", err)));
-                    return;
-                }
-            };
-            let authority = match convert_authority(authority) {
-                Ok(authority) => authority,
-                Err(err) => {
-                    let _ = update_tx.try_send(Update::general(|ctx| toast_error(ctx, "Couldn't take ownership", err)));
-                    return;
-                }
-            };
-
-            let _ = command_tx.try_send(Command::session(path, async move |ctx: SessionContext<'_, Session>| {
-                login(ctx, authority, password).await
-            }));
+            dispatcher.dispatch(LOGIN_FAIL, || {
+                let password = convert_password(&password)?;
+                let authority = AuthorityRef::try_from_ui(&authority)?;
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, Session>| {
+                    login(ctx, authority, password).await
+                }))
+            });
         });
     }
 
     {
-        let command_tx = command_tx.clone();
+        let dispatcher = dispatcher.clone();
         main_window.on_logout(move |path| {
-            let _span = info_span!("on_login", %path).entered();
+            let _span = info_span!("on_logout", %path).entered();
             let path = PathBuf::from(String::from(path));
-
-            let _ = command_tx
-                .try_send(Command::session(path, async move |ctx: SessionContext<'_, Session>| logout(ctx).await));
+            dispatcher.dispatch(LOGOUT_FAIL, || {
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, Session>| logout(ctx).await))
+            });
         });
+    }
+}
+
+#[derive(Clone)]
+struct Dispatcher {
+    command_tx: CommandTx,
+    update_tx: UpdateTx,
+}
+
+impl Dispatcher {
+    fn dispatch(&self, error_title: impl Display, callback: impl FnOnce() -> Result<Command, Error>) {
+        match callback() {
+            Ok(command) => {
+                let _: Result<_, _> = self.command_tx.try_send(command);
+            }
+            Err(error) => {
+                let error_title = error_title.to_string();
+                let _ = self.update_tx.try_send(Update::general(|ctx| toast_error(ctx, error_title, error)));
+            }
+        }
     }
 }
 
@@ -163,8 +172,4 @@ fn convert_password(password: &str) -> Result<MaxBytes<32>, Error> {
     bytes
         .try_into()
         .map_err(|_| InputError::PasswordTooLong { limit: 32, provided: bytes.len() }.into())
-}
-
-fn convert_authority(authority: ui::Uid) -> Result<AuthorityRef, Error> {
-    AuthorityRef::try_from_ui(&authority).map_err(Into::into)
 }
