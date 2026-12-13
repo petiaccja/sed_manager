@@ -86,28 +86,29 @@ pub async fn close_device(mut ctx: DeviceListContext<'_>, path: PathBuf) {
 
 async fn open_device(ctx: &mut DeviceListContext<'_>, path: PathBuf) {
     // Try to open the device.
-    let (executor, status, identity, com_id, com_id_ext, capabilities, properties_changed) =
+    let (executor, status, identity, spec, com_id, com_id_ext, capabilities, properties_changed) =
         match ctx.host().open_device(&path, ctx.runtime()).await {
             Ok(device) => {
                 let identity = (&*device.storage_device()).into_ui();
+                let spec = device.spec().ok().cloned();
                 let com_id = device.com_id().ok();
                 let com_id_ext = device.com_id_ext().ok();
                 let capabilities = device.capabilities().ok();
                 let properties_changed = device.properties_changed().ok();
                 let executor = Some(DeviceExecutor::new(ctx.runtime(), path.clone(), device, ctx.update_tx()));
                 let status = ui::Status { outcome: ui::Outcome::Success, ..Default::default() };
-                (executor, status, Some(identity), com_id, com_id_ext, capabilities, properties_changed)
+                (executor, status, Some(identity), spec, com_id, com_id_ext, capabilities, properties_changed)
             }
             Err(err) => {
                 let status = ui::Status { message: err.to_shared_string(), outcome: ui::Outcome::Error };
-                (None, status, None, None, None, None, None)
+                (None, status, None, None, None, None, None, None)
             }
         };
 
     // Send out UI updates based on the opening result.
     let (path1, path2, path3, path4, path5) = (path.clone(), path.clone(), path.clone(), path.clone(), path.clone());
     ctx.device_list().insert(path1, executor);
-    ctx.update_device_list(move |ctx| add_device(ctx, path2)).await;
+    ctx.update_device_list(move |ctx| add_device(ctx, path2, spec)).await;
     ctx.update_device(&path, |ctx| set_status(ctx, status)).await;
     if let Some(identity) = identity {
         ctx.update_device(&path, move |ctx| set_identity(ctx, identity)).await;
