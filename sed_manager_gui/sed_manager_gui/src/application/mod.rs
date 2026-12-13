@@ -15,8 +15,8 @@ use slint::ComponentHandle;
 use tracing::info_span;
 
 use crate::application::locking_session_commands::{LOGIN_FAIL, LOGOUT_FAIL};
-use crate::application::setup_session_commands::TAKE_OWNERSHIP_FAIL;
-use crate::application::tper_commands::{get_stack_state, reset_stack};
+use crate::application::setup_session_commands::{ACTIVATE_SECONDARY_SP_FAIL, TAKE_OWNERSHIP_FAIL};
+use crate::application::tper_commands::{GET_STACK_STATE_FAIL, RESET_STACK_FAIL, get_stack_state, reset_stack};
 use crate::command_::TperContext;
 use crate::{
     Error,
@@ -24,7 +24,7 @@ use crate::{
         device_list_commands::{close_device, scan_devices},
         general_updates::toast_error,
         locking_session_commands::{login, logout},
-        setup_session_commands::take_ownership,
+        setup_session_commands::{activate_secondary_sp, take_ownership},
     },
     command_::{
         Command, CommandExecutor, CommandTx, DeviceListContext, SessionContext, Update, UpdateExecutor, UpdateTx,
@@ -108,7 +108,7 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
         main_window.on_query_stack_status(move |path| {
             let _span = info_span!("on_query_stack_status", %path).entered();
             let path = PathBuf::from(String::from(path));
-            dispatcher.dispatch(TAKE_OWNERSHIP_FAIL, || {
+            dispatcher.dispatch(GET_STACK_STATE_FAIL, || {
                 Ok(Command::tper(path, async move |ctx: TperContext<'_>| get_stack_state(ctx, false).await))
             });
         });
@@ -117,9 +117,9 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
     {
         let dispatcher = dispatcher.clone();
         main_window.on_reset_stack(move |path| {
-            let _span = info_span!("on_take_owneship", %path).entered();
+            let _span = info_span!("on_reset_stack", %path).entered();
             let path = PathBuf::from(String::from(path));
-            dispatcher.dispatch(TAKE_OWNERSHIP_FAIL, || {
+            dispatcher.dispatch(RESET_STACK_FAIL, || {
                 Ok(Command::tper(path, async move |ctx: TperContext<'_>| reset_stack(ctx).await))
             });
         });
@@ -135,6 +135,20 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
                 let password = convert_password(&password)?;
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
                     take_ownership(ctx, password).await
+                }))
+            });
+        });
+    }
+
+    {
+        let dispatcher = dispatcher.clone();
+        main_window.on_activate_locking(move |path, password| {
+            let _span = info_span!("on_activate_locking", %path).entered();
+            let path = PathBuf::from(String::from(path));
+            dispatcher.dispatch(ACTIVATE_SECONDARY_SP_FAIL, || {
+                let password = convert_password(&password)?;
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
+                    activate_secondary_sp(ctx, password).await
                 }))
             });
         });
