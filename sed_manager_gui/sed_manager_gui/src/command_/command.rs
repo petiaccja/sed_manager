@@ -82,7 +82,7 @@ impl<'a> DeviceListContext<'a> {
         let _: Result<_, _> = self.update_tx.send(Update::device_list(update)).await;
     }
 
-    /// Update this context's device in the UI.
+    /// Update the device at `path` in the UI.
     pub async fn update_device(
         &self,
         path: impl Into<PathBuf>,
@@ -193,7 +193,7 @@ impl<'a> SessionContext<'a, Session> {
 // Session acquisition
 //------------------------------------------------------------------------------
 
-/// Start a more specific that is needed by a [`SessionCommand`].
+/// Start a more specific session that is needed by a [`SessionCommand`].
 pub trait AcquireSession: Sized + 'static {
     fn acquire<'a>(
         device: &'a Device,

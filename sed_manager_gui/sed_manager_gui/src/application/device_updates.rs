@@ -19,7 +19,7 @@ use crate::command_::DeviceUpdateContext;
 use crate::ui_conv::{CombinedProperties, IntoUi as _, IntoUiName as _};
 
 //------------------------------------------------------------------------------
-// Identitity and properties.
+// Identity and properties.
 //------------------------------------------------------------------------------
 
 #[instrument(skip(ctx))]
