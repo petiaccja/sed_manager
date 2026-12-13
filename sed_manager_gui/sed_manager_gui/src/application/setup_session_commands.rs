@@ -20,6 +20,8 @@ use crate::ui_conv::IntoUi as _;
 
 pub const TAKE_OWNERSHIP_SUCCESS: &str = "Taken ownership";
 pub const TAKE_OWNERSHIP_FAIL: &str = "Couldn't take ownership";
+pub const ACTIVATE_SECONDARY_SP_SUCCESS: &str = "Device activated";
+pub const ACTIVATE_SECONDARY_SP_FAIL: &str = "Couldn't activate device";
 
 #[instrument(skip(ctx))]
 pub async fn get_features(mut ctx: SessionContext<'_, SetupSession>) {
@@ -73,5 +75,22 @@ pub async fn take_ownership(mut ctx: SessionContext<'_, SetupSession>, new_passw
             ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path, discover))).await;
         }
         Err(err) => ctx.update_general(move |ctx| toast_error(ctx, TAKE_OWNERSHIP_FAIL, err)).await,
+    };
+}
+
+#[instrument(skip(ctx, sid_password))]
+pub async fn activate_secondary_sp(mut ctx: SessionContext<'_, SetupSession>, sid_password: MaxBytes<32>) {
+    let result = async {
+        let session = ctx.session()?;
+        session.activate_secondary_sp(sid_password).await.map_err(Error::from)
+    }
+    .await;
+    match result {
+        Ok(_) => {
+            let path = ctx.path().to_owned();
+            ctx.update_general(move |ctx| toast_success(ctx, ACTIVATE_SECONDARY_SP_SUCCESS, "")).await;
+            ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path, discover))).await;
+        }
+        Err(err) => ctx.update_general(move |ctx| toast_error(ctx, ACTIVATE_SECONDARY_SP_FAIL, err)).await,
     };
 }
