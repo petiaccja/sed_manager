@@ -4,16 +4,60 @@
 //L-----------------------------------------------------------------------------
 
 use sed_manager::SetupSession;
+use sed_manager_gui_slint as ui;
 use sed_packet::MaxBytes;
+use sed_packet::com_id_request::ComIdState;
+use sed_spec::ssc::Ssc;
+use slint::ToSharedString as _;
 use tracing::instrument;
 
 use crate::Error;
+use crate::application::device_updates::set_features;
 use crate::application::general_updates::{toast_error, toast_success};
 use crate::application::tper_commands::discover;
 use crate::command_::{Command, SessionContext};
+use crate::ui_conv::IntoUi as _;
 
 pub const TAKE_OWNERSHIP_SUCCESS: &str = "Taken ownership";
 pub const TAKE_OWNERSHIP_FAIL: &str = "Couldn't take ownership";
+
+#[instrument(skip(ctx))]
+pub async fn get_features(mut ctx: SessionContext<'_, SetupSession>) {
+    use Ssc::*;
+
+    let (device, session) = ctx.device_and_session();
+    let com_id_state = device.query_com_id_state().await.unwrap_or(ComIdState::Inactive);
+    let psid_supported = if matches!(com_id_state, ComIdState::Issued | ComIdState::Associated)
+        && let Ok(session) = session
+    {
+        session.is_psid_supported().await.unwrap_or(false)
+    } else {
+        false
+    };
+
+    let spec = device.spec().ok();
+    let ssc = spec.map(|spec| spec.ssc());
+    let locking_desc = spec.and_then(|spec| spec.locking_desc.as_ref());
+
+    let secondary_sp_name = match ssc {
+        Some(KeyPerIO) => "Key per I/O",
+        Some(Enterprise | OpalV1 | OpalV2 | Opalite | PyriteV1 | PyriteV2 | Ruby) => "Locking",
+        None => "None",
+    };
+
+    let features = ui::DeviceFeatures {
+        activate_supported: ssc.map(Ssc::activate_supported).unwrap_or(false),
+        kpio_supported: ssc == Some(KeyPerIO),
+        locking_supported: locking_desc.is_some(),
+        media_encryption_supported: locking_desc.map(|desc| desc.media_encryption).unwrap_or(false),
+        psid_supported,
+        revert_by_sid_supported: ssc.map(Ssc::revert_by_sid_supported).unwrap_or(false),
+        secondary_sp_name: secondary_sp_name.to_shared_string(),
+        ssc: ssc.into_ui(),
+    };
+
+    ctx.update_device(move |ctx| set_features(ctx, features)).await
+}
 
 #[instrument(skip(ctx, new_password))]
 pub async fn take_ownership(mut ctx: SessionContext<'_, SetupSession>, new_password: MaxBytes<32>) {
