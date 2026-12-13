@@ -6,16 +6,21 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use sed_async::LocalRuntimeExt as _;
 use sed_manager_gui_slint as ui;
+use sed_spec::methods::Properties;
+use sed_tper::PropertiesChanged;
 use slint::ToSharedString as _;
 use tracing::{Instrument as _, info_span, instrument};
 
 use crate::application::device_list_updates::{add_device, remove_device};
-use crate::application::device_updates::{set_identity, set_security_providers, set_status};
+use crate::application::device_updates::{
+    set_identity, set_protocol_properties, set_security_providers, set_stack_state, set_status,
+};
 use crate::application::general_updates::{toast_error, toast_warning};
 use crate::application::setup_session_commands::get_features;
-use crate::application::tper_commands::discover;
-use crate::command_::{Command, DeviceExecutor, DeviceListContext};
+use crate::application::tper_commands::{discover, get_stack_state};
+use crate::command_::{Command, DeviceExecutor, DeviceListContext, Update, UpdateTx};
 use crate::ui_conv::IntoUi;
 
 /// Get a fresh list of storage devices on the host. Newly attached devices are
@@ -64,32 +69,7 @@ pub async fn scan_devices(mut ctx: DeviceListContext<'_>) {
     let added: Vec<_> = paths.into_iter().filter(|path| !ctx.device_list().contains_key(path)).collect();
     for path in added {
         let span = info_span!("open", path = %path.to_string_lossy());
-        async {
-            // Try to open the device.
-            let (executor, status, identity) = match ctx.host().open_device(&path, ctx.runtime()).await {
-                Ok(device) => {
-                    let identity = (&*device.storage_device()).into_ui();
-                    let executor = Some(DeviceExecutor::new(ctx.runtime(), path.clone(), device, ctx.update_tx()));
-                    let status = ui::Status { outcome: ui::Outcome::Success, ..Default::default() };
-                    (executor, status, Some(identity))
-                }
-                Err(err) => (None, ui::Status { message: err.to_shared_string(), outcome: ui::Outcome::Error }, None),
-            };
-
-            // Send out UI updates based on the opening result.
-            let (path1, path2, path3, path4) = (path.clone(), path.clone(), path.clone(), path.clone());
-            ctx.device_list().insert(path1, executor);
-            ctx.update_device_list(move |ctx| add_device(ctx, path2)).await;
-            ctx.update_device(&path, |ctx| set_status(ctx, status)).await;
-            if let Some(identity) = identity {
-                ctx.update_device(&path, |ctx| set_identity(ctx, identity)).await;
-                ctx.update_device(&path, set_security_providers).await;
-                ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path3, discover))).await;
-                ctx.update_general(move |ctx| ctx.enqueue(Command::session(path4, get_features))).await;
-            }
-        }
-        .instrument(span)
-        .await;
+        open_device(&mut ctx, path).instrument(span).await;
     }
 }
 
@@ -101,5 +81,64 @@ pub async fn close_device(mut ctx: DeviceListContext<'_>, path: PathBuf) {
             exec.close().await;
         }
         ctx.update_device_list(|ctx| remove_device(ctx, path)).await;
+    }
+}
+
+async fn open_device(ctx: &mut DeviceListContext<'_>, path: PathBuf) {
+    // Try to open the device.
+    let (executor, status, identity, com_id, com_id_ext, capabilities, properties_changed) =
+        match ctx.host().open_device(&path, ctx.runtime()).await {
+            Ok(device) => {
+                let identity = (&*device.storage_device()).into_ui();
+                let com_id = device.com_id().ok();
+                let com_id_ext = device.com_id_ext().ok();
+                let capabilities = device.capabilities().ok();
+                let properties_changed = device.properties_changed().ok();
+                let executor = Some(DeviceExecutor::new(ctx.runtime(), path.clone(), device, ctx.update_tx()));
+                let status = ui::Status { outcome: ui::Outcome::Success, ..Default::default() };
+                (executor, status, Some(identity), com_id, com_id_ext, capabilities, properties_changed)
+            }
+            Err(err) => {
+                let status = ui::Status { message: err.to_shared_string(), outcome: ui::Outcome::Error };
+                (None, status, None, None, None, None, None)
+            }
+        };
+
+    // Send out UI updates based on the opening result.
+    let (path1, path2, path3, path4, path5) = (path.clone(), path.clone(), path.clone(), path.clone(), path.clone());
+    ctx.device_list().insert(path1, executor);
+    ctx.update_device_list(move |ctx| add_device(ctx, path2)).await;
+    ctx.update_device(&path, |ctx| set_status(ctx, status)).await;
+    if let Some(identity) = identity {
+        ctx.update_device(&path, move |ctx| set_identity(ctx, identity)).await;
+        ctx.update_device(&path, set_security_providers).await;
+        ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path3, discover))).await;
+        ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path5, async |ctx| get_stack_state(ctx, true).await)))
+            .await;
+        ctx.update_general(move |ctx| ctx.enqueue(Command::session(path4, get_features))).await;
+        ctx.update_device(&path, move |ctx| set_stack_state(ctx, com_id, com_id_ext, None)).await;
+        if let (Some(capabilities), Some(properties_changed)) = (capabilities, properties_changed) {
+            ctx.runtime().spawn_local(listen_protocol_properties(
+                path.clone(),
+                ctx.update_tx(),
+                properties_changed,
+                capabilities,
+            ));
+        }
+    }
+}
+
+async fn listen_protocol_properties(
+    path: PathBuf,
+    update_tx: UpdateTx,
+    mut properties_changed: async_broadcast::Receiver<PropertiesChanged>,
+    capabilities: Properties,
+) {
+    while let Ok(properties) = properties_changed.recv().await {
+        let _span = info_span!("properties_changed", path = %path.to_string_lossy()).entered();
+        let capabilities = capabilities.clone();
+        let _: Result<_, _> = update_tx
+            .send(Update::device(path.clone(), move |ctx| set_protocol_properties(ctx, capabilities, properties)))
+            .await;
     }
 }
