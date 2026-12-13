@@ -6,6 +6,7 @@
 use sed_manager::Device;
 use sed_packet::MaxBytes;
 use sed_spec::objects::AuthorityRef;
+use tracing::instrument;
 
 use crate::{
     Error,
@@ -20,6 +21,7 @@ use crate::{
 pub const LOGIN_FAIL: &str = "Login failed";
 pub const LOGOUT_FAIL: &str = "Logout failed";
 
+#[instrument(skip(ctx, password))]
 pub async fn login(mut ctx: SessionContext<'_, Session>, authority: AuthorityRef, password: MaxBytes<32>) {
     async fn login(
         device: &Device,
@@ -38,6 +40,7 @@ pub async fn login(mut ctx: SessionContext<'_, Session>, authority: AuthorityRef
     }
 }
 
+#[instrument(skip(ctx))]
 pub async fn logout(mut ctx: SessionContext<'_, Session>) {
     if let Ok(session) = ctx.session()
         && matches!(session, Session::LockingConfig(_))
