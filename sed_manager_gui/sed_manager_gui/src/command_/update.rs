@@ -3,6 +3,7 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use sed_manager::DeviceSpec;
@@ -80,6 +81,7 @@ impl<'a> GeneralUpdateContext<'a> {
 
 pub struct DeviceListUpdateContext<'a> {
     device_list: &'a mut AssociativeModel<PathBuf, ui::Device>,
+    device_specs: &'a mut HashMap<PathBuf, Option<DeviceSpec>>,
     toast_queue: &'a ToastQueue,
     command_tx: &'a CommandTx,
 }
@@ -87,15 +89,22 @@ pub struct DeviceListUpdateContext<'a> {
 impl<'a> DeviceListUpdateContext<'a> {
     pub fn new(
         device_list: &'a mut AssociativeModel<PathBuf, ui::Device>,
+        device_specs: &'a mut HashMap<PathBuf, Option<DeviceSpec>>,
         toast_queue: &'a ToastQueue,
         command_tx: &'a CommandTx,
     ) -> Self {
-        Self { device_list, toast_queue, command_tx }
+        Self { device_list, device_specs, toast_queue, command_tx }
     }
 
     /// The list of devices shown in the UI. Add or remove devices as necessary.
     pub fn device_list(&mut self) -> &mut AssociativeModel<PathBuf, ui::Device> {
         self.device_list
+    }
+
+    /// The specifications of the devices, needed for pretty UID translations.
+    /// Keep it in sync with the device list.
+    pub fn device_specs(&mut self) -> &mut HashMap<PathBuf, Option<DeviceSpec>> {
+        self.device_specs
     }
 
     /// Show a toast notification.
