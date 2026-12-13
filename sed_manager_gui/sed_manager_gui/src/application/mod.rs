@@ -16,6 +16,8 @@ use tracing::info_span;
 
 use crate::application::locking_session_commands::{LOGIN_FAIL, LOGOUT_FAIL};
 use crate::application::setup_session_commands::TAKE_OWNERSHIP_FAIL;
+use crate::application::tper_commands::reset_stack;
+use crate::command_::TperContext;
 use crate::{
     Error,
     application::{
@@ -96,6 +98,18 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch("", || {
                 Ok(Command::device_list(async move |ctx: DeviceListContext<'_>| close_device(ctx, path).await))
+            });
+        });
+    }
+
+    // TPer callbacks.
+    {
+        let dispatcher = dispatcher.clone();
+        main_window.on_reset_stack(move |path| {
+            let _span = info_span!("on_take_owneship", %path).entered();
+            let path = PathBuf::from(String::from(path));
+            dispatcher.dispatch(TAKE_OWNERSHIP_FAIL, || {
+                Ok(Command::tper(path, async move |ctx: TperContext<'_>| reset_stack(ctx).await))
             });
         });
     }

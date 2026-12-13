@@ -41,18 +41,17 @@ pub async fn login(mut ctx: SessionContext<'_, Session>, authority: AuthorityRef
 pub async fn logout(mut ctx: SessionContext<'_, Session>) {
     if let Ok(session) = ctx.session()
         && matches!(session, Session::LockingConfig(_))
+        && let Err(error) = session.close().await
     {
-        if let Err(error) = session.close().await {
-            let path = ctx.path().to_owned();
-            ctx.update_general(move |ctx| {
-                toast_warning(
-                    ctx,
-                    LOGOUT_FAIL,
-                    format!("Recovering with a stack reset because the device isn't responding properly: {error}"),
-                )
-            })
-            .await;
-            ctx.update_general(|ctx| ctx.enqueue(Command::tper(path, reset_stack))).await;
-        }
+        let path = ctx.path().to_owned();
+        ctx.update_general(move |ctx| {
+            toast_warning(
+                ctx,
+                LOGOUT_FAIL,
+                format!("Recovering with a stack reset because the device isn't responding properly: {error}"),
+            )
+        })
+        .await;
+        ctx.update_general(|ctx| ctx.enqueue(Command::tper(path, reset_stack))).await;
     }
 }

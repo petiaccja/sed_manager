@@ -76,6 +76,19 @@ impl DeviceSpec {
     pub fn ssc(&self) -> Ssc {
         Ssc::from(&self.ssc_desc)
     }
+
+    /// Return all feature descriptors, like a discovery would.
+    pub fn feature_descriptors(&self) -> impl Iterator<Item = FeatureDescriptor> {
+        // IMPORTANT: make sure you don't forget any!
+        std::iter::once(self.ssc_desc.clone().into())
+            .chain(self.additional_ssc_descs.iter().cloned().map(Into::into))
+            .chain(std::iter::once(FeatureDescriptor::TPer(self.tper_desc.clone())))
+            .chain(self.locking_desc.clone().map(FeatureDescriptor::Locking))
+            .chain(self.geometry_desc.clone().map(FeatureDescriptor::Geometry))
+            .chain(self.data_removal_desc.clone().map(FeatureDescriptor::DataRemoval))
+            .chain(self.block_sid_auth_desc.clone().map(FeatureDescriptor::BlockSIDAuth))
+            .chain(self.additional_data_stores_desc.clone().map(FeatureDescriptor::AdditionalDataStoreTables))
+    }
 }
 
 /// Sort the feature descriptors by their priority. See [feature_priority].

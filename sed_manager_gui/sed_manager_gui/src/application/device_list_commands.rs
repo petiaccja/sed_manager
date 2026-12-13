@@ -11,8 +11,9 @@ use slint::ToSharedString as _;
 use tracing::{Instrument as _, info_span, instrument};
 
 use crate::application::device_list_updates::{add_device, remove_device};
-use crate::application::device_updates::{set_identity, set_status};
+use crate::application::device_updates::{set_identity, set_security_providers, set_status};
 use crate::application::general_updates::{toast_error, toast_warning};
+use crate::application::setup_session_commands::get_features;
 use crate::application::tper_commands::discover;
 use crate::command_::{Command, DeviceExecutor, DeviceListContext};
 use crate::ui_conv::IntoUi;
@@ -76,13 +77,15 @@ pub async fn scan_devices(mut ctx: DeviceListContext<'_>) {
             };
 
             // Send out UI updates based on the opening result.
-            let path_ = path.clone();
-            ctx.device_list().insert(path.clone(), executor);
-            ctx.update_device_list(move |ctx| add_device(ctx, path)).await;
-            ctx.update_device(&path_, |ctx| set_status(ctx, status)).await;
+            let (path1, path2, path3, path4) = (path.clone(), path.clone(), path.clone(), path.clone());
+            ctx.device_list().insert(path1, executor);
+            ctx.update_device_list(move |ctx| add_device(ctx, path2)).await;
+            ctx.update_device(&path, |ctx| set_status(ctx, status)).await;
             if let Some(identity) = identity {
-                ctx.update_device(&path_, |ctx| set_identity(ctx, identity)).await;
-                ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path_, discover))).await;
+                ctx.update_device(&path, |ctx| set_identity(ctx, identity)).await;
+                ctx.update_device(&path, set_security_providers).await;
+                ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path3, discover))).await;
+                ctx.update_general(move |ctx| ctx.enqueue(Command::session(path4, get_features))).await;
             }
         }
         .instrument(span)
