@@ -16,7 +16,7 @@ use tracing::info_span;
 
 use crate::application::locking_session_commands::{LOGIN_FAIL, LOGOUT_FAIL};
 use crate::application::setup_session_commands::TAKE_OWNERSHIP_FAIL;
-use crate::application::tper_commands::reset_stack;
+use crate::application::tper_commands::{get_stack_state, reset_stack};
 use crate::command_::TperContext;
 use crate::{
     Error,
@@ -103,6 +103,17 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
     }
 
     // TPer callbacks.
+    {
+        let dispatcher = dispatcher.clone();
+        main_window.on_query_stack_status(move |path| {
+            let _span = info_span!("on_query_stack_status", %path).entered();
+            let path = PathBuf::from(String::from(path));
+            dispatcher.dispatch(TAKE_OWNERSHIP_FAIL, || {
+                Ok(Command::tper(path, async move |ctx: TperContext<'_>| get_stack_state(ctx, false).await))
+            });
+        });
+    }
+
     {
         let dispatcher = dispatcher.clone();
         main_window.on_reset_stack(move |path| {
