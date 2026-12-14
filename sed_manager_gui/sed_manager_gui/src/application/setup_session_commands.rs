@@ -7,6 +7,7 @@ use sed_manager::SetupSession;
 use sed_manager_gui_slint as ui;
 use sed_packet::MaxBytes;
 use sed_packet::com_id_request::ComIdState;
+use sed_spec::objects::{AuthorityRef, SecurityProviderRef};
 use sed_spec::ssc::Ssc;
 use sed_spec::uid_registry::core::shared::authority::SID;
 use sed_spec::uid_registry::psid::admin::authority::PSID;
@@ -24,6 +25,8 @@ pub const TAKE_OWNERSHIP_SUCCESS: &str = "Taken ownership";
 pub const TAKE_OWNERSHIP_FAIL: &str = "Couldn't take ownership";
 pub const ACTIVATE_SECONDARY_SP_SUCCESS: &str = "Device activated";
 pub const ACTIVATE_SECONDARY_SP_FAIL: &str = "Couldn't activate device";
+pub const CHANGE_PASSWORD_SUCCESS: &str = "Password changed";
+pub const CHANGE_PASSWORD_FAIL: &str = "Could not change password";
 pub const REVERT_DEVICE_SUCCESS: &str = "Reverted device successfully";
 pub const REVERT_DEVICE_FAIL: &str = "Reverting device failed";
 
@@ -126,5 +129,24 @@ pub async fn revert_device(
             ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path, discover))).await;
         }
         Err(err) => ctx.update_general(move |ctx| toast_error(ctx, REVERT_DEVICE_FAIL, err)).await,
+    };
+}
+
+#[instrument(skip(ctx, current_password, new_password))]
+pub async fn change_password(
+    mut ctx: SessionContext<'_, SetupSession>,
+    sp: SecurityProviderRef,
+    authority: AuthorityRef,
+    current_password: MaxBytes<32>,
+    new_password: MaxBytes<32>,
+) {
+    let result = async {
+        let session = ctx.session()?;
+        session.change_password(sp, authority, current_password, new_password).await.map_err(Error::from)
+    }
+    .await;
+    match result {
+        Ok(_) => ctx.update_general(move |ctx| toast_success(ctx, CHANGE_PASSWORD_SUCCESS, "")).await,
+        Err(err) => ctx.update_general(move |ctx| toast_error(ctx, CHANGE_PASSWORD_FAIL, err)).await,
     };
 }
