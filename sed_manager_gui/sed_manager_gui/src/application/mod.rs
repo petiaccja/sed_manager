@@ -16,7 +16,8 @@ use tracing::info_span;
 
 use crate::application::locking_session_commands::{LOGIN_FAIL, LOGOUT_FAIL};
 use crate::application::setup_session_commands::{
-    ACTIVATE_SECONDARY_SP_FAIL, CHANGE_PASSWORD_FAIL, REVERT_DEVICE_FAIL, TAKE_OWNERSHIP_FAIL,
+    ACTIVATE_SECONDARY_SP_FAIL, CHANGE_PASSWORD_FAIL, LIST_ADMIN_AUTHORITIES_FAIL, LIST_SECONDARY_SP_AUTHORITIES_FAIL,
+    REVERT_DEVICE_FAIL, TAKE_OWNERSHIP_FAIL,
 };
 use crate::application::tper_commands::{GET_STACK_STATE_FAIL, RESET_STACK_FAIL, get_stack_state, reset_stack};
 use crate::command_::TperContext;
@@ -26,7 +27,10 @@ use crate::{
         device_list_commands::{close_device, scan_devices},
         general_updates::toast_error,
         locking_session_commands::{login, logout},
-        setup_session_commands::{activate_secondary_sp, change_password, revert_device, take_ownership},
+        setup_session_commands::{
+            activate_secondary_sp, change_password, list_admin_authorities, list_secondary_sp_authorities,
+            revert_device, take_ownership,
+        },
     },
     command_::{
         Command, CommandExecutor, CommandTx, DeviceListContext, SessionContext, Update, UpdateExecutor, UpdateTx,
@@ -168,6 +172,32 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
                 let authority = AuthorityRef::try_from_ui(&authority)?;
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
                     change_password(ctx, sp, authority, current_password, new_password).await
+                }))
+            });
+        });
+    }
+
+    {
+        let dispatcher = dispatcher.clone();
+        main_window.on_list_admin_authorities(move |path, silent| {
+            let _span = info_span!("on_list_admin_authorities", %path, silent).entered();
+            let path = PathBuf::from(String::from(path));
+            dispatcher.dispatch(LIST_ADMIN_AUTHORITIES_FAIL, || {
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
+                    list_admin_authorities(ctx, silent).await
+                }))
+            });
+        });
+    }
+
+    {
+        let dispatcher = dispatcher.clone();
+        main_window.on_list_locking_authorities(move |path, silent| {
+            let _span = info_span!("on_list_locking_authorities", %path, silent).entered();
+            let path = PathBuf::from(String::from(path));
+            dispatcher.dispatch(LIST_SECONDARY_SP_AUTHORITIES_FAIL, || {
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
+                    list_secondary_sp_authorities(ctx, silent).await
                 }))
             });
         });
