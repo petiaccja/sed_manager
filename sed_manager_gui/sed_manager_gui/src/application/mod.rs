@@ -10,12 +10,14 @@ use sed_async::LocalRuntime;
 use sed_manager::{Host, SetupSession};
 use sed_manager_gui_slint as ui;
 use sed_packet::MaxBytes;
-use sed_spec::objects::AuthorityRef;
+use sed_spec::objects::{AuthorityRef, SecurityProviderRef};
 use slint::ComponentHandle;
 use tracing::info_span;
 
 use crate::application::locking_session_commands::{LOGIN_FAIL, LOGOUT_FAIL};
-use crate::application::setup_session_commands::{ACTIVATE_SECONDARY_SP_FAIL, REVERT_DEVICE_FAIL, TAKE_OWNERSHIP_FAIL};
+use crate::application::setup_session_commands::{
+    ACTIVATE_SECONDARY_SP_FAIL, CHANGE_PASSWORD_FAIL, REVERT_DEVICE_FAIL, TAKE_OWNERSHIP_FAIL,
+};
 use crate::application::tper_commands::{GET_STACK_STATE_FAIL, RESET_STACK_FAIL, get_stack_state, reset_stack};
 use crate::command_::TperContext;
 use crate::{
@@ -24,7 +26,7 @@ use crate::{
         device_list_commands::{close_device, scan_devices},
         general_updates::toast_error,
         locking_session_commands::{login, logout},
-        setup_session_commands::{activate_secondary_sp, revert_device, take_ownership},
+        setup_session_commands::{activate_secondary_sp, change_password, revert_device, take_ownership},
     },
     command_::{
         Command, CommandExecutor, CommandTx, DeviceListContext, SessionContext, Update, UpdateExecutor, UpdateTx,
@@ -149,6 +151,23 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
                 let password = convert_password(&password)?;
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
                     activate_secondary_sp(ctx, password).await
+                }))
+            });
+        });
+    }
+
+    {
+        let dispatcher = dispatcher.clone();
+        main_window.on_change_password(move |path, sp, authority, current_password, new_password| {
+            let _span = info_span!("on_change_password", %path).entered();
+            let path = PathBuf::from(String::from(path));
+            dispatcher.dispatch(CHANGE_PASSWORD_FAIL, || {
+                let current_password = convert_password(&current_password)?;
+                let new_password = convert_password(&new_password)?;
+                let sp = SecurityProviderRef::try_from_ui(&sp)?;
+                let authority = AuthorityRef::try_from_ui(&authority)?;
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
+                    change_password(ctx, sp, authority, current_password, new_password).await
                 }))
             });
         });
