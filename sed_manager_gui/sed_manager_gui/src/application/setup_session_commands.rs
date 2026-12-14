@@ -8,6 +8,8 @@ use sed_manager_gui_slint as ui;
 use sed_packet::MaxBytes;
 use sed_packet::com_id_request::ComIdState;
 use sed_spec::ssc::Ssc;
+use sed_spec::uid_registry::core::shared::authority::SID;
+use sed_spec::uid_registry::psid::admin::authority::PSID;
 use slint::ToSharedString as _;
 use tracing::instrument;
 
@@ -22,6 +24,8 @@ pub const TAKE_OWNERSHIP_SUCCESS: &str = "Taken ownership";
 pub const TAKE_OWNERSHIP_FAIL: &str = "Couldn't take ownership";
 pub const ACTIVATE_SECONDARY_SP_SUCCESS: &str = "Device activated";
 pub const ACTIVATE_SECONDARY_SP_FAIL: &str = "Couldn't activate device";
+pub const REVERT_DEVICE_SUCCESS: &str = "Reverted device successfully";
+pub const REVERT_DEVICE_FAIL: &str = "Reverting device failed";
 
 #[instrument(skip(ctx))]
 pub async fn get_features(mut ctx: SessionContext<'_, SetupSession>) {
@@ -92,5 +96,35 @@ pub async fn activate_secondary_sp(mut ctx: SessionContext<'_, SetupSession>, si
             ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path, discover))).await;
         }
         Err(err) => ctx.update_general(move |ctx| toast_error(ctx, ACTIVATE_SECONDARY_SP_FAIL, err)).await,
+    };
+}
+
+#[instrument(skip(ctx, password))]
+pub async fn revert_device(
+    mut ctx: SessionContext<'_, SetupSession>,
+    scope: ui::RevertScope,
+    authority: ui::RevertAuthority,
+    password: MaxBytes<32>,
+) {
+    let result = async {
+        let session = ctx.session()?;
+        let authority = match authority {
+            ui::RevertAuthority::Sid => SID,
+            ui::RevertAuthority::Psid => PSID,
+        };
+        match scope {
+            ui::RevertScope::Secondary => session.revert_secondary_sp(password).await,
+            ui::RevertScope::Everything => session.revert_tper(authority, password).await,
+        }
+        .map_err(Error::from)
+    }
+    .await;
+    match result {
+        Ok(_) => {
+            let path = ctx.path().to_owned();
+            ctx.update_general(move |ctx| toast_success(ctx, REVERT_DEVICE_SUCCESS, "")).await;
+            ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path, discover))).await;
+        }
+        Err(err) => ctx.update_general(move |ctx| toast_error(ctx, REVERT_DEVICE_FAIL, err)).await,
     };
 }
