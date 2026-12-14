@@ -5,17 +5,21 @@
 
 use std::rc::Rc;
 
+use sed_manager::DeviceSpec;
+
 use sed_manager_gui_slint as ui;
 use sed_packet::com_id::{ComId, ComIdExt};
 use sed_packet::com_id_request::ComIdState;
-use sed_packet::discovery::Discovery;
+use sed_packet::discovery::{Discovery, FeatureDescriptor};
 use sed_spec::methods::Properties;
+use sed_spec::objects::{Authority, SecurityProviderRef};
 use sed_spec::uid_registry::common;
 use sed_tper::PropertiesChanged;
-use slint::{ToSharedString, VecModel};
+use slint::{Model, ModelExt as _, SharedString, ToSharedString, VecModel};
 use tracing::instrument;
 
 use crate::command_::DeviceUpdateContext;
+use crate::diff_model::DiffModel;
 use crate::ui_conv::{CombinedProperties, IntoUi as _, IntoUiName as _};
 
 //------------------------------------------------------------------------------
@@ -47,10 +51,11 @@ pub fn set_security_providers(mut ctx: DeviceUpdateContext<'_>) {
         let device = ctx.device();
         device.admin_sp.uid = (&admin_sp).into_ui();
         device.admin_sp.name = (&admin_sp).into_ui_name(&features, Some(admin_sp));
-        if spec.locking_desc.is_some() {
-            device.locking_sp.uid = (&secondary_sp).into_ui();
-            device.locking_sp.name = (&secondary_sp).into_ui_name(&features, Some(admin_sp))
-        }
+        // NOTE: The Slint model has no uniform representation of the secondary
+        // SP yet, so whichever SP the SSC has (Locking, or Key Per I/O) is
+        // stored in the `locking_sp` field.
+        device.locking_sp.uid = (&secondary_sp).into_ui();
+        device.locking_sp.name = (&secondary_sp).into_ui_name(&features, Some(admin_sp));
     }
 }
 
@@ -99,4 +104,61 @@ pub fn set_discovery(mut ctx: DeviceUpdateContext<'_>, discovery: Discovery) {
 #[instrument(skip(ctx))]
 pub fn set_discovery_status(mut ctx: DeviceUpdateContext<'_>, status: ui::Status) {
     ctx.device().discovery.status = status;
+}
+
+//------------------------------------------------------------------------------
+// Authorities
+//------------------------------------------------------------------------------
+
+#[instrument(skip(ctx))]
+pub fn set_admin_authorities(
+    mut ctx: DeviceUpdateContext<'_>,
+    authorities: Vec<Authority>,
+    sp_ref: Option<SecurityProviderRef>,
+) {
+    let (authorities, names, uids) = display_authorities(ctx.spec(), &authorities, sp_ref);
+    let sp = &mut ctx.device().admin_sp;
+    sp.authorities = authorities.into();
+    sp.individual_authority_names = Rc::from(names).into();
+    sp.individual_authority_uids = Rc::from(uids).into();
+}
+
+#[instrument(skip(ctx))]
+pub fn set_secondary_sp_authorities(
+    mut ctx: DeviceUpdateContext<'_>,
+    authorities: Vec<Authority>,
+    sp_ref: SecurityProviderRef,
+) {
+    let (authorities, names, uids) = display_authorities(ctx.spec(), &authorities, Some(sp_ref));
+    // NOTE: The Slint model has no uniform representation of the secondary SP
+    // yet, so whichever SP the SSC has (Locking, or Key Per I/O) is stored in
+    // the `locking_sp` field.
+    let sp = &mut ctx.device().locking_sp;
+    sp.authorities = authorities.into();
+    sp.individual_authority_names = Rc::from(names).into();
+    sp.individual_authority_uids = Rc::from(uids).into();
+}
+
+fn display_authorities(
+    spec: Option<&DeviceSpec>,
+    authorities: &[Authority],
+    sp_ref: Option<SecurityProviderRef>,
+) -> (
+    Rc<DiffModel<ui::Authority>>,
+    impl Model<Data = SharedString> + use<>,
+    impl Model<Data = ui::Uid> + use<>,
+) {
+    // Convert the authority structures to their UI counterparts.
+    let ssc_desc = spec.map(|spec| FeatureDescriptor::from(spec.ssc_desc.clone()));
+    let authorities: Vec<ui::Authority> =
+        authorities.iter().map(|auth| auth.into_ui_name(ssc_desc.as_slice(), sp_ref)).collect();
+    let authorities = Rc::from(DiffModel::from(authorities));
+
+    // Map and filter user names and UIDs for the password change
+    // activity. TODO: move this into Slint when feature is available.
+    let individual_authorities =
+        Rc::from(authorities.clone().filter(|authority| authority.has_password && authority.enabled));
+    let individual_authority_names = individual_authorities.clone().map(|auth| auth.name);
+    let individual_authority_uids = individual_authorities.clone().map(|auth| auth.uid);
+    (authorities, individual_authority_names, individual_authority_uids)
 }

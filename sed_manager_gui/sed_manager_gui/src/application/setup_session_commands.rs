@@ -9,13 +9,14 @@ use sed_packet::MaxBytes;
 use sed_packet::com_id_request::ComIdState;
 use sed_spec::objects::{AuthorityRef, SecurityProviderRef};
 use sed_spec::ssc::Ssc;
+use sed_spec::uid_registry::common;
 use sed_spec::uid_registry::core::shared::authority::SID;
 use sed_spec::uid_registry::psid::admin::authority::PSID;
 use slint::ToSharedString as _;
 use tracing::instrument;
 
 use crate::Error;
-use crate::application::device_updates::set_features;
+use crate::application::device_updates::{set_admin_authorities, set_features, set_secondary_sp_authorities};
 use crate::application::general_updates::{toast_error, toast_success};
 use crate::application::tper_commands::discover;
 use crate::command_::{Command, SessionContext};
@@ -27,6 +28,10 @@ pub const ACTIVATE_SECONDARY_SP_SUCCESS: &str = "Device activated";
 pub const ACTIVATE_SECONDARY_SP_FAIL: &str = "Couldn't activate device";
 pub const CHANGE_PASSWORD_SUCCESS: &str = "Password changed";
 pub const CHANGE_PASSWORD_FAIL: &str = "Could not change password";
+pub const LIST_ADMIN_AUTHORITIES_SUCCESS: &str = "Admin authorities updated";
+pub const LIST_ADMIN_AUTHORITIES_FAIL: &str = "Failed to list admin authorities";
+pub const LIST_SECONDARY_SP_AUTHORITIES_SUCCESS: &str = "Locking authorities updated";
+pub const LIST_SECONDARY_SP_AUTHORITIES_FAIL: &str = "Failed to list locking authorities";
 pub const REVERT_DEVICE_SUCCESS: &str = "Reverted device successfully";
 pub const REVERT_DEVICE_FAIL: &str = "Reverting device failed";
 
@@ -149,4 +154,44 @@ pub async fn change_password(
         Ok(_) => ctx.update_general(move |ctx| toast_success(ctx, CHANGE_PASSWORD_SUCCESS, "")).await,
         Err(err) => ctx.update_general(move |ctx| toast_error(ctx, CHANGE_PASSWORD_FAIL, err)).await,
     };
+}
+
+#[instrument(skip(ctx))]
+pub async fn list_admin_authorities(mut ctx: SessionContext<'_, SetupSession>, silent: bool) {
+    let result = async {
+        let session = ctx.session()?;
+        let sp_ref = common::admin::sp::ADMIN;
+        session.list_authorities(sp_ref).await.map_err(Error::from)
+    }
+    .await;
+    match result {
+        Ok(authorities) => {
+            if !silent {
+                ctx.update_general(|ctx| toast_success(ctx, LIST_ADMIN_AUTHORITIES_SUCCESS, "")).await;
+            }
+            let sp_ref = Some(common::admin::sp::ADMIN);
+            ctx.update_device(move |ctx| set_admin_authorities(ctx, authorities, sp_ref)).await;
+        }
+        Err(err) => ctx.update_general(move |ctx| toast_error(ctx, LIST_ADMIN_AUTHORITIES_FAIL, err)).await,
+    }
+}
+
+#[instrument(skip(ctx))]
+pub async fn list_secondary_sp_authorities(mut ctx: SessionContext<'_, SetupSession>, silent: bool) {
+    let result: Result<_, Error> = async {
+        let session = ctx.session()?;
+        let sp_ref = session.spec().ssc().secondary_sp();
+        let authorities = session.list_authorities(sp_ref).await.map_err(Error::from)?;
+        Ok((authorities, sp_ref))
+    }
+    .await;
+    match result {
+        Ok((authorities, sp_ref)) => {
+            if !silent {
+                ctx.update_general(|ctx| toast_success(ctx, LIST_SECONDARY_SP_AUTHORITIES_SUCCESS, "")).await;
+            }
+            ctx.update_device(move |ctx| set_secondary_sp_authorities(ctx, authorities, sp_ref)).await;
+        }
+        Err(err) => ctx.update_general(move |ctx| toast_error(ctx, LIST_SECONDARY_SP_AUTHORITIES_FAIL, err)).await,
+    }
 }
