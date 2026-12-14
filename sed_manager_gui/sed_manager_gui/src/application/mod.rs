@@ -15,7 +15,7 @@ use slint::ComponentHandle;
 use tracing::info_span;
 
 use crate::application::locking_session_commands::{LOGIN_FAIL, LOGOUT_FAIL};
-use crate::application::setup_session_commands::{ACTIVATE_SECONDARY_SP_FAIL, TAKE_OWNERSHIP_FAIL};
+use crate::application::setup_session_commands::{ACTIVATE_SECONDARY_SP_FAIL, REVERT_DEVICE_FAIL, TAKE_OWNERSHIP_FAIL};
 use crate::application::tper_commands::{GET_STACK_STATE_FAIL, RESET_STACK_FAIL, get_stack_state, reset_stack};
 use crate::command_::TperContext;
 use crate::{
@@ -24,7 +24,7 @@ use crate::{
         device_list_commands::{close_device, scan_devices},
         general_updates::toast_error,
         locking_session_commands::{login, logout},
-        setup_session_commands::{activate_secondary_sp, take_ownership},
+        setup_session_commands::{activate_secondary_sp, revert_device, take_ownership},
     },
     command_::{
         Command, CommandExecutor, CommandTx, DeviceListContext, SessionContext, Update, UpdateExecutor, UpdateTx,
@@ -149,6 +149,20 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
                 let password = convert_password(&password)?;
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
                     activate_secondary_sp(ctx, password).await
+                }))
+            });
+        });
+    }
+
+    {
+        let dispatcher = dispatcher.clone();
+        main_window.on_revert_device(move |path, scope, authority, password| {
+            let _span = info_span!("on_revert_device", %path, ?scope, ?authority).entered();
+            let path = PathBuf::from(String::from(path));
+            dispatcher.dispatch(REVERT_DEVICE_FAIL, || {
+                let password = convert_password(&password)?;
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
+                    revert_device(ctx, scope, authority, password).await
                 }))
             });
         });
