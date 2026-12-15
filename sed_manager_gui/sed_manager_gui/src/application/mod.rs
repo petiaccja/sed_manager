@@ -88,7 +88,13 @@ impl UpdateLoop {
 fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, update_tx: UpdateTx) {
     let dispatcher = Dispatcher { command_tx, update_tx };
 
-    // Device list callbacks.
+    register_device_list_commands(main_window, &dispatcher);
+    register_tper_callbacks(main_window, &dispatcher);
+    register_setup_session_callbacks(main_window, &dispatcher);
+    register_locking_session_callbacks(main_window, dispatcher);
+}
+
+fn register_device_list_commands(main_window: &sed_manager_gui_slint::MainWindow, dispatcher: &Dispatcher) {
     {
         let dispatcher = dispatcher.clone();
         main_window.on_scan(move || {
@@ -107,8 +113,9 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
             });
         });
     }
+}
 
-    // TPer callbacks.
+fn register_tper_callbacks(main_window: &ui::MainWindow, dispatcher: &Dispatcher) {
     {
         let dispatcher = dispatcher.clone();
         main_window.on_query_stack_status(move |path| {
@@ -130,8 +137,9 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
             });
         });
     }
+}
 
-    // Setup session callbacks.
+fn register_setup_session_callbacks(main_window: &ui::MainWindow, dispatcher: &Dispatcher) {
     {
         let dispatcher = dispatcher.clone();
         main_window.on_take_owneship(move |path, password| {
@@ -216,8 +224,9 @@ fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, updat
             });
         });
     }
+}
 
-    // Locking config session callbacks.
+fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: Dispatcher) {
     {
         let dispatcher = dispatcher.clone();
         main_window.on_login(move |path, authority, password| {
@@ -264,10 +273,6 @@ impl Dispatcher {
         }
     }
 }
-
-//------------------------------------------------------------------------------
-// Input parsing.
-//------------------------------------------------------------------------------
 
 fn convert_password(password: &str) -> Result<MaxBytes<32>, Error> {
     let bytes = password.as_bytes();
