@@ -19,6 +19,7 @@ use sed_manager_gui::telemetry::{init_telemetry, parse_log_filter};
 use sed_manager_gui::toast::ToastQueue;
 use sed_manager_gui_slint::{self as ui};
 use slint::ComponentHandle as _;
+use tracing::Span;
 
 #[derive(Debug, clap::Parser)]
 struct Args {
@@ -50,7 +51,7 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
 
         // Initialize application.
         let (command_loop, update_loop, command_tx) = create_application(host, main_window);
-        let _: Result<_, _> = command_tx.try_send(Command::device_list(scan_devices));
+        let _: Result<_, _> = command_tx.try_send((Span::none(), Command::device_list(scan_devices)));
 
         // Start command execution loop.
         let command_thread = std::thread::Builder::new().name("command_loop".to_owned()).spawn(move || {
@@ -74,7 +75,7 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
         slint::run_event_loop()?;
 
         // Shutdown.
-        command_tx.try_send(Command::Close)?;
+        command_tx.try_send((Span::none(), Command::Close))?;
         match command_thread.join() {
             Ok(result) => Ok(result?),
             Err(panic) => std::panic::resume_unwind(panic),

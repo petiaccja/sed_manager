@@ -71,18 +71,18 @@ impl CommandExecutor {
     pub async fn execute_commands(self, runtime: Rc<dyn LocalRuntime>) {
         let Self { host, command_tx: _, command_rx, update_tx } = self;
         let mut devices: HashMap<PathBuf, Option<DeviceExecutor>> = HashMap::new();
-        while let Ok(command) = command_rx.recv().await {
+        while let Ok((span, command)) = command_rx.recv().await {
             match command {
                 Command::Close => break,
-                Command::DeviceList(span, command) => {
-                    let ctx = DeviceListContext::new(&*runtime, &host, &mut devices, &update_tx);
-                    command(ctx).instrument(span).await;
+                Command::DeviceList(command) => {
+                    let ctx = DeviceListContext::new(&*runtime, &host, &mut devices, &update_tx, &span);
+                    command(ctx).instrument(span.clone()).await;
                 }
-                Command::Tper(span, path, command) => match devices.get(&path) {
+                Command::Tper(path, command) => match devices.get(&path) {
                     Some(Some(device)) => device.enqueue_tper(span, command).await,
                     _ => warn!(device = %path.display(), "TPer command dropped: device is not open"),
                 },
-                Command::Session(span, path, command) => match devices.get(&path) {
+                Command::Session(path, command) => match devices.get(&path) {
                     Some(Some(device)) => device.enqueue_session(span, command).await,
                     _ => warn!(device = %path.display(), "session command dropped: device is not open"),
                 },
@@ -139,15 +139,15 @@ impl DeviceExecutor {
     ) {
         let tper_lane = async {
             while let Ok((span, command)) = tper_command_rx.recv().await {
-                let ctx = TperContext::new(&path, &device, &update_tx);
-                command(ctx).instrument(span).await;
+                let ctx = TperContext::new(&path, &device, &update_tx, &span);
+                command(ctx).instrument(span.clone()).await;
             }
         };
         let session_lane = async {
             let mut session = Session::default();
             while let Ok((span, command)) = session_command_rx.recv().await {
-                let ctx = SessionContext::new(&path, &device, Ok(&mut session), &update_tx);
-                command(ctx).instrument(span).await;
+                let ctx = SessionContext::new(&path, &device, Ok(&mut session), &update_tx, &span);
+                command(ctx).instrument(span.clone()).await;
             }
             let _: Result<_, _> = session.close().await;
         };

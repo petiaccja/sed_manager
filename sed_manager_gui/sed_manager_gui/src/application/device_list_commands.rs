@@ -136,10 +136,9 @@ async fn listen_protocol_properties(
     capabilities: Properties,
 ) {
     while let Ok(properties) = properties_changed.recv().await {
-        let _span = info_span!("properties_changed", path = %path.to_string_lossy()).entered();
+        let span = info_span!("properties_changed", path = %path.to_string_lossy());
         let capabilities = capabilities.clone();
-        let _: Result<_, _> = update_tx
-            .send(Update::device(path.clone(), move |ctx| set_protocol_properties(ctx, capabilities, properties)))
-            .await;
+        let update = Update::device(path.clone(), move |ctx| set_protocol_properties(ctx, capabilities, properties));
+        let _: Result<_, _> = update_tx.send((span, update)).await;
     }
 }

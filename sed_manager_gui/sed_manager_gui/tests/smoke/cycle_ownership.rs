@@ -15,6 +15,7 @@ use sed_manager_gui::toast::ToastQueue;
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
 use slint::ComponentHandle as _;
+use tracing::Span;
 
 use crate::driver::Driver;
 use crate::shared_steps::{
@@ -74,7 +75,7 @@ fn cycle_ownership_opal_family_refactor(#[case] ssc: Ssc) {
         revert_locking_sp(&ui).await;
         revert_admin_sp(ui).await;
 
-        command_tx.send(Command::Close).await.unwrap();
+        command_tx.send((Span::none(), Command::Close)).await.unwrap();
         command_task.await.unwrap();
     });
 }
