@@ -67,7 +67,8 @@ impl UpdateExecutor {
                     ));
                 }),
                 Update::Device(span, path, update) => span.in_scope(|| {
-                    if let Some(mut device) = device_list.borrow().get(&path) {
+                    let maybe_device = device_list.borrow().get(&path);
+                    if let Some(mut device) = maybe_device {
                         let spec = device_specs.get(&path).and_then(Option::as_ref);
                         let ctx = DeviceUpdateContext::new(&path, &mut device, spec, &toast_queue, &command_tx);
                         update(ctx);
