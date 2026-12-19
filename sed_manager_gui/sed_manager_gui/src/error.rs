@@ -15,6 +15,8 @@ use crate::ui_conv::ConversionError;
 pub enum Error {
     #[error("The command was skipped.")]
     CommandSkipped,
+    #[error("Expected a {expected} to be the currently open session")]
+    MismatchedSession { expected: &'static str },
     #[error(transparent)]
     Sed(#[from] SedError),
     #[error(transparent)]

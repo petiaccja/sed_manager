@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use futures::future::LocalBoxFuture;
 use sed_async::LocalRuntime;
 use sed_manager::{Device, Host, LockingConfigSession, SetupSession};
-use tracing::Span;
+use tracing::{Span, warn};
 
 use crate::Error;
 use crate::command_::command_executor::DeviceExecutor;
@@ -220,7 +220,7 @@ impl AcquireSession for LockingConfigSession {
     async fn acquire<'a>(_device: &'a Device, session: &'a mut Session) -> Result<&'a mut Self, Error> {
         match session {
             Session::LockingConfig(session) => Ok(session),
-            _ => Err(Error::CommandSkipped),
+            _ => Err(Error::MismatchedSession { expected: "LockingConfigSession" }),
         }
     }
 }
@@ -256,7 +256,15 @@ impl Command {
         Self::Session(
             Span::current(),
             path.into(),
-            Box::new(move |ctx| Box::pin(async move { command(ctx.acquire::<S>().await).await })),
+            Box::new(move |ctx| {
+                Box::pin(async move {
+                    let ctx = ctx.acquire::<S>().await;
+                    match ctx.session {
+                        Err(err @ Error::MismatchedSession { .. }) => warn!(%err, "command_skipped"),
+                        _ => command(ctx).await,
+                    }
+                })
+            }),
         )
     }
 }
