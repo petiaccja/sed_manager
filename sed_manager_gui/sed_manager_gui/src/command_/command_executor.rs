@@ -4,17 +4,17 @@
 //L-----------------------------------------------------------------------------
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use futures::join;
 use sed_async::{JoinHandle, LocalRuntime, LocalRuntimeExt as _};
 use sed_manager::{Device, Host};
-use tracing::{Instrument, Span, warn};
+use tracing::{Instrument, Span, instrument, warn};
 
 use crate::command_::command::{Command, CommandRx, CommandTx, DeviceListContext, SessionCommand, TperCommand};
 use crate::command_::update::UpdateTx;
-use crate::command_::{SessionContext, TperContext};
+use crate::command_::{DeviceUpdateContext, SessionContext, TperContext, Update};
 use crate::session::Session;
 
 /// Executes commands triggered by UI callbacks.
@@ -140,18 +140,49 @@ impl DeviceExecutor {
         let tper_lane = async {
             while let Ok((span, command)) = tper_command_rx.recv().await {
                 let ctx = TperContext::new(&path, &device, &update_tx, &span);
+                send_flag_update(&path, &update_tx, &span, set_tper_busy, true).await;
                 command(ctx).instrument(span.clone()).await;
+                send_flag_update(&path, &update_tx, &span, set_tper_busy, !tper_command_rx.is_empty()).await;
             }
         };
         let session_lane = async {
             let mut session = Session::default();
             while let Ok((span, command)) = session_command_rx.recv().await {
                 let ctx = SessionContext::new(&path, &device, Ok(&mut session), &update_tx, &span);
+                send_flag_update(&path, &update_tx, &span, set_session_busy, true).await;
                 command(ctx).instrument(span.clone()).await;
+                let active = matches!(session, Session::LockingConfig(_));
+                send_flag_update(&path, &update_tx, &span, set_secondary_session_active, active).await;
+                send_flag_update(&path, &update_tx, &span, set_session_busy, !session_command_rx.is_empty()).await;
             }
             let _: Result<_, _> = session.close().await;
         };
         join!(tper_lane, session_lane);
         device.close().await;
     }
+}
+
+async fn send_flag_update(
+    path: &Path,
+    update_tx: &UpdateTx,
+    span: &Span,
+    update: impl FnOnce(DeviceUpdateContext<'_>, bool) + Send + 'static,
+    flag: bool,
+) {
+    let _: Result<_, _> = update_tx.send((span.clone(), Update::device(path, move |ctx| update(ctx, flag)))).await;
+}
+
+#[instrument(skip(ctx))]
+pub fn set_tper_busy(mut ctx: DeviceUpdateContext<'_>, busy: bool) {
+    ctx.device().command_status.tper_busy = busy;
+}
+
+#[instrument(skip(ctx))]
+pub fn set_session_busy(mut ctx: DeviceUpdateContext<'_>, busy: bool) {
+    ctx.device().command_status.session_busy = busy;
+}
+
+#[instrument(skip(ctx))]
+pub fn set_secondary_session_active(mut ctx: DeviceUpdateContext<'_>, active: bool) {
+    ctx.device().command_status.secondary_session_active = active;
 }

@@ -6,6 +6,7 @@
 use sed_manager::{Device, Error, LockingConfigSession, SetupSession};
 use sed_packet::MaxBytes;
 use sed_spec::objects::AuthorityRef;
+use sed_tper::Error as TperError;
 
 #[derive(Debug, Default)]
 pub enum Session {
@@ -20,15 +21,20 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// Closing a persistent session may fail. This can happen, for example,
-    /// when the session has already been aborted by the device and no longer
-    /// exists, or when there was a genuine communication error. In that case,
-    /// it's recommended to perform a stack reset.
+    /// Closing a persistent session may fail due to the usual issues, like a
+    /// spuriously rejected IOCTL or an invalid device state. In that case,
+    /// you might want to perform a stack reset.
+    ///
+    /// When the session has already been closed (e.g. because of a stack reset),
+    /// `close` succeeds and returns `Ok`.
     pub async fn close(&mut self) -> Result<(), Error> {
         match core::mem::replace(self, Session::None) {
             Self::None => Ok(()),
             Self::Setup(_setup_session) => Ok(()), // Not a persistent session, just drop.
-            Self::LockingConfig(locking_session) => locking_session.close().await,
+            Self::LockingConfig(locking_session) => match locking_session.close().await {
+                Err(Error::TperError(TperError::Closed)) => Ok(()), // Session is already closed.
+                result => result,
+            },
         }
     }
 
