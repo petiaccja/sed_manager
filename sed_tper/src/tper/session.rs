@@ -106,6 +106,12 @@ impl Session {
         Self { security_provider, session_id, properties, controller, needs_eos: true.into() }
     }
 
+    /// Check whether this session is still open, or it has been closed/aborted
+    /// by either the host or the device (usually due to a stack reset).
+    pub async fn is_open(&self) -> bool {
+        self.controller.is_open(self.session_id).await.unwrap_or(false)
+    }
+
     /// Return the communication properties of this session: those used to
     /// send RPC calls to the device, and those the device uses to send RPC
     /// responses.

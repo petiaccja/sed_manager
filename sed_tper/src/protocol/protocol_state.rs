@@ -188,6 +188,10 @@ impl ProtocolState {
         }
     }
 
+    pub fn handle_is_session_open(&self, session_id: SessionId, sender: oneshot::Sender<bool>) {
+        self.rpc_session.handle_is_session_open(session_id, sender);
+    }
+
     /// The span of the next ComID request or RPC request that is waiting
     /// for data from the device. (Chosen by the `protocol`.)
     ///

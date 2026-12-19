@@ -5,11 +5,13 @@
 
 use std::sync::Arc;
 
+use googletest::{assert_that, matchers::*};
 use sed_async::TokioRuntime;
 use sed_packet::com_id::ComIdExt;
 use sed_packet::com_id_request::ComIdState;
 use sed_packet::discovery::{GeometryDescriptor, LockingDescriptor, TperDescriptor};
 use sed_spec::ssc::Ssc;
+use sed_spec::uid_registry::common;
 use sed_telemetry::with_tracing;
 use sed_tper::{Error, Tper};
 use sed_virtual_device::{BASE_COM_ID, VirtualDevice};
@@ -81,7 +83,20 @@ async fn stack_reset_base() {
 #[instrument]
 #[tokio::test]
 #[with_tracing]
-async fn stack_reset_incorrent_id() {
+async fn stack_reset_session_killed() {
+    let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
+    let tper = connect(&device);
+    let session = tper.start_session(common::admin::sp::ADMIN, None, None).await.unwrap();
+    assert_eq!(session.is_open().await, true);
+    tper.stack_reset(BASE_COM_ID, ComIdExt(0)).await.unwrap();
+    assert_eq!(session.is_open().await, false);
+    assert_that!(session.close().await, err(eq(&Error::Closed)));
+}
+
+#[instrument]
+#[tokio::test]
+#[with_tracing]
+async fn stack_reset_incorrect_id() {
     let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
     let tper = connect(&device);
     let result = tper.stack_reset(BASE_COM_ID + 1, ComIdExt(0)).await;
@@ -91,7 +106,7 @@ async fn stack_reset_incorrent_id() {
 #[instrument]
 #[tokio::test]
 #[with_tracing]
-async fn stack_reset_incorrent_ext() {
+async fn stack_reset_incorrect_ext() {
     let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
     let tper = connect(&device);
     let result = tper.stack_reset(BASE_COM_ID, ComIdExt(1)).await;
