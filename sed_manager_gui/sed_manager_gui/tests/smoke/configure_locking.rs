@@ -288,6 +288,97 @@ fn configure_authorities() {
     });
 }
 
+/// A copy of the above test, but for the refactored app.
+#[test]
+fn configure_authorities_refactor() {
+    run_test(|| async {
+        let runtime = Rc::new(SlintRuntime);
+        let ui = ui::MainWindow::new().unwrap();
+        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
+        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
+        runtime.spawn_local(update_loop.run());
+
+        let ui = Driver::new(ui, Duration::from_secs(5));
+
+        scan_devices(&ui).await;
+        select_virtual_device(&ui, Ssc::OpalV2).await;
+        take_ownership(&ui).await;
+        activate_locking(&ui).await;
+        login_admin1(&ui).await;
+
+        // Switch to the "Authorities" tab and enable "User1", which is
+        // disabled by default on a freshly-activated locking SP.
+        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        let checkbox_id = "authority-enabled-User1";
+        ui.check_appearance(checkbox_id).await.unwrap();
+        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(false));
+        assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
+        assert_eq!(ui.accessible_enabled("discard-authorities-submit").unwrap(), Some(false));
+
+        // Changing an authority makes the changes discardable, and discarding
+        // them restores the original state.
+        ui.invoke_default_action(checkbox_id).unwrap();
+        ui.check_enabled("discard-authorities-submit").await.unwrap();
+        ui.invoke_default_action("discard-authorities-submit").unwrap();
+        ui.check_appearance(checkbox_id).await.unwrap();
+        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(false));
+        assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
+        assert_eq!(ui.accessible_enabled("discard-authorities-submit").unwrap(), Some(false));
+
+        // Change it again, this time for real.
+        ui.invoke_default_action(checkbox_id).unwrap();
+
+        // Background commands started by the login may briefly make the session
+        // busy, which disables the button. The click is therefore invoked
+        // synchronously right after it's found enabled, so the button can't get
+        // disabled by background commands mid-click.
+        ui.check_enabled("save-authorities-submit").await.unwrap();
+        ui.invoke_default_action("save-authorities-submit").unwrap();
+        ui.check_appearance_toast("Authorities written to device").await.unwrap();
+
+        // The authorities are reloaded from the device after saving, so once
+        // there are no unsaved changes, the UI reflects the state of the
+        // device. The reload must not end the session, so the user must stay
+        // logged in.
+        ui.check_condition("save-authorities-submit", |element| element.accessible_enabled() == Some(false))
+            .await
+            .unwrap();
+        ui.check_appearance("logout-submit").await.unwrap();
+        ui.check_appearance(checkbox_id).await.unwrap();
+        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(true));
+
+        // Change the password of "User1" via the password popup.
+        ui.invoke_default_action("authority-change-password-User1").unwrap();
+        ui.check_appearance("password-popup-submit").await.unwrap();
+        ui.enter_text("new-password", USER1_PASSWORD).await.unwrap();
+        ui.enter_text("repeat-password", USER1_PASSWORD).await.unwrap();
+        ui.check_enabled("password-popup-submit").await.unwrap();
+        ui.invoke_default_action("password-popup-submit").unwrap();
+        ui.check_appearance_toast("Password changed").await.unwrap();
+        ui.check_disappearance("password-popup-submit").await.unwrap();
+
+        logout(&ui).await;
+
+        // Only enabled authorities are listed in the login panel, so "User1"
+        // is now available to log in with.
+        ui.single_click("login-authority", Left).await.unwrap();
+        ui.select_combo_box_item("login-authority", "User1").unwrap();
+        assert_eq!(ui.accessible_value("login-authority").unwrap().as_deref(), Some("User1"));
+
+        // Logging in as "User1" with the new password confirms that the
+        // password change went through.
+        ui.enter_text("login-password", USER1_PASSWORD).await.unwrap();
+        ui.check_enabled("login-submit").await.unwrap();
+        ui.invoke_default_action("login-submit").unwrap();
+        ui.check_appearance("logout-submit").await.unwrap();
+
+        logout(&ui).await;
+
+        command_tx.send((Span::none(), Command::Close)).await.unwrap();
+        command_task.await.unwrap();
+    });
+}
+
 /// This test takes ownership, activates locking, logs into the locking SP as "Admin1" to reach
 /// the "Configure locking" page, and enables the shadow MBR. It then logs out and back in to
 /// check that the change was written to the device.

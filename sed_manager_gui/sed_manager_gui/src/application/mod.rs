@@ -17,7 +17,8 @@ use tracing::{Span, info_span, warn};
 
 use crate::algorithm::sector_lib;
 use crate::application::locking_session_commands::{
-    COMMIT_LOCKING_RANGES_FAIL, ERASE_LOCKING_RANGE_FAIL, LOGIN_FAIL, LOGOUT_FAIL,
+    CHANGE_LOCKING_PASSWORD_FAIL, COMMIT_AUTHORITIES_FAIL, COMMIT_LOCKING_RANGES_FAIL, ERASE_LOCKING_RANGE_FAIL,
+    LOGIN_FAIL, LOGOUT_FAIL,
 };
 use crate::application::setup_session_commands::{
     ACTIVATE_SECONDARY_SP_FAIL, CHANGE_PASSWORD_FAIL, LIST_ADMIN_AUTHORITIES_FAIL, LIST_SECONDARY_SP_AUTHORITIES_FAIL,
@@ -33,7 +34,9 @@ use crate::{
     application::{
         device_list_commands::{close_device, scan_devices},
         general_updates::toast_error,
-        locking_session_commands::{commit_locking_ranges, erase_locking_range, login, logout},
+        locking_session_commands::{
+            change_locking_password, commit_authorities, commit_locking_ranges, erase_locking_range, login, logout,
+        },
         setup_session_commands::{
             activate_secondary_sp, change_password, list_admin_authorities, list_secondary_sp_authorities,
             revert_device, take_ownership,
@@ -286,6 +289,39 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
                 let (committed, desired) = convert_diff_model(device.locking_sp.locking_ranges.clone())?;
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
                     commit_locking_ranges(ctx, committed, desired).await
+                }))
+            });
+        });
+    }
+
+    {
+        let dispatcher = dispatcher.clone();
+        main_window.on_commit_authorities(move |path| {
+            let _span = info_span!("on_commit_authorities", %path).entered();
+            let path = PathBuf::from(String::from(path));
+            let Some(device) = dispatcher.device_list.borrow().get(&path) else {
+                warn!(reason = "device not found by path", path = %path.to_string_lossy(), "command_skipped");
+                return;
+            };
+            dispatcher.dispatch(COMMIT_AUTHORITIES_FAIL, || {
+                let (committed, desired) = convert_diff_model(device.locking_sp.authorities.clone())?;
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
+                    commit_authorities(ctx, committed, desired).await
+                }))
+            });
+        });
+    }
+
+    {
+        let dispatcher = dispatcher.clone();
+        main_window.on_change_locking_password(move |path, authority, password| {
+            let _span = info_span!("on_change_locking_password", %path).entered();
+            let path = PathBuf::from(String::from(path));
+            dispatcher.dispatch(CHANGE_LOCKING_PASSWORD_FAIL, || {
+                let new_password = convert_password(&password)?;
+                let authority = AuthorityRef::try_from_ui(&authority)?;
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
+                    change_locking_password(ctx, authority, new_password).await
                 }))
             });
         });
