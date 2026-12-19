@@ -61,8 +61,8 @@ pub fn create_application(host: Host, main_window: ui::MainWindow) -> (CommandLo
     let command_executor = CommandExecutor::new(host, update_tx.clone());
     let command_tx = command_executor.sender();
     let update_executor = UpdateExecutor::new(toast_queue, update_rx, command_tx.clone());
-    let device_list = update_executor.model();
-    main_window.set_devices(update_executor.sorted_model());
+    let device_list = update_executor.device_list();
+    main_window.set_devices(update_executor.sorted_device_list_model());
     let dispatcher = Dispatcher { command_tx: command_tx.clone(), update_tx, device_list };
 
     register_callbacks(&main_window, dispatcher);
