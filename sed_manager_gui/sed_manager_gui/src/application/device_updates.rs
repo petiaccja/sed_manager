@@ -21,7 +21,7 @@ use tracing::instrument;
 
 use crate::command_::DeviceUpdateContext;
 use crate::diff_model::DiffModel;
-use crate::ui_conv::{CombinedProperties, IntoUi as _, IntoUiName as _};
+use crate::ui_conv::{CombinedProperties, IntoUi as _, IntoUiName as _, MbrDesc};
 
 //------------------------------------------------------------------------------
 // Identity and properties.
@@ -188,4 +188,21 @@ fn display_authorities(
     let individual_authority_names = individual_authorities.clone().map(|auth| auth.name);
     let individual_authority_uids = individual_authorities.clone().map(|auth| auth.uid);
     (authorities, individual_authority_names, individual_authority_uids)
+}
+
+//------------------------------------------------------------------------------
+// Shadow MBR
+//------------------------------------------------------------------------------
+
+#[instrument(skip(ctx))]
+pub fn set_mbr(mut ctx: DeviceUpdateContext<'_>, mbr: MbrDesc) {
+    ctx.device().locking_sp.mbr = (&mbr).into_ui();
+}
+
+/// Show how far the upload of the MBR image has got. `in_progress = false` makes the UI go back to idle.
+#[instrument(skip(ctx))]
+pub fn set_mbr_write_progress(mut ctx: DeviceUpdateContext<'_>, progress: f32, in_progress: bool) {
+    let mbr = &mut ctx.device().locking_sp.mbr;
+    mbr.writing_in_progress = in_progress;
+    mbr.upload_progress = progress;
 }

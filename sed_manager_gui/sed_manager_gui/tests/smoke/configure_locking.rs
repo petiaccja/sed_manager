@@ -437,6 +437,58 @@ fn configure_mbr_control() {
     });
 }
 
+/// A copy of the test above, but for the refactored app.
+#[test]
+fn configure_mbr_control_refactor() {
+    run_test(|| async {
+        let runtime = Rc::new(SlintRuntime);
+        let ui = ui::MainWindow::new().unwrap();
+        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
+        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
+        runtime.spawn_local(update_loop.run());
+
+        let ui = Driver::new(ui, Duration::from_secs(5));
+
+        scan_devices(&ui).await;
+        select_virtual_device(&ui, Ssc::OpalV2).await;
+        take_ownership(&ui).await;
+        activate_locking(&ui).await;
+        login_admin1(&ui).await;
+
+        // Switch to the "Shadow MBR" tab. The shadow MBR is disabled by
+        // default on a freshly-activated locking SP. The switches are only
+        // enabled once the MBR status has been loaded and the session is idle.
+        ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
+        let switch_id = "mbr-enabled";
+        ui.check_enabled(switch_id).await.unwrap();
+        assert_eq!(ui.accessible_checked(switch_id).unwrap(), Some(false));
+
+        // Flipping the switch writes the change to the device immediately.
+        // Same as for the save buttons, the toggle is invoked synchronously so
+        // that the switch can't get disabled by background commands mid-click.
+        ui.invoke_default_action(switch_id).unwrap();
+        ui.check_appearance_toast("MBR control updated").await.unwrap();
+
+        // The MBR status is reloaded from the device after writing, so once
+        // the switch is enabled again, the UI reflects the state of the device.
+        ui.check_enabled(switch_id).await.unwrap();
+        assert_eq!(ui.accessible_checked(switch_id).unwrap(), Some(true));
+
+        // Log out and back in, so that the MBR status is read from the device
+        // in a fresh session.
+        logout(&ui).await;
+        login_admin1(&ui).await;
+        ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
+        ui.check_enabled(switch_id).await.unwrap();
+        assert_eq!(ui.accessible_checked(switch_id).unwrap(), Some(true));
+
+        logout(&ui).await;
+
+        command_tx.send((Span::none(), Command::Close)).await.unwrap();
+        command_task.await.unwrap();
+    });
+}
+
 /// This test takes ownership, activates locking, logs into the locking SP as "Admin1" to reach
 /// the "Configure locking" page, and uploads an image to the shadow MBR by typing in its path.
 ///
@@ -497,6 +549,66 @@ fn upload_mbr() {
             .unwrap();
 
         logout(&ui).await;
+    });
+
+    drop(image_file);
+}
+
+/// A copy of the test above, but for the refactored app.
+#[test]
+fn upload_mbr_refactor() {
+    // The image spans multiple of the UI's 1 MiB chunks. Its size is a prime
+    // number, so it can't line up with the chunks, or any other power-of-two
+    // transfer size, and the last chunk is always a partial one. The contents
+    // repeat with a prime period too, so misplaced chunks would corrupt the
+    // image.
+    let image_len = 2_999_999;
+    let image: Vec<u8> = (0..image_len).map(|i: u32| (i % 251) as u8).collect();
+    let mut image_file = tempfile::NamedTempFile::new().unwrap();
+    image_file.write_all(&image).unwrap();
+    image_file.flush().unwrap();
+    let image_path = image_file.path().to_str().unwrap().to_owned();
+
+    run_test(move || async move {
+        let runtime = Rc::new(SlintRuntime);
+        let ui = ui::MainWindow::new().unwrap();
+        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
+        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
+        runtime.spawn_local(update_loop.run());
+
+        let ui = Driver::new(ui, Duration::from_secs(5));
+
+        scan_devices(&ui).await;
+        select_virtual_device(&ui, Ssc::OpalV2).await;
+        take_ownership(&ui).await;
+        activate_locking(&ui).await;
+        login_admin1(&ui).await;
+
+        // Switch to the "Shadow MBR" tab, and switch from the file picker to
+        // the text field. The OS's file picker can't be driven by the test.
+        ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
+        ui.check_enabled("mbr-toggle-file-picker").await.unwrap();
+        ui.invoke_default_action("mbr-toggle-file-picker").unwrap();
+        ui.enter_text("mbr-image-path", &image_path).await.unwrap();
+        assert_eq!(ui.accessible_value("mbr-image-path").unwrap().as_deref(), Some(image_path.as_str()));
+
+        // Same as for the save buttons, the upload is invoked synchronously so
+        // that the button can't get disabled by background commands mid-click.
+        ui.check_enabled("mbr-upload-submit").await.unwrap();
+        ui.invoke_default_action("mbr-upload-submit").unwrap();
+        ui.check_appearance_toast("MBR image written").await.unwrap();
+
+        // Once the upload is finished, the button turns back from "Cancel" to
+        // "Upload", and becomes usable again.
+        ui.check_enabled("mbr-upload-submit").await.unwrap();
+        ui.check_condition("mbr-upload-submit", |element| element.accessible_label().as_deref() == Some("Upload"))
+            .await
+            .unwrap();
+
+        logout(&ui).await;
+
+        command_tx.send((Span::none(), Command::Close)).await.unwrap();
+        command_task.await.unwrap();
     });
 
     drop(image_file);

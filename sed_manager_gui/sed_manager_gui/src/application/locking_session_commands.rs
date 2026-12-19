@@ -3,20 +3,28 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
+use std::path::PathBuf;
+
+use futures::AsyncReadExt as _;
 use sed_manager::{Device, Error as SedError, LockingConfigSession, LockingRangePlanError};
 use sed_packet::MaxBytes;
-use sed_spec::objects::{Authority, AuthorityRef, LockingRange, LockingRangeRef};
+use sed_spec::objects::{Authority, AuthorityRef, LockingRange, LockingRangeRef, MbrControl};
 use tracing::instrument;
+
+use crate::error::FileError;
 
 use crate::{
     Error,
     application::{
-        device_updates::{set_alignment, set_locking_ranges, set_secondary_sp_authorities},
+        device_updates::{
+            set_alignment, set_locking_ranges, set_mbr, set_mbr_write_progress, set_secondary_sp_authorities,
+        },
         general_updates::{toast_error, toast_success, toast_warning},
         tper_commands::reset_stack,
     },
     command_::{Command, SessionContext},
     session::Session,
+    ui_conv::MbrDesc,
 };
 
 pub const LOGIN_FAIL: &str = "Login failed";
@@ -30,6 +38,12 @@ pub const COMMIT_AUTHORITIES_SUCCESS: &str = "Authorities written to device";
 pub const COMMIT_AUTHORITIES_FAIL: &str = "Could not write authorities";
 pub const CHANGE_LOCKING_PASSWORD_SUCCESS: &str = "Password changed";
 pub const CHANGE_LOCKING_PASSWORD_FAIL: &str = "Could not change password";
+pub const GET_MBR_SUCCESS: &str = "Shadow MBR status updated";
+pub const GET_MBR_FAIL: &str = "Failed to update shadow MBR status";
+pub const COMMIT_MBR_CONTROL_SUCCESS: &str = "MBR control updated";
+pub const COMMIT_MBR_CONTROL_FAIL: &str = "Could not update MBR control";
+pub const WRITE_MBR_SUCCESS: &str = "MBR image written";
+pub const WRITE_MBR_FAIL: &str = "Failed to write MBR image";
 pub const GET_LOCKING_RANGES_SUCCESS: &str = "Locking ranges updated";
 pub const GET_LOCKING_RANGES_FAIL: &str = "Failed to update locking ranges";
 pub const COMMIT_LOCKING_RANGES_SUCCESS: &str = "Locking ranges written to device";
@@ -54,10 +68,12 @@ pub async fn login(mut ctx: SessionContext<'_, Session>, authority: AuthorityRef
             let alignment_cmd = Command::session(ctx.path(), async |ctx| get_alignment(ctx).await);
             let authorities_cmd = Command::session(ctx.path(), async |ctx| get_authorities(ctx, true).await);
             let ranges_cmd = Command::session(ctx.path(), async |ctx| get_locking_ranges(ctx, true).await);
+            let mbr_cmd = Command::session(ctx.path(), async |ctx| get_mbr(ctx, true).await);
             ctx.update_general(|ctx| {
                 ctx.enqueue(alignment_cmd);
                 ctx.enqueue(authorities_cmd);
                 ctx.enqueue(ranges_cmd);
+                ctx.enqueue(mbr_cmd);
             })
             .await;
         }
@@ -188,6 +204,90 @@ pub async fn commit_locking_ranges(
             }
             ctx.update_general(|ctx| toast_error(ctx, COMMIT_LOCKING_RANGES_FAIL, err)).await;
         }
+    }
+}
+
+#[instrument(skip(ctx))]
+pub async fn get_mbr(mut ctx: SessionContext<'_, LockingConfigSession>, silent: bool) {
+    let result = async {
+        let (device, session) = ctx.device_and_session();
+        let session = session?;
+        let geometry = device.geometry().await?;
+        let size = match session.get_mbr_size().await {
+            Ok(size) => size,
+            // Not a failure: the shadow MBR is an optional feature.
+            Err(SedError::NotSupported) => return Ok(MbrDesc { supported: false, size: None, control: None }),
+            Err(err) => return Err(err.into()),
+        };
+        let control = session.get_mbr_control().await?;
+        Ok::<_, Error>(MbrDesc {
+            supported: true,
+            size: Some(size / geometry.logical_sector_size),
+            control: Some(control),
+        })
+    }
+    .await;
+    match result {
+        Ok(mbr) => {
+            ctx.update_device(|ctx| set_mbr(ctx, mbr)).await;
+            if !silent {
+                ctx.update_general(|ctx| toast_success(ctx, GET_MBR_SUCCESS, "")).await;
+            }
+        }
+        Err(err) => ctx.update_general(|ctx| toast_error(ctx, GET_MBR_FAIL, err)).await,
+    }
+}
+
+#[instrument(skip(ctx))]
+pub async fn commit_mbr_control(mut ctx: SessionContext<'_, LockingConfigSession>, mbr_control: MbrControl) {
+    let result = async { ctx.session()?.set_mbr_control(mbr_control).await.map_err(Error::from) }.await;
+    // The state is re-read even after a failure, because the UI switches have already been flipped.
+    let refresh = Command::session(ctx.path(), async |ctx| get_mbr(ctx, true).await);
+    ctx.update_general(|ctx| ctx.enqueue(refresh)).await;
+    match result {
+        Ok(_) => ctx.update_general(|ctx| toast_success(ctx, COMMIT_MBR_CONTROL_SUCCESS, "")).await,
+        Err(err) => ctx.update_general(|ctx| toast_error(ctx, COMMIT_MBR_CONTROL_FAIL, err)).await,
+    }
+}
+
+/// Size of the pieces in which the image is sent to the device.
+const MBR_CHUNK_SIZE: usize = 1048576;
+
+#[instrument(skip(ctx), fields(file_len))]
+pub async fn write_mbr(mut ctx: SessionContext<'_, LockingConfigSession>, image_path: PathBuf) {
+    async fn write(ctx: &mut SessionContext<'_, LockingConfigSession>, image_path: PathBuf) -> Result<(), Error> {
+        let io_err = |cause: std::io::Error| FileError::Io { file: image_path.clone(), cause: cause.into() };
+        let mut file = async_fs::File::open(&image_path).await.map_err(io_err)?;
+        let file_len = file.metadata().await.map_err(io_err)?.len();
+        let mbr_len = ctx.session()?.get_mbr_size().await? as u64;
+        tracing::Span::current().record("file_len", file_len);
+        if file_len > mbr_len {
+            return Err(FileError::FileTooBig { maximum_size: mbr_len, actual_size: file_len }.into());
+        }
+
+        let mut buffer = vec![0; MBR_CHUNK_SIZE];
+        let mut offset = 0;
+        ctx.update_device(|ctx| set_mbr_write_progress(ctx, 0.0, true)).await;
+        loop {
+            let bytes_read = match file.read(&mut buffer).await {
+                Ok(0) => break,
+                Ok(bytes_read) => bytes_read,
+                Err(err) if err.kind() == std::io::ErrorKind::UnexpectedEof => break,
+                Err(cause) => return Err(io_err(cause).into()),
+            };
+            ctx.session()?.write_mbr(offset, &buffer[..bytes_read]).await?;
+            offset += bytes_read as u64;
+            let progress = offset as f32 / file_len.max(1).max(offset) as f32;
+            ctx.update_device(move |ctx| set_mbr_write_progress(ctx, progress, true)).await;
+        }
+        Ok(())
+    }
+
+    let result = write(&mut ctx, image_path).await;
+    ctx.update_device(|ctx| set_mbr_write_progress(ctx, 0.0, false)).await;
+    match result {
+        Ok(_) => ctx.update_general(|ctx| toast_success(ctx, WRITE_MBR_SUCCESS, "")).await,
+        Err(err) => ctx.update_general(|ctx| toast_error(ctx, WRITE_MBR_FAIL, err)).await,
     }
 }
 
