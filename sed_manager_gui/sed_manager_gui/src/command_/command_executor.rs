@@ -151,8 +151,8 @@ impl DeviceExecutor {
                 let ctx = SessionContext::new(&path, &device, Ok(&mut session), &update_tx, &span);
                 send_flag_update(&path, &update_tx, &span, set_session_busy, true).await;
                 command(ctx).instrument(span.clone()).await;
-                let active = matches!(session, Session::LockingConfig(_));
-                send_flag_update(&path, &update_tx, &span, set_secondary_session_active, active).await;
+                let is_active = session.is_secondary_session_active().await;
+                send_flag_update(&path, &update_tx, &span, set_secondary_session_active, is_active).await;
                 send_flag_update(&path, &update_tx, &span, set_session_busy, !session_command_rx.is_empty()).await;
             }
             let _: Result<_, _> = session.close().await;
@@ -173,16 +173,16 @@ async fn send_flag_update(
 }
 
 #[instrument(skip(ctx))]
-pub fn set_tper_busy(mut ctx: DeviceUpdateContext<'_>, busy: bool) {
+fn set_tper_busy(mut ctx: DeviceUpdateContext<'_>, busy: bool) {
     ctx.device().command_status.tper_busy = busy;
 }
 
 #[instrument(skip(ctx))]
-pub fn set_session_busy(mut ctx: DeviceUpdateContext<'_>, busy: bool) {
+fn set_session_busy(mut ctx: DeviceUpdateContext<'_>, busy: bool) {
     ctx.device().command_status.session_busy = busy;
 }
 
 #[instrument(skip(ctx))]
-pub fn set_secondary_session_active(mut ctx: DeviceUpdateContext<'_>, active: bool) {
+fn set_secondary_session_active(mut ctx: DeviceUpdateContext<'_>, active: bool) {
     ctx.device().command_status.secondary_session_active = active;
 }

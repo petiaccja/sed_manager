@@ -92,6 +92,15 @@ pub fn set_protocol_properties(
 }
 
 //------------------------------------------------------------------------------
+// UI session status.
+//------------------------------------------------------------------------------
+
+#[instrument(skip(ctx))]
+pub fn set_secondary_session_active(mut ctx: DeviceUpdateContext<'_>, active: bool) {
+    ctx.device().command_status.secondary_session_active = active;
+}
+
+//------------------------------------------------------------------------------
 // Discovery
 //------------------------------------------------------------------------------
 

@@ -8,7 +8,9 @@ use tracing::instrument;
 
 use sed_manager_gui_slint as ui;
 
-use crate::application::device_updates::{set_discovery, set_discovery_status, set_stack_state};
+use crate::application::device_updates::{
+    set_discovery, set_discovery_status, set_secondary_session_active, set_stack_state,
+};
 use crate::application::general_updates::{toast_error, toast_success};
 use crate::command_::TperContext;
 
@@ -46,7 +48,11 @@ pub async fn get_stack_state(ctx: TperContext<'_>, silent: bool) {
 #[instrument(skip(ctx))]
 pub async fn reset_stack(ctx: TperContext<'_>) {
     match ctx.device().stack_reset().await {
-        Ok(_) => ctx.update_general(|ctx| toast_success(ctx, RESET_STACK_SUCCESS, "")).await,
+        Ok(_) => {
+            // Successful stack resets abort all sessions on the ComID.
+            ctx.update_device(|ctx| set_secondary_session_active(ctx, false)).await;
+            ctx.update_general(|ctx| toast_success(ctx, RESET_STACK_SUCCESS, "")).await;
+        }
         Err(err) => ctx.update_general(|ctx| toast_error(ctx, RESET_STACK_FAIL, err)).await,
     }
 }

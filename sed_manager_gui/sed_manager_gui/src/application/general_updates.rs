@@ -21,6 +21,7 @@ pub fn toast_success(ctx: GeneralUpdateContext<'_>, title: impl Display, message
 }
 
 #[instrument(skip_all, fields(%title, %message))]
+#[expect(unused)]
 pub fn toast_info(ctx: GeneralUpdateContext<'_>, title: impl Display, message: impl Display) {
     toast(ctx, ui::ToastLevel::Info, title, message);
 }

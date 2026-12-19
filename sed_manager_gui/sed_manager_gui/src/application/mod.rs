@@ -46,11 +46,11 @@ use crate::{
 };
 
 pub mod device_list_commands;
-pub mod device_list_updates;
-pub mod device_updates;
-pub mod general_updates;
-pub mod locking_session_commands;
-pub mod setup_session_commands;
+mod device_list_updates;
+mod device_updates;
+mod general_updates;
+mod locking_session_commands;
+mod setup_session_commands;
 mod tper_commands;
 
 /// Create the application. The [`UpdateLoop`] must run on the UI thread, while
