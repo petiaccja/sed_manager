@@ -11,14 +11,14 @@ use sed_async::LocalRuntime;
 use sed_manager::{Host, LockingConfigSession, SetupSession};
 use sed_manager_gui_slint as ui;
 use sed_packet::MaxBytes;
-use sed_spec::objects::{AuthorityRef, LockingRangeRef, SecurityProviderRef};
+use sed_spec::objects::{AuthorityRef, LockingRangeRef, MbrControl, SecurityProviderRef};
 use slint::{ComponentHandle, Model as _, ModelRc};
-use tracing::{Span, info_span, warn};
+use tracing::{Instrument as _, Span, info_span, warn};
 
 use crate::algorithm::sector_lib;
 use crate::application::locking_session_commands::{
-    CHANGE_LOCKING_PASSWORD_FAIL, COMMIT_AUTHORITIES_FAIL, COMMIT_LOCKING_RANGES_FAIL, ERASE_LOCKING_RANGE_FAIL,
-    LOGIN_FAIL, LOGOUT_FAIL,
+    CHANGE_LOCKING_PASSWORD_FAIL, COMMIT_AUTHORITIES_FAIL, COMMIT_LOCKING_RANGES_FAIL, COMMIT_MBR_CONTROL_FAIL,
+    ERASE_LOCKING_RANGE_FAIL, LOGIN_FAIL, LOGOUT_FAIL, WRITE_MBR_FAIL,
 };
 use crate::application::setup_session_commands::{
     ACTIVATE_SECONDARY_SP_FAIL, CHANGE_PASSWORD_FAIL, LIST_ADMIN_AUTHORITIES_FAIL, LIST_SECONDARY_SP_AUTHORITIES_FAIL,
@@ -28,14 +28,15 @@ use crate::application::tper_commands::{GET_STACK_STATE_FAIL, RESET_STACK_FAIL, 
 use crate::associative_model::AssociativeModel;
 use crate::command_::TperContext;
 use crate::diff_model::{self, DiffModel};
-use crate::ui_conv::ConversionError;
+use crate::ui_conv::{ConversionError, FromUi as _};
 use crate::{
     Error,
     application::{
         device_list_commands::{close_device, scan_devices},
         general_updates::toast_error,
         locking_session_commands::{
-            change_locking_password, commit_authorities, commit_locking_ranges, erase_locking_range, login, logout,
+            change_locking_password, commit_authorities, commit_locking_ranges, commit_mbr_control,
+            erase_locking_range, login, logout, write_mbr,
         },
         setup_session_commands::{
             activate_secondary_sp, change_password, list_admin_authorities, list_secondary_sp_authorities,
@@ -324,6 +325,66 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
                     change_locking_password(ctx, authority, new_password).await
                 }))
             });
+        });
+    }
+
+    {
+        let dispatcher = dispatcher.clone();
+        main_window.on_commit_mbr_control(move |path| {
+            let _span = info_span!("on_commit_mbr_control", %path).entered();
+            let path = PathBuf::from(String::from(path));
+            let Some(device) = dispatcher.device_list.borrow().get(&path) else {
+                warn!(reason = "device not found by path", path = %path.to_string_lossy(), "command_skipped");
+                return;
+            };
+            dispatcher.dispatch(COMMIT_MBR_CONTROL_FAIL, || {
+                let mbr_control = MbrControl::from_ui(&device.locking_sp.mbr);
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
+                    commit_mbr_control(ctx, mbr_control).await
+                }))
+            });
+        });
+    }
+
+    {
+        let dispatcher = dispatcher.clone();
+        main_window.on_write_mbr(move |path, image_path| {
+            let _span = info_span!("on_write_mbr", %path).entered();
+            let path = PathBuf::from(String::from(path));
+            let image_path = PathBuf::from(String::from(image_path));
+            dispatcher.dispatch(WRITE_MBR_FAIL, || {
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
+                    write_mbr(ctx, image_path).await
+                }))
+            });
+        });
+    }
+
+    {
+        let dispatcher = dispatcher.clone();
+        main_window.on_pick_and_write_mbr(move |path| {
+            let span = info_span!("on_pick_and_write_mbr", %path);
+            let path = PathBuf::from(String::from(path));
+            let dispatcher = dispatcher.clone();
+            // The picker is asynchronous, so the root span must be carried over to where the command is dispatched.
+            let _: Result<_, _> = slint::spawn_local(
+                async move {
+                    let file = rfd::AsyncFileDialog::new()
+                        .add_filter("Disk images", &["iso", "img", "bin", "raw", "dd"])
+                        .add_filter("All files", &["*"])
+                        .pick_file()
+                        .await;
+                    if let Some(file) = file {
+                        let image_path = file.path().to_owned();
+                        dispatcher.dispatch(WRITE_MBR_FAIL, || {
+                            Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
+                                write_mbr(ctx, image_path).await
+                            }))
+                        });
+                    }
+                }
+                .instrument(span),
+            );
         });
     }
 
