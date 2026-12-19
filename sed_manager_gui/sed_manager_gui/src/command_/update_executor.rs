@@ -3,6 +3,7 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::{path::PathBuf, rc::Rc};
 
@@ -17,7 +18,7 @@ use crate::command_::update::{DeviceListUpdateContext, DeviceUpdateContext, Gene
 use crate::toast::ToastQueue;
 
 pub struct UpdateExecutor {
-    device_list: AssociativeModel<PathBuf, ui::Device>,
+    device_list: Rc<RefCell<AssociativeModel<PathBuf, ui::Device>>>,
     device_specs: HashMap<PathBuf, Option<DeviceSpec>>,
     toast_queue: Rc<ToastQueue>,
     update_rx: UpdateRx,
@@ -27,7 +28,7 @@ pub struct UpdateExecutor {
 impl UpdateExecutor {
     pub fn new(toast_queue: Rc<ToastQueue>, update_rx: UpdateRx, command_tx: CommandTx) -> Self {
         Self {
-            device_list: AssociativeModel::new(),
+            device_list: Rc::new(RefCell::new(AssociativeModel::new())),
             device_specs: HashMap::new(),
             toast_queue,
             update_rx,
@@ -35,18 +36,22 @@ impl UpdateExecutor {
         }
     }
 
-    pub fn model(&self) -> ModelRc<ui::Device> {
+    pub fn model(&self) -> Rc<RefCell<AssociativeModel<PathBuf, ui::Device>>> {
+        self.device_list.clone()
+    }
+
+    pub fn sorted_model(&self) -> ModelRc<ui::Device> {
         fn key(identity: &ui::Identity) -> (bool, &SharedString, &SharedString) {
             (!identity.security_commands, &identity.name, &identity.serial)
         }
 
-        let model = self.device_list.inner();
+        let model = self.device_list.borrow().inner();
         let sorted_model = model.sort_by(|lhs, rhs| key(&lhs.identity).cmp(&key(&rhs.identity)));
         Rc::from(sorted_model).into()
     }
 
     pub async fn execute_updates(self) {
-        let Self { mut device_list, mut device_specs, toast_queue, update_rx, command_tx } = self;
+        let Self { device_list, mut device_specs, toast_queue, update_rx, command_tx } = self;
 
         while let Ok(update) = update_rx.recv().await {
             match update {
@@ -55,18 +60,18 @@ impl UpdateExecutor {
                 }),
                 Update::DeviceList(span, update) => span.in_scope(|| {
                     update(DeviceListUpdateContext::new(
-                        &mut device_list,
+                        &mut device_list.borrow_mut(),
                         &mut device_specs,
                         &toast_queue,
                         &command_tx,
                     ));
                 }),
                 Update::Device(span, path, update) => span.in_scope(|| {
-                    if let Some(mut device) = device_list.get(&path) {
+                    if let Some(mut device) = device_list.borrow().get(&path) {
                         let spec = device_specs.get(&path).and_then(Option::as_ref);
                         let ctx = DeviceUpdateContext::new(&path, &mut device, spec, &toast_queue, &command_tx);
                         update(ctx);
-                        device_list.set(&path, device);
+                        device_list.borrow().set(&path, device);
                     } else {
                         warn!(path = %path.to_string_lossy(), "device_removed");
                     }
