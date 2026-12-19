@@ -11,6 +11,8 @@ use sed_packet::MaxBytes;
 use sed_spec::objects::{Authority, AuthorityRef, LockingRange, LockingRangeRef, MbrControl};
 use tracing::instrument;
 
+use crate::application::cancellation::CancelToken;
+use crate::application::general_updates::toast_info;
 use crate::error::FileError;
 
 use crate::{
@@ -43,6 +45,7 @@ pub const GET_MBR_FAIL: &str = "Failed to update shadow MBR status";
 pub const COMMIT_MBR_CONTROL_SUCCESS: &str = "MBR control updated";
 pub const COMMIT_MBR_CONTROL_FAIL: &str = "Could not update MBR control";
 pub const WRITE_MBR_SUCCESS: &str = "MBR image written";
+pub const WRITE_MBR_CANCELLED: &str = "Cancelled writing MBR image";
 pub const WRITE_MBR_FAIL: &str = "Failed to write MBR image";
 pub const GET_LOCKING_RANGES_SUCCESS: &str = "Locking ranges updated";
 pub const GET_LOCKING_RANGES_FAIL: &str = "Failed to update locking ranges";
@@ -253,9 +256,20 @@ pub async fn commit_mbr_control(mut ctx: SessionContext<'_, LockingConfigSession
 /// Size of the pieces in which the image is sent to the device.
 const MBR_CHUNK_SIZE: usize = 1048576;
 
-#[instrument(skip(ctx), fields(file_len))]
-pub async fn write_mbr(mut ctx: SessionContext<'_, LockingConfigSession>, image_path: PathBuf) {
-    async fn write(ctx: &mut SessionContext<'_, LockingConfigSession>, image_path: PathBuf) -> Result<(), Error> {
+enum WriteOutcome {
+    Completed,
+    Cancelled,
+}
+
+#[instrument(skip(ctx, token), fields(file_len))]
+pub async fn write_mbr(mut ctx: SessionContext<'_, LockingConfigSession>, image_path: PathBuf, token: CancelToken) {
+    const WRITE_MBR_PARTIAL: &str = "The sectors written before the cancellation remain on the shadow MBR.";
+
+    async fn write(
+        ctx: &mut SessionContext<'_, LockingConfigSession>,
+        image_path: PathBuf,
+        mut token: CancelToken,
+    ) -> Result<WriteOutcome, Error> {
         let io_err = |cause: std::io::Error| FileError::Io { file: image_path.clone(), cause: cause.into() };
         let mut file = async_fs::File::open(&image_path).await.map_err(io_err)?;
         let file_len = file.metadata().await.map_err(io_err)?.len();
@@ -269,6 +283,9 @@ pub async fn write_mbr(mut ctx: SessionContext<'_, LockingConfigSession>, image_
         let mut offset = 0;
         ctx.update_device(|ctx| set_mbr_write_progress(ctx, 0.0, true)).await;
         loop {
+            if token.cancelled() {
+                return Ok(WriteOutcome::Cancelled);
+            }
             let bytes_read = match file.read(&mut buffer).await {
                 Ok(0) => break,
                 Ok(bytes_read) => bytes_read,
@@ -280,13 +297,16 @@ pub async fn write_mbr(mut ctx: SessionContext<'_, LockingConfigSession>, image_
             let progress = offset as f32 / file_len.max(1).max(offset) as f32;
             ctx.update_device(move |ctx| set_mbr_write_progress(ctx, progress, true)).await;
         }
-        Ok(())
+        Ok(WriteOutcome::Completed)
     }
 
-    let result = write(&mut ctx, image_path).await;
+    let result = write(&mut ctx, image_path, token).await;
     ctx.update_device(|ctx| set_mbr_write_progress(ctx, 0.0, false)).await;
     match result {
-        Ok(_) => ctx.update_general(|ctx| toast_success(ctx, WRITE_MBR_SUCCESS, "")).await,
+        Ok(WriteOutcome::Completed) => ctx.update_general(|ctx| toast_success(ctx, WRITE_MBR_SUCCESS, "")).await,
+        Ok(WriteOutcome::Cancelled) => {
+            ctx.update_general(|ctx| toast_info(ctx, WRITE_MBR_CANCELLED, WRITE_MBR_PARTIAL)).await
+        }
         Err(err) => ctx.update_general(|ctx| toast_error(ctx, WRITE_MBR_FAIL, err)).await,
     }
 }

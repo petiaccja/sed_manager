@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::{fmt::Display, path::PathBuf};
 
 use sed_async::LocalRuntime;
@@ -16,6 +17,7 @@ use slint::{ComponentHandle, Model as _, ModelRc};
 use tracing::{Instrument as _, Span, info_span, warn};
 
 use crate::algorithm::sector_lib;
+use crate::application::cancellation::CancellableSet;
 use crate::application::locking_session_commands::{
     CHANGE_LOCKING_PASSWORD_FAIL, COMMIT_AUTHORITIES_FAIL, COMMIT_LOCKING_RANGES_FAIL, COMMIT_MBR_CONTROL_FAIL,
     ERASE_LOCKING_RANGE_FAIL, LOGIN_FAIL, LOGOUT_FAIL, WRITE_MBR_FAIL,
@@ -52,6 +54,7 @@ use crate::{
     ui_conv::TryFromUi,
 };
 
+mod cancellation;
 pub mod device_list_commands;
 mod device_list_updates;
 mod device_updates;
@@ -346,15 +349,22 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
         });
     }
 
+    let mbr_cancellation = Arc::new(CancellableSet::new());
+
     {
         let dispatcher = dispatcher.clone();
+        let mbr_cancellation = mbr_cancellation.clone();
         main_window.on_write_mbr(move |path, image_path| {
             let _span = info_span!("on_write_mbr", %path).entered();
             let path = PathBuf::from(String::from(path));
+            let Some(token) = mbr_cancellation.clone().get_token(path.clone()) else {
+                warn!(reason = "MBR write already in progress", path = %path.to_string_lossy(), "command_skipped");
+                return;
+            };
             let image_path = PathBuf::from(String::from(image_path));
             dispatcher.dispatch(WRITE_MBR_FAIL, || {
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
-                    write_mbr(ctx, image_path).await
+                    write_mbr(ctx, image_path, token).await
                 }))
             });
         });
@@ -362,9 +372,14 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
 
     {
         let dispatcher = dispatcher.clone();
+        let mbr_cancellation = mbr_cancellation.clone();
         main_window.on_pick_and_write_mbr(move |path| {
             let span = info_span!("on_pick_and_write_mbr", %path);
             let path = PathBuf::from(String::from(path));
+            let Some(token) = mbr_cancellation.clone().get_token(path.clone()) else {
+                warn!(reason = "MBR write already in progress", path = %path.to_string_lossy(), "command_skipped");
+                return;
+            };
             let dispatcher = dispatcher.clone();
             // The picker is asynchronous, so the root span must be carried over to where the command is dispatched.
             let _: Result<_, _> = slint::spawn_local(
@@ -378,13 +393,22 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
                         let image_path = file.path().to_owned();
                         dispatcher.dispatch(WRITE_MBR_FAIL, || {
                             Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
-                                write_mbr(ctx, image_path).await
+                                write_mbr(ctx, image_path, token).await
                             }))
                         });
                     }
                 }
                 .instrument(span),
             );
+        });
+    }
+
+    {
+        let mbr_cancellation = mbr_cancellation.clone();
+        main_window.on_cancel_mbr_write(move |path| {
+            let _span = info_span!("on_cancel_mbr_write", %path).entered();
+            let path = PathBuf::from(String::from(path));
+            mbr_cancellation.cancel(&path);
         });
     }
 
