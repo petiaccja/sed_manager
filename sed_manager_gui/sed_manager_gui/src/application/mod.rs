@@ -15,6 +15,7 @@ use sed_spec::objects::{AuthorityRef, SecurityProviderRef};
 use slint::{ComponentHandle, Model as _, ModelRc};
 use tracing::{Span, info_span, warn};
 
+use crate::algorithm::sector_lib;
 use crate::application::locking_session_commands::{COMMIT_LOCKING_RANGES_FAIL, LOGIN_FAIL, LOGOUT_FAIL};
 use crate::application::setup_session_commands::{
     ACTIVATE_SECONDARY_SP_FAIL, CHANGE_PASSWORD_FAIL, LIST_ADMIN_AUTHORITIES_FAIL, LIST_SECONDARY_SP_AUTHORITIES_FAIL,
@@ -23,7 +24,7 @@ use crate::application::setup_session_commands::{
 use crate::application::tper_commands::{GET_STACK_STATE_FAIL, RESET_STACK_FAIL, get_stack_state, reset_stack};
 use crate::associative_model::AssociativeModel;
 use crate::command_::TperContext;
-use crate::diff_model::DiffModel;
+use crate::diff_model::{self, DiffModel};
 use crate::ui_conv::ConversionError;
 use crate::{
     Error,
@@ -92,13 +93,37 @@ impl UpdateLoop {
 }
 
 fn register_callbacks(main_window: &ui::MainWindow, dispatcher: Dispatcher) {
+    register_algorithm_callbacks(main_window);
     register_device_list_commands(main_window, &dispatcher);
     register_tper_callbacks(main_window, &dispatcher);
     register_setup_session_callbacks(main_window, &dispatcher);
     register_locking_session_callbacks(main_window, dispatcher);
 }
 
-fn register_device_list_commands(main_window: &sed_manager_gui_slint::MainWindow, dispatcher: &Dispatcher) {
+fn register_algorithm_callbacks(main_window: &ui::MainWindow) {
+    main_window.global::<ui::LockingRangeLib>().on_is_any_dirty(diff_model::is_any_dirty);
+    main_window.global::<ui::LockingRangeLib>().on_is_individual_dirty(diff_model::is_individual_dirty);
+    main_window.global::<ui::LockingRangeLib>().on_discard(diff_model::discard);
+
+    main_window.global::<ui::AuthorityLib>().on_is_any_dirty(diff_model::is_any_dirty);
+    main_window.global::<ui::AuthorityLib>().on_is_individual_dirty(diff_model::is_individual_dirty);
+    main_window.global::<ui::AuthorityLib>().on_discard(diff_model::discard);
+
+    main_window.global::<ui::AccessControlLib>().on_is_any_dirty(|access_control| {
+        diff_model::is_any_dirty(access_control.locking_range_accesses)
+            || diff_model::is_any_dirty(access_control.mbr_accesses)
+    });
+    main_window.global::<ui::AccessControlLib>().on_discard(|access_control| {
+        diff_model::discard(access_control.locking_range_accesses) && diff_model::discard(access_control.mbr_accesses)
+    });
+
+    main_window.global::<ui::SectorLib>().on_to_string(sector_lib::to_string);
+    main_window.global::<ui::SectorLib>().on_is_valid(sector_lib::is_valid);
+    main_window.global::<ui::SectorLib>().on_parse(sector_lib::parse);
+    main_window.global::<ui::SectorLib>().on_align(sector_lib::align);
+}
+
+fn register_device_list_commands(main_window: &ui::MainWindow, dispatcher: &Dispatcher) {
     {
         let dispatcher = dispatcher.clone();
         main_window.on_scan(move || {
