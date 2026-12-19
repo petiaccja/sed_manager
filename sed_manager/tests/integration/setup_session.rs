@@ -9,7 +9,7 @@ use std::sync::Arc;
 use googletest::assert_that;
 use googletest::matchers::*;
 use rstest::rstest;
-use sed_async::{PolyRuntime, TokioRuntime};
+use sed_async::TokioRuntime;
 use sed_manager::DeviceSpec;
 use sed_manager::{Error, SetupSession};
 use sed_packet::MaxBytes;
@@ -30,8 +30,8 @@ const NOT_DEFAULT: MaxBytes<32> = MaxBytes::from_array(*b"not_default");
 
 async fn setup_tper(ssc: Ssc) -> (SetupSession, Tper, Arc<VirtualDevice>) {
     let device = Arc::new(VirtualDevice::with_ssc(ssc));
-    let runtime = Arc::new(PolyRuntime::Tokio(TokioRuntime::current().unwrap()));
-    let tper = Tper::connect(BASE_COM_ID, ComIdExt(0), None, device.clone(), runtime);
+    let runtime = TokioRuntime::current().unwrap();
+    let tper = Tper::connect(BASE_COM_ID, ComIdExt(0), None, device.clone(), &runtime);
     let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
     let session = SetupSession::new(&tper, spec);
     (session, tper, device)

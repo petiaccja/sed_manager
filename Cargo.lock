@@ -4463,6 +4463,7 @@ name = "sed_manager_gui"
 version = "0.1.0"
 dependencies = [
  "async-broadcast",
+ "async-channel",
  "async-fs",
  "async-lock",
  "chrono",

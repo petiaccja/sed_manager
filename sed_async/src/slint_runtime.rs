@@ -3,75 +3,50 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-use std::any::Any;
-use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
-use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
-use futures::future::FutureExt as _;
-use pin_project::pin_project;
-use slint::EventLoopError;
+use futures::FutureExt;
 
-use crate::Runtime;
-use crate::runtime::{JoinError, ShutdownError, TimeoutError};
-use crate::sync_wrapper::SyncWrapper;
+use crate::runtime::Timer;
+use crate::{LocalRuntime, Runtime};
 
 #[derive(Debug)]
 pub struct SlintRuntime;
 
 impl Runtime for SlintRuntime {
-    type JoinHandle<T> = SlintJoinHandle<T>;
-    type Sleep = SlintSleep;
-    type SleepUntil = SlintSleep;
-    type Timeout<F: Future> = SlintTimeout<F>;
-    type TimeoutAt<F: Future> = SlintTimeout<F>;
-
-    // Spawns `f` on the runtime, blocks the current thread until it finishies,
-    // and returns the result of the spawned future.
-    //
-    // DO NOT EVER CALL THIS FROM THE SLINT EVENT LOOP! It will deadlock your
-    // application.
-    fn block_on<F>(&self, f: F) -> F::Output
-    where
-        F: Future + Send + 'static,
-        F::Output: Send,
-    {
-        let (tx, rx) = oneshot::channel();
-        self.spawn(async move {
-            let _ = tx.send(f.await);
-        });
-        match rx.recv() {
-            Ok(value) => value,
-            Err(_) => panic!("the event loop was terminated while the future was running"),
-        }
+    fn spawn_boxed(&self, future: Box<dyn Future<Output = ()> + Send + 'static>) {
+        let future = Box::into_pin(future);
+        slint::invoke_from_event_loop(move || {
+            slint::spawn_local(future).expect("cannot fail: always called from the event loop");
+        })
+        .expect("must only be called when the Slint event loop is active");
     }
 
-    fn spawn<F>(&self, f: F) -> Self::JoinHandle<F::Output>
-    where
-        F: Future + Send + 'static,
-        F::Output: Send + 'static,
-    {
-        let (spawn_tx, spawn_rx) = oneshot::async_channel();
-        let invoke_result = slint::invoke_from_event_loop(move || {
-            let _ = spawn_tx.send(slint::spawn_local(AssertUnwindSafe(f).catch_unwind()));
-        });
-        match invoke_result {
-            Ok(_) => SlintJoinHandle::Spawn(SyncWrapper::new(spawn_rx)),
-            Err(error) => panic!("the event loop is not running: {error}"),
-        }
+    fn block_on_boxed(&self, _future: Box<dyn Future<Output = ()> + Send + 'static>) {
+        panic!("the Slint runtime cannot block on a future because all futures run in the UI event loop")
     }
 
-    /// Returns [`ShutdownError::ProxyRuntime`] and does not modify the runtime.
-    fn shutdown(self, _duration: Duration) -> Result<(), ShutdownError> {
-        Err(ShutdownError::ProxyRuntime)
+    fn timer(&self) -> Box<dyn Timer> {
+        Box::new(SlintTimer)
+    }
+}
+
+impl LocalRuntime for SlintRuntime {
+    fn spawn_local_boxed(&self, future: Box<dyn Future<Output = ()>>) {
+        slint::spawn_local(Box::into_pin(future)).expect("must call this from the UI thread");
     }
 
-    async fn yield_now(&self) {
-        // Slint does not seem to have a yield equivalent.
+    fn block_on_local_boxed(&self, _future: Box<dyn Future<Output = ()>>) {
+        panic!("the Slint runtime cannot block on a future because all futures run in the UI event loop")
     }
+}
 
-    fn sleep(&self, duration: Duration) -> Self::Sleep {
+#[derive(Debug)]
+pub struct SlintTimer;
+
+impl Timer for SlintTimer {
+    fn sleep(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + 'static>> {
         let (tx, rx) = oneshot::async_channel();
         if duration == Duration::ZERO {
             let _ = tx.send(());
@@ -86,122 +61,12 @@ impl Runtime for SlintRuntime {
                 Err(error) => panic!("the event loop is not running: {error}"),
             };
         }
-        SlintSleep { elapsed: rx }
+        Box::pin(rx.map(|_| ()))
     }
 
-    fn sleep_until(&self, time: Instant) -> Self::SleepUntil {
-        let duration = time.saturating_duration_since(Instant::now());
+    fn sleep_until(&self, deadline: Instant) -> Pin<Box<dyn Future<Output = ()> + Send + 'static>> {
+        let duration = deadline.saturating_duration_since(Instant::now());
         self.sleep(duration)
-    }
-
-    fn timeout<F>(&self, duration: Duration, future: F) -> Self::Timeout<F>
-    where
-        F: Future,
-    {
-        let (tx, rx) = oneshot::async_channel();
-        let invoke_result = slint::invoke_from_event_loop(move || {
-            slint::Timer::single_shot(duration, move || {
-                let _ = tx.send(());
-            })
-        });
-        match invoke_result {
-            Ok(_) => (),
-            Err(error) => panic!("the event loop is not running: {error}"),
-        };
-        SlintTimeout { timeout: rx, future }
-    }
-
-    fn timeout_at<F>(&self, time: Instant, future: F) -> Self::TimeoutAt<F>
-    where
-        F: Future,
-    {
-        let duration = time.saturating_duration_since(Instant::now());
-        self.timeout(duration, future)
-    }
-}
-
-#[pin_project(project = SlintJoinHandleProj)]
-pub enum SlintJoinHandle<T> {
-    Spawn(
-        #[pin]
-        SyncWrapper<oneshot::AsyncReceiver<Result<slint::JoinHandle<Result<T, Box<dyn Any + Send>>>, EventLoopError>>>,
-    ),
-    Join(#[pin] slint::JoinHandle<Result<T, Box<dyn Any + Send>>>),
-}
-
-impl<T> Future for SlintJoinHandle<T> {
-    type Output = Result<T, JoinError>;
-
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        match self.as_mut().project() {
-            SlintJoinHandleProj::Spawn(receiver) => match receiver.as_pin_mut().poll(cx) {
-                Poll::Ready(Ok(Ok(join_handle))) => {
-                    *self = SlintJoinHandle::Join(join_handle);
-                    cx.waker().wake_by_ref();
-                    Poll::Pending
-                }
-                Poll::Ready(Ok(Err(_))) | Poll::Ready(Err(_)) => Poll::Ready(Err(JoinError::Cancelled)),
-                Poll::Pending => Poll::Pending,
-            },
-            SlintJoinHandleProj::Join(join_handle) => match join_handle.poll(cx) {
-                Poll::Ready(value) => Poll::Ready(value.map_err(JoinError::Panicked)),
-                Poll::Pending => Poll::Pending,
-            },
-        }
-    }
-}
-
-impl<T> core::fmt::Debug for SlintJoinHandle<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Spawn(_) => write!(f, "SlintJoinHandle::Spawn"),
-            Self::Join(_) => write!(f, "SlintJoinHandle::Join"),
-        }
-    }
-}
-
-#[derive(Debug)]
-#[pin_project]
-pub struct SlintSleep {
-    #[pin]
-    elapsed: oneshot::AsyncReceiver<()>,
-}
-
-impl Future for SlintSleep {
-    type Output = ();
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        match self.project().elapsed.poll(cx) {
-            Poll::Ready(_) => Poll::Ready(()),
-            Poll::Pending => Poll::Pending,
-        }
-    }
-}
-
-#[derive(Debug)]
-#[pin_project]
-pub struct SlintTimeout<F> {
-    #[pin]
-    timeout: oneshot::AsyncReceiver<()>,
-    #[pin]
-    future: F,
-}
-
-impl<F> Future for SlintTimeout<F>
-where
-    F: Future,
-{
-    type Output = Result<F::Output, TimeoutError>;
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let proj = self.project();
-        match proj.future.poll(cx) {
-            Poll::Ready(value) => Poll::Ready(Ok(value)),
-            Poll::Pending => match proj.timeout.poll(cx) {
-                Poll::Ready(_) => Poll::Ready(Err(TimeoutError)),
-                Poll::Pending => Poll::Pending,
-            },
-        }
     }
 }
 
@@ -211,6 +76,9 @@ mod tests {
 
     use googletest::assert_that;
     use googletest::matchers::*;
+
+    use crate::runtime::TimeoutError;
+    use crate::runtime::{RuntimeExt as _, TimerExt as _};
 
     use super::*;
 
@@ -266,7 +134,7 @@ mod tests {
         let (tx, rx) = oneshot::channel();
         runtime.clone().spawn(async move {
             let start = Instant::now();
-            let _ = runtime.sleep(Duration::from_millis(32)).await;
+            let _ = SlintTimer.sleep(Duration::from_millis(32)).await;
             let end = Instant::now();
             let _ = tx.send(end - start);
         });
@@ -281,7 +149,7 @@ mod tests {
         let (tx, rx) = oneshot::channel();
         runtime.clone().spawn(async move {
             let start = Instant::now();
-            let _ = runtime.sleep_until(start + Duration::from_millis(32)).await;
+            let _ = SlintTimer.sleep_until(start + Duration::from_millis(32)).await;
             let end = Instant::now();
             let _ = tx.send(end - start);
         });
@@ -295,7 +163,7 @@ mod tests {
         let runtime = Arc::new(SlintRuntime);
         let (tx, rx) = oneshot::channel();
         runtime.clone().spawn(async move {
-            let result = runtime.timeout(Duration::from_millis(16), async {}).await;
+            let result = SlintTimer.timeout(Duration::from_millis(16), async {}).await;
             let _ = tx.send(result);
         });
         assert_that!(rx.recv_timeout(Duration::from_secs(5)), ok(ok(eq(&()))));
@@ -308,7 +176,7 @@ mod tests {
         let runtime = Arc::new(SlintRuntime);
         let (tx, rx) = oneshot::channel();
         runtime.clone().spawn(async move {
-            let result = runtime
+            let result = SlintTimer
                 .timeout(Duration::from_millis(16), async {
                     std::future::pending::<()>().await;
                 })
@@ -325,7 +193,7 @@ mod tests {
         let runtime = Arc::new(SlintRuntime);
         let (tx, rx) = oneshot::channel();
         runtime.clone().spawn(async move {
-            let result = runtime.timeout_at(Instant::now() + Duration::from_millis(16), async {}).await;
+            let result = SlintTimer.timeout_at(Instant::now() + Duration::from_millis(16), async {}).await;
             let _ = tx.send(result);
         });
         assert_that!(rx.recv_timeout(Duration::from_secs(5)), ok(ok(eq(&()))));
@@ -338,7 +206,7 @@ mod tests {
         let runtime = Arc::new(SlintRuntime);
         let (tx, rx) = oneshot::channel();
         runtime.clone().spawn(async move {
-            let result = runtime
+            let result = SlintTimer
                 .timeout_at(Instant::now() + Duration::from_millis(16), async {
                     std::future::pending::<()>().await;
                 })

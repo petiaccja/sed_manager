@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use async_lock::RwLock;
-use sed_async::{PolyRuntime, Runtime as _};
+use sed_async::{Runtime, RuntimeExt as _};
 use sed_manager::{Device, DeviceSpec};
 use sed_manager_gui_slint as ui;
 use slint::EventLoopError;
@@ -27,7 +27,7 @@ use crate::toast::ToastQueue;
 //------------------------------------------------------------------------------
 
 pub struct Command {
-    runtime: Arc<PolyRuntime>,
+    runtime: Arc<dyn Runtime>,
     device_list: Rc<RwLock<DeviceList>>,
     toast_queue: Rc<ToastQueue>,
     success_msg: Option<String>,
@@ -35,7 +35,7 @@ pub struct Command {
 }
 
 impl Command {
-    pub fn new(runtime: Arc<PolyRuntime>, device_list: Rc<RwLock<DeviceList>>, toast_queue: Rc<ToastQueue>) -> Self {
+    pub fn new(runtime: Arc<dyn Runtime>, device_list: Rc<RwLock<DeviceList>>, toast_queue: Rc<ToastQueue>) -> Self {
         Self { runtime, device_list, toast_queue, success_msg: None, error_msg: None }
     }
 
@@ -264,7 +264,7 @@ where
 // Command on device
 //------------------------------------------------------------------------------
 pub struct CommandOnDeviceEntry<RunFn, Output> {
-    runtime: Arc<PolyRuntime>,
+    runtime: Arc<dyn Runtime>,
     device_list: Rc<RwLock<DeviceList>>,
     toast_queue: Rc<ToastQueue>,
     device_id: PathBuf,
@@ -383,7 +383,7 @@ fn process_result<Output>(
 //------------------------------------------------------------------------------
 
 pub struct CommandOnDevice<RunFn, Output> {
-    runtime: Arc<PolyRuntime>,
+    runtime: Arc<dyn Runtime>,
     device_list: Rc<RwLock<DeviceList>>,
     toast_queue: Rc<ToastQueue>,
     device_id: PathBuf,
@@ -496,7 +496,7 @@ where
 //------------------------------------------------------------------------------
 
 pub struct CommandOnSession<RunFn, Output> {
-    runtime: Arc<PolyRuntime>,
+    runtime: Arc<dyn Runtime>,
     device_list: Rc<RwLock<DeviceList>>,
     toast_queue: Rc<ToastQueue>,
     device_id: PathBuf,

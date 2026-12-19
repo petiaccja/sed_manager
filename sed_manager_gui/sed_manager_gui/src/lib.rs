@@ -8,6 +8,7 @@ pub mod app;
 pub mod associative_model;
 mod busy;
 mod command;
+pub mod command_;
 mod device_list;
 mod diff_model;
 mod error;
@@ -16,5 +17,7 @@ pub mod telemetry;
 pub mod toast;
 mod ui_conv;
 mod ui_ext;
+
+pub mod application;
 
 pub use error::Error;
