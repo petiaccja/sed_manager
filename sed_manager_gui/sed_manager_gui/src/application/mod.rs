@@ -13,7 +13,7 @@ use sed_manager_gui_slint as ui;
 use sed_packet::MaxBytes;
 use sed_spec::objects::{AuthorityRef, SecurityProviderRef};
 use slint::{ComponentHandle, Model as _, ModelRc};
-use tracing::info_span;
+use tracing::{info_span, warn};
 
 use crate::application::locking_session_commands::{COMMIT_LOCKING_RANGES_FAIL, LOGIN_FAIL, LOGOUT_FAIL};
 use crate::application::setup_session_commands::{
@@ -252,6 +252,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
             let _span = info_span!("on_commit_locking_ranges", %path).entered();
             let path = PathBuf::from(String::from(path));
             let Some(device) = dispatcher.device_list.borrow().get(&path) else {
+                warn!(reason = "device not found by path", path = %path.to_string_lossy(), "command_skipped");
                 return;
             };
             dispatcher.dispatch(COMMIT_LOCKING_RANGES_FAIL, || {
