@@ -5,13 +5,13 @@
 
 use sed_manager::{Device, Error as SedError, LockingConfigSession, LockingRangePlanError};
 use sed_packet::MaxBytes;
-use sed_spec::objects::{AuthorityRef, LockingRange};
+use sed_spec::objects::{AuthorityRef, LockingRange, LockingRangeRef};
 use tracing::instrument;
 
 use crate::{
     Error,
     application::{
-        device_updates::set_locking_ranges,
+        device_updates::{set_alignment, set_locking_ranges},
         general_updates::{toast_error, toast_success, toast_warning},
         tper_commands::reset_stack,
     },
@@ -21,6 +21,9 @@ use crate::{
 
 pub const LOGIN_FAIL: &str = "Login failed";
 pub const LOGOUT_FAIL: &str = "Logout failed";
+pub const GET_ALIGNMENT_FAIL: &str = "Could not get alignment";
+pub const ERASE_LOCKING_RANGE_SUCCESS: &str = "Locking range erased";
+pub const ERASE_LOCKING_RANGE_FAIL: &str = "Failed to erase locking range";
 pub const GET_LOCKING_RANGES_SUCCESS: &str = "Locking ranges updated";
 pub const GET_LOCKING_RANGES_FAIL: &str = "Failed to update locking ranges";
 pub const COMMIT_LOCKING_RANGES_SUCCESS: &str = "Locking ranges written to device";
@@ -41,10 +44,34 @@ pub async fn login(mut ctx: SessionContext<'_, Session>, authority: AuthorityRef
     let (device, maybe_session) = ctx.device_and_session();
     match login(device, maybe_session, authority, password).await {
         Ok(_) => {
+            // The alignment goes first, because the locking range editor needs it as soon as the ranges show up.
+            let alignment_cmd = Command::session(ctx.path(), async |ctx| get_alignment(ctx).await);
             let ranges_cmd = Command::session(ctx.path(), async |ctx| get_locking_ranges(ctx, true).await);
-            ctx.update_general(|ctx| ctx.enqueue(ranges_cmd)).await;
+            ctx.update_general(|ctx| {
+                ctx.enqueue(alignment_cmd);
+                ctx.enqueue(ranges_cmd);
+            })
+            .await;
         }
         Err(err) => ctx.update_general(|ctx| toast_error(ctx, LOGIN_FAIL, err)).await,
+    }
+}
+
+#[instrument(skip(ctx))]
+pub async fn get_alignment(mut ctx: SessionContext<'_, LockingConfigSession>) {
+    let result = async { ctx.session()?.get_alignment().await.map_err(Error::from) }.await;
+    match result {
+        Ok(alignment) => ctx.update_device(|ctx| set_alignment(ctx, alignment)).await,
+        Err(err) => ctx.update_general(|ctx| toast_error(ctx, GET_ALIGNMENT_FAIL, err)).await,
+    }
+}
+
+#[instrument(skip(ctx))]
+pub async fn erase_locking_range(mut ctx: SessionContext<'_, LockingConfigSession>, locking_range: LockingRangeRef) {
+    let result = async { ctx.session()?.erase_locking_range(locking_range).await.map_err(Error::from) }.await;
+    match result {
+        Ok(_) => ctx.update_general(|ctx| toast_success(ctx, ERASE_LOCKING_RANGE_SUCCESS, "")).await,
+        Err(err) => ctx.update_general(|ctx| toast_error(ctx, ERASE_LOCKING_RANGE_FAIL, err)).await,
     }
 }
 
