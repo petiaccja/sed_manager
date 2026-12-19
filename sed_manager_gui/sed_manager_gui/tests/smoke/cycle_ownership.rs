@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rstest::rstest;
-use sed_async::{PolyRuntime, SlintRuntime};
+use sed_async::SlintRuntime;
 use sed_manager::Host;
 use sed_manager_gui::app::App;
 use sed_manager_gui::toast::ToastQueue;
@@ -32,11 +32,11 @@ use crate::test_utils::run_test;
 #[case::opal_2(Ssc::OpalV2)]
 fn cycle_ownership_opal_family(#[case] ssc: Ssc) {
     run_test(move || async move {
-        let runtime = Arc::new(PolyRuntime::Slint(SlintRuntime));
+        let runtime = SlintRuntime;
         let ui = ui::MainWindow::new().unwrap();
         let notification_queue = ToastQueue::new(ui.clone_strong());
-        let host = Arc::new(Host::new(runtime.clone()));
-        let _app = App::new(ui.clone_strong(), notification_queue, host, runtime.clone());
+        let host = Arc::new(Host::new());
+        let _app = App::new(ui.clone_strong(), notification_queue, host, runtime);
 
         let ui = Driver::new(ui, Duration::from_secs(5));
 

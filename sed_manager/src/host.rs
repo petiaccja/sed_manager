@@ -3,10 +3,10 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
+use core::fmt::Debug;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use sed_async::PolyRuntime;
+use sed_async::Runtime;
 use sed_device::{list_storage_devices, open_storage_device};
 use tracing::instrument;
 
@@ -29,16 +29,14 @@ pub const KPIO_FILE: &str = "kpio";
 /// backend into separate processes for security, this would be turned into an
 /// RPC service, requiring a `struct`. This is just prep work here.
 #[derive(Debug)]
-pub struct Host {
-    runtime: Arc<PolyRuntime>,
-}
+pub struct Host;
 
 impl Host {
     /// Open the host computer for managing SEDs.
     ///
     /// Further services created by the host will use the provided async runtime.
-    pub fn new(runtime: Arc<PolyRuntime>) -> Self {
-        Self { runtime }
+    pub fn new() -> Self {
+        Self
     }
 
     /// List the physical drives present in the system.
@@ -63,8 +61,12 @@ impl Host {
 
     /// Opens a drive by the path identifying it.
     /// See [`open_storage_device`] to learn more.
-    #[instrument(level = "info", skip(self, path), err)]
-    pub async fn open_device(&self, path: impl AsRef<Path>) -> Result<Device, Error> {
+    #[instrument(level = "info", skip(self, runtime), err)]
+    pub async fn open_device<R: Runtime + ?Sized>(
+        &self,
+        path: impl AsRef<Path> + Debug,
+        runtime: &R,
+    ) -> Result<Device, Error> {
         #[cfg(feature = "virtual_device")]
         if path.as_ref().parent().is_some_and(|dir| dir == VIRTUAL_DEVICE_DIR) {
             use sed_spec::ssc::Ssc;
@@ -84,10 +86,10 @@ impl Host {
             });
             if let Some(ssc) = ssc {
                 let device = VirtualDeviceBuilder::new().with_path(path.as_ref().into()).with_ssc(ssc).build();
-                return Ok(Device::new(Box::new(device), self.runtime.clone()).await);
+                return Ok(Device::new(Box::new(device), runtime).await);
             }
         }
         let device = open_storage_device(path).await?;
-        Ok(Device::new(device, self.runtime.clone()).await)
+        Ok(Device::new(device, runtime).await)
     }
 }

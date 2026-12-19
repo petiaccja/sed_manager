@@ -4,7 +4,8 @@
 //L-----------------------------------------------------------------------------
 
 mod cancellation_token;
-mod poly_runtime;
+#[cfg(feature = "tokio")]
+mod local_tokio_runtime;
 mod runtime;
 #[cfg(feature = "slint")]
 mod slint_runtime;
@@ -13,9 +14,10 @@ mod sync_wrapper;
 mod tokio_runtime;
 
 pub use cancellation_token::{CancelSender, CancelToken, cancel_channel};
-pub use poly_runtime::{PolyJoinHandle, PolyRuntime, PolySleep, PolySleepUntil, PolyTimeout, PolyTimeoutAt};
-pub use runtime::Runtime;
-#[cfg(feature = "slint")]
-pub use slint_runtime::{SlintJoinHandle, SlintRuntime, SlintSleep, SlintTimeout};
 #[cfg(feature = "tokio")]
-pub use tokio_runtime::{TokioJoinHandle, TokioRuntime, TokioSleep, TokioTimeout};
+pub use local_tokio_runtime::LocalTokioRuntime;
+pub use runtime::{JoinError, JoinHandle, LocalRuntime, LocalRuntimeExt, Runtime, RuntimeExt, Timer, TimerExt};
+#[cfg(feature = "slint")]
+pub use slint_runtime::SlintRuntime;
+#[cfg(feature = "tokio")]
+pub use tokio_runtime::TokioRuntime;

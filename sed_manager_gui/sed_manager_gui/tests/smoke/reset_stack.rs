@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use PointerEventButton::Left;
-use sed_async::{PolyRuntime, SlintRuntime};
+use sed_async::SlintRuntime;
 use sed_manager::Host;
 use sed_manager_gui::app::App;
 use sed_manager_gui::toast::ToastQueue;
@@ -23,11 +23,11 @@ use crate::test_utils::run_test;
 #[test]
 fn reset_stack() {
     run_test(|| async {
-        let runtime = Arc::new(PolyRuntime::Slint(SlintRuntime));
+        let runtime = SlintRuntime;
         let ui = ui::MainWindow::new().unwrap();
         let toast_queue = ToastQueue::new(ui.clone_strong());
-        let host = Arc::new(Host::new(runtime.clone()));
-        let _app = App::new(ui.clone_strong(), toast_queue, host, runtime.clone());
+        let host = Arc::new(Host::new());
+        let _app = App::new(ui.clone_strong(), toast_queue, host, runtime);
 
         let ui = Driver::new(ui, Duration::from_secs(5));
 

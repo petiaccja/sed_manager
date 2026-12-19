@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use sed_async::{PolyRuntime, TokioRuntime};
+use sed_async::TokioRuntime;
 use sed_packet::com_id::ComIdExt;
 use sed_packet::com_id_request::ComIdState;
 use sed_packet::discovery::{GeometryDescriptor, LockingDescriptor, TperDescriptor};
@@ -17,8 +17,8 @@ use tracing::instrument;
 
 /// Connect to the `device` on its base ComID.
 fn connect(device: &Arc<VirtualDevice>) -> Tper {
-    let runtime = Arc::new(PolyRuntime::Tokio(TokioRuntime::current().unwrap()));
-    Tper::connect(BASE_COM_ID, ComIdExt(0), None, device.clone(), runtime)
+    let runtime = TokioRuntime::current().unwrap();
+    Tper::connect(BASE_COM_ID, ComIdExt(0), None, device.clone(), &runtime)
 }
 
 #[instrument]
