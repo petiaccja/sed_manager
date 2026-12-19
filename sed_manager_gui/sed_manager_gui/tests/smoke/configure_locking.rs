@@ -718,6 +718,97 @@ fn cancel_mbr_upload() {
     drop(image_file);
 }
 
+/// A copy of the above test, but for the refactored app.
+#[cfg(target_os = "linux")]
+#[test]
+fn cancel_mbr_upload_refactor() {
+    let dir = tempfile::tempdir().unwrap();
+    let fifo_path = dir.path().join("image.fifo");
+    rustix::fs::mknodat(
+        rustix::fs::CWD,
+        &fifo_path,
+        rustix::fs::FileType::Fifo,
+        rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
+        0,
+    )
+    .unwrap();
+    let fifo_path = fifo_path.to_str().unwrap().to_owned();
+
+    let mut image_file = tempfile::NamedTempFile::new().unwrap();
+    image_file.write_all(&[0xA5; 4099]).unwrap();
+    image_file.flush().unwrap();
+    let image_path = image_file.path().to_str().unwrap().to_owned();
+
+    run_test(move || async move {
+        let runtime = Rc::new(SlintRuntime);
+        let ui = ui::MainWindow::new().unwrap();
+        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
+        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
+        runtime.spawn_local(update_loop.run());
+
+        let ui = Driver::new(ui, Duration::from_secs(5));
+
+        scan_devices(&ui).await;
+        select_virtual_device(&ui, Ssc::OpalV2).await;
+        take_ownership(&ui).await;
+        activate_locking(&ui).await;
+        login_admin1(&ui).await;
+
+        ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
+        ui.check_enabled("mbr-toggle-file-picker").await.unwrap();
+        ui.invoke_default_action("mbr-toggle-file-picker").unwrap();
+        ui.enter_text("mbr-image-path", &fifo_path).await.unwrap();
+
+        // Start uploading from the pipe, but don't write anything yet. The
+        // button turns into "Cancel" only after the command reports the first
+        // progress. The read blocks until the test writes to or closes the pipe,
+        // so the upload can't finish while the test cancels it.
+        let writer = spawn_fifo_writer(&fifo_path);
+        ui.check_enabled("mbr-upload-submit").await.unwrap();
+        ui.invoke_default_action("mbr-upload-submit").unwrap();
+        check_mbr_upload_button(&ui, "Cancel").await;
+        ui.invoke_default_action("mbr-upload-submit").unwrap();
+
+        // Writing to the pipe unblocks the read, and the cancel request is
+        // picked up before reading the next chunk. The pipe must not be closed
+        // before that, or the upload would finish successfully instead.
+        writer.send(vec![0x5A; 4099]).unwrap();
+        ui.check_appearance_toast("Cancelled writing MBR image").await.unwrap();
+        check_mbr_upload_button(&ui, "Upload").await;
+        drop(writer);
+
+        // Start uploading from the pipe again, but this time, close the pipe
+        // after cancelling. The upload finishes successfully, since the cancel
+        // request comes too late, when there is nothing more to read.
+        let writer = spawn_fifo_writer(&fifo_path);
+        ui.check_enabled("mbr-upload-submit").await.unwrap();
+        ui.invoke_default_action("mbr-upload-submit").unwrap();
+        check_mbr_upload_button(&ui, "Cancel").await;
+        ui.invoke_default_action("mbr-upload-submit").unwrap();
+        drop(writer);
+        ui.check_appearance_toast("MBR image written").await.unwrap();
+        check_mbr_upload_button(&ui, "Upload").await;
+
+        // The late cancel request must not cancel the next upload. Wait for the
+        // previous toasts to go away, so that they can't be mistaken for the
+        // outcome of the next upload.
+        ui.check_disappearance_toast("MBR image written").await.unwrap();
+        ui.check_disappearance_toast("Cancelled writing MBR image").await.unwrap();
+        ui.enter_text("mbr-image-path", &image_path).await.unwrap();
+        ui.check_enabled("mbr-upload-submit").await.unwrap();
+        ui.invoke_default_action("mbr-upload-submit").unwrap();
+        ui.check_appearance_toast("MBR image written").await.unwrap();
+        check_mbr_upload_button(&ui, "Upload").await;
+
+        logout(&ui).await;
+
+        command_tx.send((Span::none(), Command::Close)).await.unwrap();
+        command_task.await.unwrap();
+    });
+
+    drop(image_file);
+}
+
 /// Opens the named pipe for writing on a separate thread, since opening blocks until the
 /// other end is opened for reading. The data sent to the returned channel is written to
 /// the pipe, and the pipe is closed when the channel is dropped.
