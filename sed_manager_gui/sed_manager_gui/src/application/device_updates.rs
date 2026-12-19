@@ -10,7 +10,7 @@ use sed_manager::DeviceSpec;
 use sed_manager_gui_slint as ui;
 use sed_packet::com_id::{ComId, ComIdExt};
 use sed_packet::com_id_request::ComIdState;
-use sed_packet::discovery::{Discovery, FeatureDescriptor};
+use sed_packet::discovery::Discovery;
 use sed_spec::methods::Properties;
 use sed_spec::objects::{Authority, LockingRange, SecurityProviderRef};
 use sed_spec::uid_registry::common;
@@ -157,9 +157,8 @@ fn display_authorities(
     impl Model<Data = ui::Uid> + use<>,
 ) {
     // Convert the authority structures to their UI counterparts.
-    let ssc_desc = spec.map(|spec| FeatureDescriptor::from(spec.ssc_desc.clone()));
-    let authorities: Vec<ui::Authority> =
-        authorities.iter().map(|auth| auth.into_ui_name(ssc_desc.as_slice(), sp_ref)).collect();
+    let features = spec.map(|spec| spec.feature_descriptors().collect::<Vec<_>>()).unwrap_or_default();
+    let authorities: Vec<ui::Authority> = authorities.iter().map(|auth| auth.into_ui_name(&features, sp_ref)).collect();
     let authorities = Rc::from(DiffModel::from(authorities));
 
     // Map and filter user names and UIDs for the password change
