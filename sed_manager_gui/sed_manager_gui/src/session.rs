@@ -78,4 +78,24 @@ impl Session {
         let Self::LockingConfig(locking_session) = self else { unreachable!() };
         Ok(locking_session)
     }
+
+    /// Check if the session is open, or if it has been closed/aborted (usually
+    /// due to a stack reset).
+    ///
+    /// - No session: `false` is always returned.
+    /// - Setup session: `true` is always returned.
+    /// - Locking config session: the underlying session is checked.
+    pub async fn is_open(&self) -> bool {
+        match self {
+            Session::None => false,
+            Session::Setup(_) => true,
+            Session::LockingConfig(inner) => inner.is_open().await,
+        }
+    }
+
+    /// Check if the current session is a secondary SP session (i.e. Locking or
+    /// KPIO) and if that session is currently open.
+    pub async fn is_secondary_session_active(&self) -> bool {
+        self.is_open().await && matches!(self, Session::LockingConfig(_))
+    }
 }
