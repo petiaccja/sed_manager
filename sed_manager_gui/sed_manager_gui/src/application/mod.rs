@@ -13,7 +13,7 @@ use sed_manager_gui_slint as ui;
 use sed_packet::MaxBytes;
 use sed_spec::objects::{AuthorityRef, SecurityProviderRef};
 use slint::{ComponentHandle, Model as _, ModelRc};
-use tracing::{error, info_span, warn};
+use tracing::{Span, info_span, warn};
 
 use crate::application::locking_session_commands::{COMMIT_LOCKING_RANGES_FAIL, LOGIN_FAIL, LOGOUT_FAIL};
 use crate::application::setup_session_commands::{
@@ -285,14 +285,15 @@ struct Dispatcher {
 
 impl Dispatcher {
     fn dispatch(&self, error_title: impl Display, callback: impl FnOnce() -> Result<Command, Error>) {
+        let span = Span::current();
         match callback() {
             Ok(command) => {
-                let _: Result<_, _> = self.command_tx.try_send(command);
+                let _: Result<_, _> = self.command_tx.try_send((span, command));
             }
             Err(error) => {
-                error!(error = %error);
                 let error_title = error_title.to_string();
-                let _ = self.update_tx.try_send(Update::general(|ctx| toast_error(ctx, error_title, error)));
+                let update = Update::general(|ctx| toast_error(ctx, error_title, error));
+                let _ = self.update_tx.try_send((span, update));
             }
         }
     }

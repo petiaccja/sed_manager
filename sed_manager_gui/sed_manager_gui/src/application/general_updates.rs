@@ -7,7 +7,7 @@ use std::fmt::Display;
 
 use sed_manager_gui_slint as ui;
 use slint::ToSharedString as _;
-use tracing::instrument;
+use tracing::{error, instrument};
 
 use crate::command_::GeneralUpdateContext;
 
@@ -30,8 +30,10 @@ pub fn toast_warning(ctx: GeneralUpdateContext<'_>, title: impl Display, message
     toast(ctx, ui::ToastLevel::Warning, title, message);
 }
 
-#[instrument(skip_all, fields(%title, %message))]
 pub fn toast_error(ctx: GeneralUpdateContext<'_>, title: impl Display, message: impl Display) {
+    // Emitted outside of any span of its own, so that the error lands on the
+    // span of the user action and marks it as failed.
+    error!(%title, error = %message);
     toast(ctx, ui::ToastLevel::Error, title, message);
 }
 

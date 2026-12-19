@@ -17,6 +17,7 @@ use sed_manager_gui_slint as ui;
 use sed_virtual_device::INITIAL_SID_PASSWORD;
 use slint::ComponentHandle as _;
 use slint::platform::PointerEventButton::Left;
+use tracing::Span;
 
 use crate::driver::Driver;
 use crate::test_utils::run_test;
@@ -127,7 +128,7 @@ fn change_password_refactor() {
         ui.invoke_default_action("change-password-submit").unwrap();
         ui.check_appearance_toast("Password changed").await.unwrap();
 
-        command_tx.send(Command::Close).await.unwrap();
+        command_tx.send((Span::none(), Command::Close)).await.unwrap();
         command_task.await.unwrap();
     });
 }

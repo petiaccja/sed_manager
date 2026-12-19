@@ -28,25 +28,27 @@ pub type DeviceListUpdate = Box<dyn FnOnce(DeviceListUpdateContext<'_>) + Send>;
 pub type DeviceUpdate = Box<dyn FnOnce(DeviceUpdateContext<'_>) + Send>;
 
 pub enum Update {
-    General(Span, GeneralUpdate),
-    DeviceList(Span, DeviceListUpdate),
-    Device(Span, PathBuf, DeviceUpdate),
+    General(GeneralUpdate),
+    DeviceList(DeviceListUpdate),
+    Device(PathBuf, DeviceUpdate),
 }
 
-pub type UpdateTx = async_channel::Sender<Update>;
-pub type UpdateRx = async_channel::Receiver<Update>;
+/// The sending side of the update queue. Each update is sent together with the
+/// span that it is traced under.
+pub type UpdateTx = async_channel::Sender<(Span, Update)>;
+pub type UpdateRx = async_channel::Receiver<(Span, Update)>;
 
 impl Update {
     pub fn general(update: impl FnOnce(GeneralUpdateContext<'_>) + Send + 'static) -> Self {
-        Self::General(Span::current(), Box::new(update))
+        Self::General(Box::new(update))
     }
 
     pub fn device_list(update: impl FnOnce(DeviceListUpdateContext<'_>) + Send + 'static) -> Self {
-        Self::DeviceList(Span::current(), Box::new(update))
+        Self::DeviceList(Box::new(update))
     }
 
     pub fn device(path: impl Into<PathBuf>, update: impl FnOnce(DeviceUpdateContext<'_>) + Send + 'static) -> Self {
-        Self::Device(Span::current(), path.into(), Box::new(update))
+        Self::Device(path.into(), Box::new(update))
     }
 }
 
@@ -57,11 +59,12 @@ impl Update {
 pub struct GeneralUpdateContext<'a> {
     toast_queue: &'a ToastQueue,
     command_tx: &'a CommandTx,
+    span: &'a Span,
 }
 
 impl<'a> GeneralUpdateContext<'a> {
-    pub fn new(toast_queue: &'a ToastQueue, command_tx: &'a CommandTx) -> Self {
-        Self { toast_queue, command_tx }
+    pub fn new(toast_queue: &'a ToastQueue, command_tx: &'a CommandTx, span: &'a Span) -> Self {
+        Self { toast_queue, command_tx, span }
     }
 
     /// Show a toast notification.
@@ -71,7 +74,7 @@ impl<'a> GeneralUpdateContext<'a> {
 
     /// Submit a follow-up command to the command executor.
     pub fn enqueue(&self, command: Command) {
-        let _: Result<_, _> = self.command_tx.try_send(command);
+        let _: Result<_, _> = self.command_tx.try_send((self.span.clone(), command));
     }
 }
 
@@ -84,6 +87,7 @@ pub struct DeviceListUpdateContext<'a> {
     device_specs: &'a mut HashMap<PathBuf, Option<DeviceSpec>>,
     toast_queue: &'a ToastQueue,
     command_tx: &'a CommandTx,
+    span: &'a Span,
 }
 
 impl<'a> DeviceListUpdateContext<'a> {
@@ -92,8 +96,9 @@ impl<'a> DeviceListUpdateContext<'a> {
         device_specs: &'a mut HashMap<PathBuf, Option<DeviceSpec>>,
         toast_queue: &'a ToastQueue,
         command_tx: &'a CommandTx,
+        span: &'a Span,
     ) -> Self {
-        Self { device_list, device_specs, toast_queue, command_tx }
+        Self { device_list, device_specs, toast_queue, command_tx, span }
     }
 
     /// The list of devices shown in the UI. Add or remove devices as necessary.
@@ -114,7 +119,7 @@ impl<'a> DeviceListUpdateContext<'a> {
 
     /// Submit a follow-up command to the command executor.
     pub fn enqueue(&self, command: Command) {
-        let _: Result<_, _> = self.command_tx.try_send(command);
+        let _: Result<_, _> = self.command_tx.try_send((self.span.clone(), command));
     }
 }
 
@@ -128,6 +133,7 @@ pub struct DeviceUpdateContext<'a> {
     spec: Option<&'a DeviceSpec>,
     toast_queue: &'a ToastQueue,
     command_tx: &'a CommandTx,
+    span: &'a Span,
 }
 
 impl<'a> DeviceUpdateContext<'a> {
@@ -137,8 +143,9 @@ impl<'a> DeviceUpdateContext<'a> {
         spec: Option<&'a DeviceSpec>,
         toast_queue: &'a ToastQueue,
         command_tx: &'a CommandTx,
+        span: &'a Span,
     ) -> Self {
-        Self { path, device, spec, toast_queue, command_tx }
+        Self { path, device, spec, toast_queue, command_tx, span }
     }
 
     /// The path of the device this context is associated with.
@@ -163,6 +170,6 @@ impl<'a> DeviceUpdateContext<'a> {
 
     /// Submit a follow-up command to the command executor.
     pub fn enqueue(&self, command: Command) {
-        let _: Result<_, _> = self.command_tx.try_send(command);
+        let _: Result<_, _> = self.command_tx.try_send((self.span.clone(), command));
     }
 }

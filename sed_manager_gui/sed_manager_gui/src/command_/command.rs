@@ -38,6 +38,7 @@ pub struct DeviceListContext<'a> {
     host: &'a Host,
     devices_list: &'a mut HashMap<PathBuf, Option<DeviceExecutor>>,
     update_tx: &'a UpdateTx,
+    span: &'a Span,
 }
 
 impl<'a> DeviceListContext<'a> {
@@ -46,8 +47,9 @@ impl<'a> DeviceListContext<'a> {
         host: &'a Host,
         devices_list: &'a mut HashMap<PathBuf, Option<DeviceExecutor>>,
         update_tx: &'a UpdateTx,
+        span: &'a Span,
     ) -> Self {
-        Self { runtime, host, devices_list, update_tx }
+        Self { runtime, host, devices_list, update_tx, span }
     }
 
     /// Get access to the devices of the host computer.
@@ -74,12 +76,12 @@ impl<'a> DeviceListContext<'a> {
 
     /// Send a general update to the UI.
     pub async fn update_general(&self, update: impl FnOnce(GeneralUpdateContext<'_>) + Send + 'static) {
-        let _: Result<_, _> = self.update_tx.send(Update::general(update)).await;
+        let _: Result<_, _> = self.update_tx.send((self.span.clone(), Update::general(update))).await;
     }
 
     /// Update the device list in the UI.
     pub async fn update_device_list(&self, update: impl FnOnce(DeviceListUpdateContext<'_>) + Send + 'static) {
-        let _: Result<_, _> = self.update_tx.send(Update::device_list(update)).await;
+        let _: Result<_, _> = self.update_tx.send((self.span.clone(), Update::device_list(update))).await;
     }
 
     /// Update the device at `path` in the UI.
@@ -88,7 +90,7 @@ impl<'a> DeviceListContext<'a> {
         path: impl Into<PathBuf>,
         update: impl FnOnce(DeviceUpdateContext<'_>) + Send + 'static,
     ) {
-        let _: Result<_, _> = self.update_tx.send(Update::device(path, update)).await;
+        let _: Result<_, _> = self.update_tx.send((self.span.clone(), Update::device(path, update))).await;
     }
 }
 
@@ -100,11 +102,12 @@ pub struct TperContext<'a> {
     path: &'a Path,
     device: &'a Device,
     update_tx: &'a UpdateTx,
+    span: &'a Span,
 }
 
 impl<'a> TperContext<'a> {
-    pub fn new(path: &'a Path, device: &'a Device, update_tx: &'a UpdateTx) -> Self {
-        Self { path, device, update_tx }
+    pub fn new(path: &'a Path, device: &'a Device, update_tx: &'a UpdateTx, span: &'a Span) -> Self {
+        Self { path, device, update_tx, span }
     }
 
     /// The path of the device this context is associated with.
@@ -119,12 +122,12 @@ impl<'a> TperContext<'a> {
 
     /// Send a general update to the UI.
     pub async fn update_general(&self, update: impl FnOnce(GeneralUpdateContext<'_>) + Send + 'static) {
-        let _: Result<_, _> = self.update_tx.send(Update::general(update)).await;
+        let _: Result<_, _> = self.update_tx.send((self.span.clone(), Update::general(update))).await;
     }
 
     /// Update this context's device in the UI.
     pub async fn update_device(&self, update: impl FnOnce(DeviceUpdateContext<'_>) + Send + 'static) {
-        let _: Result<_, _> = self.update_tx.send(Update::device(self.path(), update)).await;
+        let _: Result<_, _> = self.update_tx.send((self.span.clone(), Update::device(self.path(), update))).await;
     }
 }
 
@@ -137,11 +140,18 @@ pub struct SessionContext<'a, S> {
     device: &'a Device,
     session: Result<&'a mut S, Error>,
     update_tx: &'a UpdateTx,
+    span: &'a Span,
 }
 
 impl<'a, S> SessionContext<'a, S> {
-    pub fn new(path: &'a Path, device: &'a Device, session: Result<&'a mut S, Error>, update_tx: &'a UpdateTx) -> Self {
-        Self { path, device, session, update_tx }
+    pub fn new(
+        path: &'a Path,
+        device: &'a Device,
+        session: Result<&'a mut S, Error>,
+        update_tx: &'a UpdateTx,
+        span: &'a Span,
+    ) -> Self {
+        Self { path, device, session, update_tx, span }
     }
 
     /// The path of the device this context is associated with.
@@ -168,24 +178,24 @@ impl<'a, S> SessionContext<'a, S> {
 
     /// Send a general update to the UI.
     pub async fn update_general(&self, update: impl FnOnce(GeneralUpdateContext<'_>) + Send + 'static) {
-        let _: Result<_, _> = self.update_tx.send(Update::general(update)).await;
+        let _: Result<_, _> = self.update_tx.send((self.span.clone(), Update::general(update))).await;
     }
 
     /// Update this context's device in the UI.
     pub async fn update_device(&self, update: impl FnOnce(DeviceUpdateContext<'_>) + Send + 'static) {
-        let _: Result<_, _> = self.update_tx.send(Update::device(self.path(), update)).await;
+        let _: Result<_, _> = self.update_tx.send((self.span.clone(), Update::device(self.path(), update))).await;
     }
 }
 
 impl<'a> SessionContext<'a, Session> {
     /// Start more specific sessions, like a [`SetupSession`] or a [`LockingConfigSession`].
     pub async fn acquire<S: AcquireSession>(self) -> SessionContext<'a, S> {
-        let Self { path, device, session, update_tx } = self;
+        let Self { path, device, session, update_tx, span } = self;
         let session = match session {
             Ok(session) => S::acquire(device, session).await,
             Err(err) => Err(err),
         };
-        SessionContext { path, device, session, update_tx }
+        SessionContext { path, device, session, update_tx, span }
     }
 }
 
@@ -232,29 +242,29 @@ impl AcquireSession for LockingConfigSession {
 pub enum Command {
     /// Terminate the command executor task.
     Close,
-    DeviceList(Span, DeviceListCommand),
-    Tper(Span, PathBuf, TperCommand),
-    Session(Span, PathBuf, SessionCommand),
+    DeviceList(DeviceListCommand),
+    Tper(PathBuf, TperCommand),
+    Session(PathBuf, SessionCommand),
 }
 
-pub type CommandTx = async_channel::Sender<Command>;
-pub type CommandRx = async_channel::Receiver<Command>;
+/// The sending side of the command queue. Each command is sent together with
+/// the span that it is traced under.
+pub type CommandTx = async_channel::Sender<(Span, Command)>;
+pub type CommandRx = async_channel::Receiver<(Span, Command)>;
 
 impl Command {
     pub fn device_list(command: impl AsyncFnOnce(DeviceListContext<'_>) + Send + 'static) -> Self {
-        Self::DeviceList(Span::current(), Box::new(move |ctx| Box::pin(command(ctx))))
+        Self::DeviceList(Box::new(move |ctx| Box::pin(command(ctx))))
     }
 
     pub fn tper(path: impl Into<PathBuf>, command: impl AsyncFnOnce(TperContext<'_>) + Send + 'static) -> Self {
-        Self::Tper(Span::current(), path.into(), Box::new(move |ctx| Box::pin(command(ctx))))
+        Self::Tper(path.into(), Box::new(move |ctx| Box::pin(command(ctx))))
     }
-
     pub fn session<S: AcquireSession>(
         path: impl Into<PathBuf>,
         command: impl AsyncFnOnce(SessionContext<'_, S>) + Send + 'static,
     ) -> Self {
         Self::Session(
-            Span::current(),
             path.into(),
             Box::new(move |ctx| {
                 Box::pin(async move {

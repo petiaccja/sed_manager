@@ -53,24 +53,25 @@ impl UpdateExecutor {
     pub async fn execute_updates(self) {
         let Self { device_list, mut device_specs, toast_queue, update_rx, command_tx } = self;
 
-        while let Ok(update) = update_rx.recv().await {
+        while let Ok((span, update)) = update_rx.recv().await {
             match update {
-                Update::General(span, update) => span.in_scope(|| {
-                    update(GeneralUpdateContext::new(&toast_queue, &command_tx));
+                Update::General(update) => span.in_scope(|| {
+                    update(GeneralUpdateContext::new(&toast_queue, &command_tx, &span));
                 }),
-                Update::DeviceList(span, update) => span.in_scope(|| {
+                Update::DeviceList(update) => span.in_scope(|| {
                     update(DeviceListUpdateContext::new(
                         &mut device_list.borrow_mut(),
                         &mut device_specs,
                         &toast_queue,
                         &command_tx,
+                        &span,
                     ));
                 }),
-                Update::Device(span, path, update) => span.in_scope(|| {
+                Update::Device(path, update) => span.in_scope(|| {
                     let maybe_device = device_list.borrow().get(&path);
                     if let Some(mut device) = maybe_device {
                         let spec = device_specs.get(&path).and_then(Option::as_ref);
-                        let ctx = DeviceUpdateContext::new(&path, &mut device, spec, &toast_queue, &command_tx);
+                        let ctx = DeviceUpdateContext::new(&path, &mut device, spec, &toast_queue, &command_tx, &span);
                         update(ctx);
                         device_list.borrow().set(&path, device);
                     } else {
