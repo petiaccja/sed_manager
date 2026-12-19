@@ -12,7 +12,7 @@ use sed_packet::com_id::{ComId, ComIdExt};
 use sed_packet::com_id_request::ComIdState;
 use sed_packet::discovery::{Discovery, FeatureDescriptor};
 use sed_spec::methods::Properties;
-use sed_spec::objects::{Authority, SecurityProviderRef};
+use sed_spec::objects::{Authority, LockingRange, SecurityProviderRef};
 use sed_spec::uid_registry::common;
 use sed_tper::PropertiesChanged;
 use slint::{Model, ModelExt as _, SharedString, ToSharedString, VecModel};
@@ -107,16 +107,27 @@ pub fn set_discovery_status(mut ctx: DeviceUpdateContext<'_>, status: ui::Status
 }
 
 //------------------------------------------------------------------------------
+// Locking ranges
+//------------------------------------------------------------------------------
+
+#[instrument(skip(ctx))]
+pub fn set_locking_ranges(mut ctx: DeviceUpdateContext<'_>, locking_ranges: Vec<LockingRange>) {
+    let spec = ctx.spec();
+    let features = spec.map(|spec| spec.feature_descriptors().collect::<Vec<_>>()).unwrap_or_default();
+    let secondary_sp = spec.map(|spec| spec.ssc().secondary_sp());
+    let locking_ranges: Vec<_> =
+        locking_ranges.iter().map(|range| range.into_ui_name(&features, secondary_sp)).collect();
+    ctx.device().locking_sp.locking_ranges = Rc::from(DiffModel::from(locking_ranges)).into();
+}
+
+//------------------------------------------------------------------------------
 // Authorities
 //------------------------------------------------------------------------------
 
 #[instrument(skip(ctx))]
-pub fn set_admin_authorities(
-    mut ctx: DeviceUpdateContext<'_>,
-    authorities: Vec<Authority>,
-    sp_ref: Option<SecurityProviderRef>,
-) {
-    let (authorities, names, uids) = display_authorities(ctx.spec(), &authorities, sp_ref);
+pub fn set_admin_authorities(mut ctx: DeviceUpdateContext<'_>, authorities: Vec<Authority>) {
+    let admin_sp = Some(common::admin::sp::ADMIN);
+    let (authorities, names, uids) = display_authorities(ctx.spec(), &authorities, admin_sp);
     let sp = &mut ctx.device().admin_sp;
     sp.authorities = authorities.into();
     sp.individual_authority_names = Rc::from(names).into();
@@ -124,12 +135,9 @@ pub fn set_admin_authorities(
 }
 
 #[instrument(skip(ctx))]
-pub fn set_secondary_sp_authorities(
-    mut ctx: DeviceUpdateContext<'_>,
-    authorities: Vec<Authority>,
-    sp_ref: SecurityProviderRef,
-) {
-    let (authorities, names, uids) = display_authorities(ctx.spec(), &authorities, Some(sp_ref));
+pub fn set_secondary_sp_authorities(mut ctx: DeviceUpdateContext<'_>, authorities: Vec<Authority>) {
+    let secondary_sp = ctx.spec().map(|spec| spec.ssc().secondary_sp());
+    let (authorities, names, uids) = display_authorities(ctx.spec(), &authorities, secondary_sp);
     // NOTE: The Slint model has no uniform representation of the secondary SP
     // yet, so whichever SP the SSC has (Locking, or Key Per I/O) is stored in
     // the `locking_sp` field.

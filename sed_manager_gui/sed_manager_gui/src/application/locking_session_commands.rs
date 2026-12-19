@@ -3,15 +3,16 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-use sed_manager::Device;
+use sed_manager::{Device, Error as SedError, LockingConfigSession};
 use sed_packet::MaxBytes;
-use sed_spec::objects::AuthorityRef;
+use sed_spec::objects::{AuthorityRef, LockingRange};
 use tracing::instrument;
 
 use crate::{
     Error,
     application::{
-        general_updates::{toast_error, toast_warning},
+        device_updates::set_locking_ranges,
+        general_updates::{toast_error, toast_success, toast_warning},
         tper_commands::reset_stack,
     },
     command_::{Command, SessionContext},
@@ -20,6 +21,10 @@ use crate::{
 
 pub const LOGIN_FAIL: &str = "Login failed";
 pub const LOGOUT_FAIL: &str = "Logout failed";
+pub const GET_LOCKING_RANGES_SUCCESS: &str = "Locking ranges updated";
+pub const GET_LOCKING_RANGES_FAIL: &str = "Failed to update locking ranges";
+pub const COMMIT_LOCKING_RANGES_SUCCESS: &str = "Locking ranges written to device";
+pub const COMMIT_LOCKING_RANGES_FAIL: &str = "Could not write locking ranges";
 
 #[instrument(skip(ctx, password))]
 pub async fn login(mut ctx: SessionContext<'_, Session>, authority: AuthorityRef, password: MaxBytes<32>) {
@@ -35,8 +40,59 @@ pub async fn login(mut ctx: SessionContext<'_, Session>, authority: AuthorityRef
 
     let (device, maybe_session) = ctx.device_and_session();
     match login(device, maybe_session, authority, password).await {
-        Ok(_) => (),
+        Ok(_) => {
+            let ranges_cmd = Command::session(ctx.path(), async |ctx| get_locking_ranges(ctx, true).await);
+            ctx.update_general(|ctx| ctx.enqueue(ranges_cmd)).await;
+        }
         Err(err) => ctx.update_general(|ctx| toast_error(ctx, LOGIN_FAIL, err)).await,
+    }
+}
+
+#[instrument(skip(ctx))]
+pub async fn get_locking_ranges(mut ctx: SessionContext<'_, LockingConfigSession>, silent: bool) {
+    let result = async { ctx.session()?.get_locking_ranges().await.map_err(Error::from) }.await;
+    match result {
+        Ok(locking_ranges) => {
+            ctx.update_device(|ctx| set_locking_ranges(ctx, locking_ranges)).await;
+            if !silent {
+                ctx.update_general(|ctx| toast_success(ctx, GET_LOCKING_RANGES_SUCCESS, "")).await;
+            }
+        }
+        Err(err) => {
+            ctx.update_device(|ctx| set_locking_ranges(ctx, vec![])).await;
+            ctx.update_general(|ctx| toast_error(ctx, GET_LOCKING_RANGES_FAIL, err)).await;
+        }
+    }
+}
+
+#[instrument(skip(ctx))]
+pub async fn commit_locking_ranges(
+    mut ctx: SessionContext<'_, LockingConfigSession>,
+    committed: Option<Vec<LockingRange>>,
+    desired: Vec<LockingRange>,
+) {
+    let result = async {
+        let (device, session) = ctx.device_and_session();
+        let geometry = device.geometry().await?;
+        session?.set_locking_ranges(committed.as_deref(), &desired, geometry.logical_sector_count).await?;
+        Ok::<(), Error>(())
+    }
+    .await;
+    match result {
+        Ok(_) => {
+            let command = Command::session(ctx.path(), async |ctx| get_locking_ranges(ctx, true).await);
+            ctx.update_general(|ctx| ctx.enqueue(command)).await;
+            ctx.update_general(|ctx| toast_success(ctx, COMMIT_LOCKING_RANGES_SUCCESS, "")).await;
+        }
+        Err(err) => {
+            // Do NOT refresh the locking ranges when the user entered invalid values. They'd lose
+            // their changes.
+            if !matches!(err, Error::Sed(SedError::LockingRangeUpdateRejected(_))) {
+                let command = Command::session(ctx.path(), async |ctx| get_locking_ranges(ctx, true).await);
+                ctx.update_general(|ctx| ctx.enqueue(command)).await;
+            }
+            ctx.update_general(|ctx| toast_error(ctx, COMMIT_LOCKING_RANGES_FAIL, err)).await;
+        }
     }
 }
 

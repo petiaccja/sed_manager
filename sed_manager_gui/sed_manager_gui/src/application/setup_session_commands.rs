@@ -169,8 +169,7 @@ pub async fn list_admin_authorities(mut ctx: SessionContext<'_, SetupSession>, s
             if !silent {
                 ctx.update_general(|ctx| toast_success(ctx, LIST_ADMIN_AUTHORITIES_SUCCESS, "")).await;
             }
-            let sp_ref = Some(common::admin::sp::ADMIN);
-            ctx.update_device(move |ctx| set_admin_authorities(ctx, authorities, sp_ref)).await;
+            ctx.update_device(move |ctx| set_admin_authorities(ctx, authorities)).await;
         }
         Err(err) => ctx.update_general(move |ctx| toast_error(ctx, LIST_ADMIN_AUTHORITIES_FAIL, err)).await,
     }
@@ -182,15 +181,15 @@ pub async fn list_secondary_sp_authorities(mut ctx: SessionContext<'_, SetupSess
         let session = ctx.session()?;
         let sp_ref = session.spec().ssc().secondary_sp();
         let authorities = session.list_authorities(sp_ref).await.map_err(Error::from)?;
-        Ok((authorities, sp_ref))
+        Ok(authorities)
     }
     .await;
     match result {
-        Ok((authorities, sp_ref)) => {
+        Ok(authorities) => {
             if !silent {
                 ctx.update_general(|ctx| toast_success(ctx, LIST_SECONDARY_SP_AUTHORITIES_SUCCESS, "")).await;
             }
-            ctx.update_device(move |ctx| set_secondary_sp_authorities(ctx, authorities, sp_ref)).await;
+            ctx.update_device(move |ctx| set_secondary_sp_authorities(ctx, authorities)).await;
         }
         Err(err) => ctx.update_general(move |ctx| toast_error(ctx, LIST_SECONDARY_SP_AUTHORITIES_FAIL, err)).await,
     }

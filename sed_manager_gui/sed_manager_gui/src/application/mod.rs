@@ -3,30 +3,34 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::{fmt::Display, path::PathBuf};
 
 use sed_async::LocalRuntime;
-use sed_manager::{Host, SetupSession};
+use sed_manager::{Host, LockingConfigSession, SetupSession};
 use sed_manager_gui_slint as ui;
 use sed_packet::MaxBytes;
 use sed_spec::objects::{AuthorityRef, SecurityProviderRef};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model as _, ModelRc};
 use tracing::info_span;
 
-use crate::application::locking_session_commands::{LOGIN_FAIL, LOGOUT_FAIL};
+use crate::application::locking_session_commands::{COMMIT_LOCKING_RANGES_FAIL, LOGIN_FAIL, LOGOUT_FAIL};
 use crate::application::setup_session_commands::{
     ACTIVATE_SECONDARY_SP_FAIL, CHANGE_PASSWORD_FAIL, LIST_ADMIN_AUTHORITIES_FAIL, LIST_SECONDARY_SP_AUTHORITIES_FAIL,
     REVERT_DEVICE_FAIL, TAKE_OWNERSHIP_FAIL,
 };
 use crate::application::tper_commands::{GET_STACK_STATE_FAIL, RESET_STACK_FAIL, get_stack_state, reset_stack};
+use crate::associative_model::AssociativeModel;
 use crate::command_::TperContext;
+use crate::diff_model::DiffModel;
+use crate::ui_conv::ConversionError;
 use crate::{
     Error,
     application::{
         device_list_commands::{close_device, scan_devices},
         general_updates::toast_error,
-        locking_session_commands::{login, logout},
+        locking_session_commands::{commit_locking_ranges, login, logout},
         setup_session_commands::{
             activate_secondary_sp, change_password, list_admin_authorities, list_secondary_sp_authorities,
             revert_device, take_ownership,
@@ -57,9 +61,11 @@ pub fn create_application(host: Host, main_window: ui::MainWindow) -> (CommandLo
     let command_executor = CommandExecutor::new(host, update_tx.clone());
     let command_tx = command_executor.sender();
     let update_executor = UpdateExecutor::new(toast_queue, update_rx, command_tx.clone());
-    main_window.set_devices(update_executor.model());
+    let device_list = update_executor.model();
+    main_window.set_devices(update_executor.sorted_model());
+    let dispatcher = Dispatcher { command_tx: command_tx.clone(), update_tx, device_list };
 
-    register_callbacks(&main_window, command_tx.clone(), update_tx);
+    register_callbacks(&main_window, dispatcher);
 
     (CommandLoop { executor: command_executor }, UpdateLoop { executor: update_executor }, command_tx)
 }
@@ -85,9 +91,7 @@ impl UpdateLoop {
     }
 }
 
-fn register_callbacks(main_window: &ui::MainWindow, command_tx: CommandTx, update_tx: UpdateTx) {
-    let dispatcher = Dispatcher { command_tx, update_tx };
-
+fn register_callbacks(main_window: &ui::MainWindow, dispatcher: Dispatcher) {
     register_device_list_commands(main_window, &dispatcher);
     register_tper_callbacks(main_window, &dispatcher);
     register_setup_session_callbacks(main_window, &dispatcher);
@@ -244,6 +248,23 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
 
     {
         let dispatcher = dispatcher.clone();
+        main_window.on_commit_locking_ranges(move |path| {
+            let _span = info_span!("on_commit_locking_ranges", %path).entered();
+            let path = PathBuf::from(String::from(path));
+            let Some(device) = dispatcher.device_list.borrow().get(&path) else {
+                return;
+            };
+            dispatcher.dispatch(COMMIT_LOCKING_RANGES_FAIL, || {
+                let (committed, desired) = convert_diff_model(device.locking_sp.locking_ranges.clone())?;
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
+                    commit_locking_ranges(ctx, committed, desired).await
+                }))
+            });
+        });
+    }
+
+    {
+        let dispatcher = dispatcher.clone();
         main_window.on_logout(move |path| {
             let _span = info_span!("on_logout", %path).entered();
             let path = PathBuf::from(String::from(path));
@@ -258,6 +279,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
 struct Dispatcher {
     command_tx: CommandTx,
     update_tx: UpdateTx,
+    device_list: Rc<RefCell<AssociativeModel<PathBuf, ui::Device>>>,
 }
 
 impl Dispatcher {
@@ -279,4 +301,20 @@ fn convert_password(password: &str) -> Result<MaxBytes<32>, Error> {
     bytes
         .try_into()
         .map_err(|_| InputError::PasswordTooLong { limit: 32, provided: bytes.len() }.into())
+}
+
+fn convert_diff_model<UiObject, BackendObject>(
+    diff_model: ModelRc<UiObject>,
+) -> Result<(Option<Vec<BackendObject>>, Vec<BackendObject>), ConversionError>
+where
+    UiObject: 'static,
+    BackendObject: for<'a> TryFromUi<&'a UiObject, Error = ConversionError>,
+{
+    let committed = diff_model.as_any().downcast_ref::<DiffModel<UiObject>>().map(|diff_model| diff_model.committed());
+    let committed = committed
+        .map(|committed| committed.iter().map(BackendObject::try_from_ui).collect::<Result<Vec<_>, _>>())
+        .transpose();
+    let desired = diff_model.iter().map(|range| BackendObject::try_from_ui(&range)).collect::<Result<Vec<_>, _>>();
+
+    Ok((committed?, desired?))
 }
