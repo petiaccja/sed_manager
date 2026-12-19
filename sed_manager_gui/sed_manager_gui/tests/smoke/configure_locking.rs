@@ -4,17 +4,21 @@
 //L-----------------------------------------------------------------------------
 
 use std::io::Write as _;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sed_async::SlintRuntime;
+use sed_async::{LocalRuntimeExt as _, SlintRuntime};
 use sed_manager::Host;
 use sed_manager_gui::app::App;
+use sed_manager_gui::application::create_application;
+use sed_manager_gui::command_::Command;
 use sed_manager_gui::toast::ToastQueue;
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
 use slint::ComponentHandle as _;
 use slint::platform::PointerEventButton::Left;
+use tracing::Span;
 
 use crate::driver::Driver;
 use crate::shared_steps::{
@@ -104,6 +108,85 @@ fn configure_locking_ranges() {
         assert_eq!(ui.accessible_value("locking-range-end-1").unwrap().as_deref(), Some("1000 KiB"));
 
         logout(&ui).await;
+    });
+}
+
+/// A copy of the above test, but for the refactored app.
+#[test]
+fn configure_locking_ranges_refactor() {
+    run_test(|| async {
+        let runtime = Rc::new(SlintRuntime);
+        let ui = ui::MainWindow::new().unwrap();
+        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
+        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
+        runtime.spawn_local(update_loop.run());
+
+        let ui = Driver::new(ui, Duration::from_secs(5));
+
+        scan_devices(&ui).await;
+        select_virtual_device(&ui, Ssc::OpalV2).await;
+        take_ownership(&ui).await;
+        activate_locking(&ui).await;
+        login_admin1(&ui).await;
+
+        // Toggle "Read locking enabled" of the first non-global range (index 0
+        // is the Global Range) and save the ranges.
+        let checkbox_id = "locking-range-read-lock-enabled-1";
+        ui.check_appearance(checkbox_id).await.unwrap();
+        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(false));
+        ui.invoke_default_action(checkbox_id).unwrap();
+
+        // Also move the range to an unaligned span. The UI should round the
+        // span down to the alignment granularity (8 on the virtual device),
+        // otherwise the device rejects the update.
+        // The sectors are 512 bytes, so 1000 and 2000 LBAs are displayed as
+        // 500 and 1000 KiB, whereas the unaligned values would be displayed as
+        // 500.5 and 1001.5 KiB.
+        ui.enter_text("locking-range-start-1", "1001").await.unwrap();
+        ui.enter_text("locking-range-end-1", "2003").await.unwrap();
+        assert_eq!(ui.accessible_value("locking-range-start-1").unwrap().as_deref(), Some("500 KiB"));
+        assert_eq!(ui.accessible_value("locking-range-end-1").unwrap().as_deref(), Some("1000 KiB"));
+
+        // Background commands started by the login may briefly make the session
+        // busy, which disables the button. The click is therefore invoked
+        // synchronously right after it's found enabled, as opposed to an
+        // asynchronous mouse click, during which it may get disabled again.
+        ui.check_enabled("save-ranges-submit").await.unwrap();
+        ui.invoke_default_action("save-ranges-submit").unwrap();
+        ui.check_appearance_toast("Locking ranges written to device").await.unwrap();
+
+        // The ranges are reloaded from the device after saving, so once there
+        // are no unsaved changes, the UI reflects the state of the device.
+        ui.check_condition("save-ranges-submit", |element| element.accessible_enabled() == Some(false))
+            .await
+            .unwrap();
+
+        // Reloading replaces the model, and the rows are recreated lazily.
+        ui.check_appearance(checkbox_id).await.unwrap();
+        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(true));
+        assert_eq!(ui.accessible_value("locking-range-start-1").unwrap().as_deref(), Some("500 KiB"));
+        assert_eq!(ui.accessible_value("locking-range-end-1").unwrap().as_deref(), Some("1000 KiB"));
+
+        // Erase the same range, and confirm it in the popup. Erasing is only
+        // possible when the range has no unsaved changes, which is the case
+        // after the reload.
+        ui.check_enabled("locking-range-erase-1").await.unwrap();
+        ui.invoke_default_action("locking-range-erase-1").unwrap();
+        ui.check_enabled("confirm-popup-submit").await.unwrap();
+        ui.invoke_default_action("confirm-popup-submit").unwrap();
+        ui.check_appearance_toast("Locking range erased").await.unwrap();
+        ui.check_disappearance("confirm-popup-submit").await.unwrap();
+
+        // Erasing only replaces the range's media encryption key, the range's
+        // settings must stay the same.
+        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(true));
+        assert_eq!(ui.accessible_value("locking-range-start-1").unwrap().as_deref(), Some("500 KiB"));
+        assert_eq!(ui.accessible_value("locking-range-end-1").unwrap().as_deref(), Some("1000 KiB"));
+
+        logout(&ui).await;
+
+        command_tx.send((Span::none(), Command::Close)).await.unwrap();
+        command_task.await.unwrap();
     });
 }
 
