@@ -3,7 +3,7 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-use sed_manager::{Device, Error as SedError, LockingConfigSession};
+use sed_manager::{Device, Error as SedError, LockingConfigSession, LockingRangePlanError};
 use sed_packet::MaxBytes;
 use sed_spec::objects::{AuthorityRef, LockingRange};
 use tracing::instrument;
@@ -85,9 +85,15 @@ pub async fn commit_locking_ranges(
             ctx.update_general(|ctx| toast_success(ctx, COMMIT_LOCKING_RANGES_SUCCESS, "")).await;
         }
         Err(err) => {
-            // Do NOT refresh the locking ranges when the user entered invalid values. They'd lose
-            // their changes.
-            if !matches!(err, Error::Sed(SedError::LockingRangeUpdateRejected(_))) {
+            let refresh_locking_ranges = match &err {
+                Error::Sed(SedError::LockingRangeUpdateRejected(plan_err)) => match plan_err {
+                    LockingRangePlanError::CurrentNotMatchingExpected { .. } => true, // Ranges are already stale.
+                    LockingRangePlanError::NotOnDevice { .. } => true,                // We have invalid range UIDs.
+                    _ => false, // The user entered something incorrect -> keep their changes so they can refine.
+                },
+                _ => true, // We no longer know the exact state of the ranges.
+            };
+            if refresh_locking_ranges {
                 let command = Command::session(ctx.path(), async |ctx| get_locking_ranges(ctx, true).await);
                 ctx.update_general(|ctx| ctx.enqueue(command)).await;
             }
