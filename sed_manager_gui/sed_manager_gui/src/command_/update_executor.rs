@@ -36,11 +36,11 @@ impl UpdateExecutor {
         }
     }
 
-    pub fn model(&self) -> Rc<RefCell<AssociativeModel<PathBuf, ui::Device>>> {
+    pub fn device_list(&self) -> Rc<RefCell<AssociativeModel<PathBuf, ui::Device>>> {
         self.device_list.clone()
     }
 
-    pub fn sorted_model(&self) -> ModelRc<ui::Device> {
+    pub fn sorted_device_list_model(&self) -> ModelRc<ui::Device> {
         fn key(identity: &ui::Identity) -> (bool, &SharedString, &SharedString) {
             (!identity.security_commands, &identity.name, &identity.serial)
         }
