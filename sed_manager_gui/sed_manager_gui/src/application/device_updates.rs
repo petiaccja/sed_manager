@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use sed_manager::DeviceSpec;
 
+use sed_manager::{Alignment, Geometry};
 use sed_manager_gui_slint as ui;
 use sed_packet::com_id::{ComId, ComIdExt};
 use sed_packet::com_id_request::ComIdState;
@@ -118,6 +119,16 @@ pub fn set_discovery_status(mut ctx: DeviceUpdateContext<'_>, status: ui::Status
 //------------------------------------------------------------------------------
 // Locking ranges
 //------------------------------------------------------------------------------
+
+#[instrument(skip(ctx))]
+pub fn set_geometry(mut ctx: DeviceUpdateContext<'_>, geometry: Geometry) {
+    ctx.device().geometry = (&geometry).into_ui();
+}
+
+#[instrument(skip(ctx))]
+pub fn set_alignment(mut ctx: DeviceUpdateContext<'_>, alignment: Alignment) {
+    ctx.device().alignment = (&alignment).into_ui();
+}
 
 #[instrument(skip(ctx))]
 pub fn set_locking_ranges(mut ctx: DeviceUpdateContext<'_>, locking_ranges: Vec<LockingRange>) {

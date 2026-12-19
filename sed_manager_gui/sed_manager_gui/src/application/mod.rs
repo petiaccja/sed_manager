@@ -11,12 +11,14 @@ use sed_async::LocalRuntime;
 use sed_manager::{Host, LockingConfigSession, SetupSession};
 use sed_manager_gui_slint as ui;
 use sed_packet::MaxBytes;
-use sed_spec::objects::{AuthorityRef, SecurityProviderRef};
+use sed_spec::objects::{AuthorityRef, LockingRangeRef, SecurityProviderRef};
 use slint::{ComponentHandle, Model as _, ModelRc};
 use tracing::{Span, info_span, warn};
 
 use crate::algorithm::sector_lib;
-use crate::application::locking_session_commands::{COMMIT_LOCKING_RANGES_FAIL, LOGIN_FAIL, LOGOUT_FAIL};
+use crate::application::locking_session_commands::{
+    COMMIT_LOCKING_RANGES_FAIL, ERASE_LOCKING_RANGE_FAIL, LOGIN_FAIL, LOGOUT_FAIL,
+};
 use crate::application::setup_session_commands::{
     ACTIVATE_SECONDARY_SP_FAIL, CHANGE_PASSWORD_FAIL, LIST_ADMIN_AUTHORITIES_FAIL, LIST_SECONDARY_SP_AUTHORITIES_FAIL,
     REVERT_DEVICE_FAIL, TAKE_OWNERSHIP_FAIL,
@@ -31,7 +33,7 @@ use crate::{
     application::{
         device_list_commands::{close_device, scan_devices},
         general_updates::toast_error,
-        locking_session_commands::{commit_locking_ranges, login, logout},
+        locking_session_commands::{commit_locking_ranges, erase_locking_range, login, logout},
         setup_session_commands::{
             activate_secondary_sp, change_password, list_admin_authorities, list_secondary_sp_authorities,
             revert_device, take_ownership,
@@ -284,6 +286,20 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
                 let (committed, desired) = convert_diff_model(device.locking_sp.locking_ranges.clone())?;
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
                     commit_locking_ranges(ctx, committed, desired).await
+                }))
+            });
+        });
+    }
+
+    {
+        let dispatcher = dispatcher.clone();
+        main_window.on_erase_locking_range(move |path, locking_range| {
+            let _span = info_span!("on_erase_locking_range", %path).entered();
+            let path = PathBuf::from(String::from(path));
+            dispatcher.dispatch(ERASE_LOCKING_RANGE_FAIL, || {
+                let locking_range = LockingRangeRef::try_from_ui(&locking_range)?;
+                Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
+                    erase_locking_range(ctx, locking_range).await
                 }))
             });
         });

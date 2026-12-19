@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use sed_async::LocalRuntimeExt as _;
+use sed_manager::Geometry;
 use sed_manager_gui_slint as ui;
 use sed_spec::methods::Properties;
 use sed_tper::PropertiesChanged;
@@ -15,7 +16,7 @@ use tracing::{Instrument as _, info_span, instrument};
 
 use crate::application::device_list_updates::{add_device, remove_device};
 use crate::application::device_updates::{
-    set_identity, set_protocol_properties, set_security_providers, set_stack_state, set_status,
+    set_geometry, set_identity, set_protocol_properties, set_security_providers, set_stack_state, set_status,
 };
 use crate::application::general_updates::{toast_error, toast_warning};
 use crate::application::setup_session_commands::get_features;
@@ -86,10 +87,15 @@ pub async fn close_device(mut ctx: DeviceListContext<'_>, path: PathBuf) {
 
 async fn open_device(ctx: &mut DeviceListContext<'_>, path: PathBuf) {
     // Try to open the device.
-    let (executor, status, identity, spec, com_id, com_id_ext, capabilities, properties_changed) =
+    let (executor, status, identity, spec, geometry, com_id, com_id_ext, capabilities, properties_changed) =
         match ctx.host().open_device(&path, ctx.runtime()).await {
             Ok(device) => {
                 let identity = (&*device.storage_device()).into_ui();
+                // Without a known geometry, the sectors are displayed as LBAs and the capacity is unbounded.
+                let geometry = device
+                    .geometry()
+                    .await
+                    .unwrap_or(Geometry { logical_sector_size: 0, logical_sector_count: 1u64 << 62 });
                 let spec = device.spec().ok().cloned();
                 let com_id = device.com_id().ok();
                 let com_id_ext = device.com_id_ext().ok();
@@ -97,11 +103,21 @@ async fn open_device(ctx: &mut DeviceListContext<'_>, path: PathBuf) {
                 let properties_changed = device.properties_changed().ok();
                 let executor = Some(DeviceExecutor::new(ctx.runtime(), path.clone(), device, ctx.update_tx()));
                 let status = ui::Status { outcome: ui::Outcome::Success, ..Default::default() };
-                (executor, status, Some(identity), spec, com_id, com_id_ext, capabilities, properties_changed)
+                (
+                    executor,
+                    status,
+                    Some(identity),
+                    spec,
+                    Some(geometry),
+                    com_id,
+                    com_id_ext,
+                    capabilities,
+                    properties_changed,
+                )
             }
             Err(err) => {
                 let status = ui::Status { message: err.to_shared_string(), outcome: ui::Outcome::Error };
-                (None, status, None, None, None, None, None, None)
+                (None, status, None, None, None, None, None, None, None)
             }
         };
 
@@ -112,6 +128,9 @@ async fn open_device(ctx: &mut DeviceListContext<'_>, path: PathBuf) {
     ctx.update_device(&path, |ctx| set_status(ctx, status)).await;
     if let Some(identity) = identity {
         ctx.update_device(&path, move |ctx| set_identity(ctx, identity)).await;
+        if let Some(geometry) = geometry {
+            ctx.update_device(&path, move |ctx| set_geometry(ctx, geometry)).await;
+        }
         ctx.update_device(&path, set_security_providers).await;
         ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path3, discover))).await;
         ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path5, async |ctx| get_stack_state(ctx, true).await)))
