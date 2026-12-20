@@ -3,12 +3,11 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-use std::convert::identity;
 use std::io::Write as _;
 
 use rstest::rstest;
 use sed_manager_gui::application::locking_session_commands::{
-    CHANGE_LOCKING_PASSWORD_SUCCESS, COMMIT_AUTHORITIES_SUCCESS, COMMIT_LOCKING_RANGES_FAIL,
+    CHANGE_LOCKING_PASSWORD_SUCCESS, COMMIT_AUTHORITIES_FAIL, COMMIT_AUTHORITIES_SUCCESS, COMMIT_LOCKING_RANGES_FAIL,
     COMMIT_LOCKING_RANGES_SUCCESS, COMMIT_MBR_CONTROL_SUCCESS, ERASE_LOCKING_RANGE_SUCCESS,
 };
 use sed_manager_gui_slint as ui;
@@ -141,37 +140,28 @@ fn set_authority_parameters() {
         // Switch to the "Authorities" tab.
         ui.single_click_by_label("Authorities", Left).await.unwrap();
 
-        // Enable User1, which is disabled by default.
-        let checkbox_id = "authority-enabled-User1";
-        ui.check_appearance(checkbox_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(false));
+        // User1 is disabled by default, and there are no pending changes.
+        check_authority_parameters(ui, "User1", Some(""), Some(false)).await;
         assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
         assert_eq!(ui.accessible_enabled("discard-authorities-submit").unwrap(), Some(false));
 
         // Discard the changes and see if they were restored.
-        ui.invoke_default_action(checkbox_id).unwrap();
-        ui.check_enabled("discard-authorities-submit").await.unwrap();
-        ui.invoke_default_action("discard-authorities-submit").unwrap();
-        ui.check_appearance(checkbox_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(false));
+        set_authority_parameters_(ui, "User1", Some("Discarded"), Some(true)).await;
+        discard_authorities(ui).await;
+        check_authority_parameters(ui, "User1", Some(""), Some(false)).await;
         assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
         assert_eq!(ui.accessible_enabled("discard-authorities-submit").unwrap(), Some(false));
 
-        // Change it again, this time for real.
-        ui.invoke_default_action(checkbox_id).unwrap();
+        // Change them again, this time for real.
+        set_authority_parameters_(ui, "User1", Some("Alice"), Some(true)).await;
+        commit_authorities(ui, true).await;
 
-        // Commit the authorities.
-        ui.check_enabled("save-authorities-submit").await.unwrap();
-        ui.invoke_default_action("save-authorities-submit").unwrap();
-        ui.check_appearance_toast(COMMIT_AUTHORITIES_SUCCESS).await.unwrap();
-
-        // Check if the parameters of the authorities are as we set it after they were reloaded.
+        // Check if the parameters of the authorities are as we set them after they were reloaded.
         ui.check_condition("save-authorities-submit", |element| element.accessible_enabled() == Some(false))
             .await
             .unwrap();
         ui.check_appearance("logout-submit").await.unwrap();
-        ui.check_appearance(checkbox_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(true));
+        check_authority_parameters(ui, "User1", Some("Alice"), Some(true)).await;
 
         logout(ui).await;
 
@@ -462,6 +452,7 @@ async fn commit_locking_ranges(ui: &Driver<ui::MainWindow>, expect_success: bool
     }
 }
 
+#[expect(clippy::too_many_arguments)]
 async fn set_locking_range_parameters_(
     ui: &Driver<ui::MainWindow>,
     range_idx: usize,
@@ -479,7 +470,7 @@ async fn set_locking_range_parameters_(
         read_locked.map(|value| (format!("locking-range-read-locked-{range_idx}"), value)),
         write_locked.map(|value| (format!("locking-range-write-locked-{range_idx}"), value)),
     ];
-    for (accessible_id, value) in checkboxes.into_iter().filter_map(identity) {
+    for (accessible_id, value) in checkboxes.into_iter().flatten() {
         set_checkbox(ui, &accessible_id, value);
     }
 
@@ -487,11 +478,12 @@ async fn set_locking_range_parameters_(
         start.map(|value| (format!("locking-range-start-{range_idx}"), value)),
         end.map(|value| (format!("locking-range-end-{range_idx}"), value)),
     ];
-    for (accessible_id, value) in textboxes.into_iter().filter_map(identity) {
+    for (accessible_id, value) in textboxes.into_iter().flatten() {
         ui.enter_text(&accessible_id, value).await.unwrap();
     }
 }
 
+#[expect(clippy::too_many_arguments)]
 async fn check_locking_range_parameters(
     ui: &Driver<ui::MainWindow>,
     range_idx: usize,
@@ -509,7 +501,7 @@ async fn check_locking_range_parameters(
         read_locked.map(|value| (format!("locking-range-read-locked-{range_idx}"), value)),
         write_locked.map(|value| (format!("locking-range-write-locked-{range_idx}"), value)),
     ];
-    for (accessible_id, value) in checkboxes.into_iter().filter_map(identity) {
+    for (accessible_id, value) in checkboxes.into_iter().flatten() {
         assert_eq!(ui.accessible_checked(&accessible_id).unwrap(), Some(value));
     }
 
@@ -517,7 +509,53 @@ async fn check_locking_range_parameters(
         start.map(|value| (format!("locking-range-start-{range_idx}"), value)),
         end.map(|value| (format!("locking-range-end-{range_idx}"), value)),
     ];
-    for (accessible_id, value) in textboxes.into_iter().filter_map(identity) {
+    for (accessible_id, value) in textboxes.into_iter().flatten() {
+        assert_eq!(ui.accessible_value(&accessible_id).unwrap().as_deref(), Some(value));
+    }
+}
+
+async fn commit_authorities(ui: &Driver<ui::MainWindow>, expect_success: bool) {
+    ui.check_enabled("save-authorities-submit").await.unwrap();
+    ui.invoke_default_action("save-authorities-submit").unwrap();
+    if expect_success {
+        ui.check_appearance_toast(COMMIT_AUTHORITIES_SUCCESS).await.unwrap();
+    } else {
+        ui.check_appearance_toast(COMMIT_AUTHORITIES_FAIL).await.unwrap();
+    }
+}
+
+async fn discard_authorities(ui: &Driver<ui::MainWindow>) {
+    ui.check_enabled("discard-authorities-submit").await.unwrap();
+    ui.invoke_default_action("discard-authorities-submit").unwrap();
+}
+
+async fn set_authority_parameters_(
+    ui: &Driver<ui::MainWindow>,
+    authority: &str,
+    common_name: Option<&str>,
+    enabled: Option<bool>,
+) {
+    ui.check_appearance(&format!("authority-enabled-{authority}")).await.unwrap();
+    if let Some(value) = enabled {
+        set_checkbox(ui, &format!("authority-enabled-{authority}"), value);
+    }
+    if let Some(value) = common_name {
+        ui.enter_text(&format!("authority-common-name-{authority}"), value).await.unwrap();
+    }
+}
+
+async fn check_authority_parameters(
+    ui: &Driver<ui::MainWindow>,
+    authority: &str,
+    common_name: Option<&str>,
+    enabled: Option<bool>,
+) {
+    ui.check_appearance(&format!("authority-enabled-{authority}")).await.unwrap();
+    if let Some(value) = enabled {
+        assert_eq!(ui.accessible_checked(&format!("authority-enabled-{authority}")).unwrap(), Some(value));
+    }
+    if let Some(value) = common_name {
+        let accessible_id = format!("authority-common-name-{authority}");
         assert_eq!(ui.accessible_value(&accessible_id).unwrap().as_deref(), Some(value));
     }
 }
