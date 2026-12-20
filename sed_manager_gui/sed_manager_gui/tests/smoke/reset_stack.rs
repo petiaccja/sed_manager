@@ -35,14 +35,14 @@ fn reset_stack(#[case] ssc: Ssc) {
 
         scan_devices(&ui).await;
         select_virtual_device(&ui, ssc).await;
-        click_reset_stack(&ui).await;
+        reset_stack_(&ui).await;
 
         command_tx.send((Span::none(), Command::Close)).await.unwrap();
         command_task.await.unwrap();
     });
 }
 
-async fn click_reset_stack(ui: &Driver<ui::MainWindow>) {
+async fn reset_stack_(ui: &Driver<ui::MainWindow>) {
     ui.check_enabled("activity-reset-stack").await.unwrap();
     ui.invoke_default_action("activity-reset-stack").unwrap();
     ui.check_appearance_toast("Stack has been reset").await.unwrap();

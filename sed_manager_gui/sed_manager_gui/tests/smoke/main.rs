@@ -10,4 +10,5 @@ mod driver;
 mod element_handle_ext;
 mod reset_stack;
 mod shared_steps;
+mod test_application;
 mod test_utils;
