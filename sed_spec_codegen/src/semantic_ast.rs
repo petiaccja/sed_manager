@@ -333,10 +333,10 @@ fn single_uids(table: &schema_ast::Table) -> BTreeMap<String, u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     use googletest::prelude::*;
     use rstest::rstest;
+
+    use super::*;
 
     fn uid(name: &str, value: u64) -> UidSingleEntry {
         UidSingleEntry { name: name.to_owned(), value }

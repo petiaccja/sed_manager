@@ -5,9 +5,7 @@
 
 use std::rc::Rc;
 
-use sed_manager::DeviceSpec;
-
-use sed_manager::{Alignment, Geometry};
+use sed_manager::{Alignment, DeviceSpec, Geometry};
 use sed_manager_gui_slint as ui;
 use sed_packet::com_id::{ComId, ComIdExt};
 use sed_packet::com_id_request::ComIdState;

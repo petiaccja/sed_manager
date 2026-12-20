@@ -4,10 +4,8 @@
 //L-----------------------------------------------------------------------------
 
 use sed_packet::MaxBytes;
-use sed_spec::{
-    ssc::Ssc,
-    uid_registry::{core, data_store, enterprise, kpio, opal_2, opalite, psid, pyrite_2, ruby},
-};
+use sed_spec::ssc::Ssc;
+use sed_spec::uid_registry::{core, data_store, enterprise, kpio, opal_2, opalite, psid, pyrite_2, ruby};
 use serde_json::{Map, Value};
 
 pub const INITIAL_SID_PASSWORD: MaxBytes<32> = MaxBytes::from_array(*b"password");
@@ -84,10 +82,9 @@ fn resolve_single_path(path: &str, ssc: Ssc) -> Result<String, NameResolutionErr
 mod tests {
     use googletest::prelude::*;
     use rstest::rstest;
-    use serde_json::json;
-
     use sed_packet::Uid;
     use sed_spec::uid_registry::{self, data_store, opal_2, psid};
+    use serde_json::json;
 
     use super::{NameResolutionError, Ssc, resolve_paths};
 

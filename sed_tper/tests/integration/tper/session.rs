@@ -7,8 +7,7 @@ use std::sync::Arc;
 
 use googletest::assert_that;
 use googletest::matchers::*;
-use sed_async::Runtime;
-use sed_async::TokioRuntime;
+use sed_async::{Runtime, TokioRuntime};
 use sed_packet::com_id::ComIdExt;
 use sed_packet::discovery::LockingDescriptor;
 use sed_packet::token_stream::token::{Atom as _, MediumAtom};

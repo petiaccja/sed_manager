@@ -3,10 +3,9 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
+use sed_manager_gui_slint as ui;
 use slint::ToSharedString as _;
 use tracing::instrument;
-
-use sed_manager_gui_slint as ui;
 
 use crate::application::device_updates::{
     set_discovery, set_discovery_status, set_secondary_session_active, set_stack_state,

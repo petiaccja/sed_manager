@@ -103,7 +103,8 @@ fn default_value_one<T: From<u8>>() -> T {
 
 #[cfg(test)]
 mod tests {
-    use googletest::{assert_that, matchers::*};
+    use googletest::assert_that;
+    use googletest::matchers::*;
 
     use super::*;
 

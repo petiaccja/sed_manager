@@ -5,13 +5,12 @@
 
 use std::any::Any;
 
-use sed_spec::{
-    objects::{
-        AccessControl, Ace, Authority, CPin, KAes128, KAes256, LockingInfoExt, LockingRange, MbrControl,
-        SecurityProviderRef, TableDesc,
-    },
-    uid_registry::{core::shared::table, enterprise, opal_2},
+use sed_spec::objects::{
+    AccessControl, Ace, Authority, CPin, KAes128, KAes256, LockingInfoExt, LockingRange, MbrControl,
+    SecurityProviderRef, TableDesc,
 };
+use sed_spec::uid_registry::core::shared::table;
+use sed_spec::uid_registry::{enterprise, opal_2};
 
 use crate::tper::security_provider::{SecurityProvider, Table};
 

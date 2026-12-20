@@ -97,9 +97,10 @@ impl AuthorityKind {
 
 impl From<AuthorityRef> for AuthorityKind {
     fn from(value: AuthorityRef) -> Self {
+        use core::shared::authority::{ANYBODY, SID};
+
         use common::admin::authority::ADMIN as ADMIN_SP_ADMIN;
         use common::locking::authority::{ADMIN as SECONDARY_SP_ADMIN, USER};
-        use core::shared::authority::{ANYBODY, SID};
         use enterprise::locking::authority::{BAND_MASTER, ERASE_MASTER};
         use psid::admin::authority::PSID;
 
@@ -120,9 +121,10 @@ impl From<AuthorityRef> for AuthorityKind {
 
 impl From<AuthorityKind> for AuthorityRef {
     fn from(value: AuthorityKind) -> Self {
+        use core::shared::authority::{ANYBODY, SID};
+
         use common::admin::authority::ADMIN as ADMIN_SP_ADMIN;
         use common::locking::authority::{ADMIN as SECONDARY_SP_ADMIN, USER};
-        use core::shared::authority::{ANYBODY, SID};
         use enterprise::locking::authority::{BAND_MASTER, ERASE_MASTER};
         use psid::admin::authority::PSID;
 
@@ -157,8 +159,9 @@ impl TryFrom<AuthorityRef> for AuthorityClass {
     type Error = ();
 
     fn try_from(value: AuthorityRef) -> Result<Self, Self::Error> {
-        use common::locking::authority::USERS;
         use core::shared::authority::ADMINS;
+
+        use common::locking::authority::USERS;
         use enterprise::locking::authority::BAND_MASTERS;
 
         match value {
@@ -172,8 +175,9 @@ impl TryFrom<AuthorityRef> for AuthorityClass {
 
 impl From<AuthorityClass> for AuthorityRef {
     fn from(value: AuthorityClass) -> Self {
-        use common::locking::authority::USERS;
         use core::shared::authority::ADMINS;
+
+        use common::locking::authority::USERS;
         use enterprise::locking::authority::BAND_MASTERS;
 
         match value {

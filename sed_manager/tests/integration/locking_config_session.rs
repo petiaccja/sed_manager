@@ -14,8 +14,7 @@ use sed_manager::{Alignment, DeviceSpec, Error, LockingConfigSession, LockingRan
 use sed_packet::MaxBytes;
 use sed_packet::com_id::ComIdExt;
 use sed_spec::ace_expr;
-use sed_spec::objects::CPinRef;
-use sed_spec::objects::{Authority, AuthorityRef, LockingRange, LockingRangeRef, MbrControl, MediaKeyRef};
+use sed_spec::objects::{Authority, AuthorityRef, CPinRef, LockingRange, LockingRangeRef, MbrControl, MediaKeyRef};
 use sed_spec::ssc::Ssc;
 use sed_spec::ssc::Ssc::Enterprise;
 use sed_spec::uid_registry::common::locking;

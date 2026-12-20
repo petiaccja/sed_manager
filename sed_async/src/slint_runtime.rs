@@ -77,10 +77,8 @@ mod tests {
     use googletest::assert_that;
     use googletest::matchers::*;
 
-    use crate::runtime::TimeoutError;
-    use crate::runtime::{RuntimeExt as _, TimerExt as _};
-
     use super::*;
+    use crate::runtime::{RuntimeExt as _, TimeoutError, TimerExt as _};
 
     static EVENT_LOOP_INITIALIZED: OnceLock<std::thread::JoinHandle<()>> = OnceLock::new();
 

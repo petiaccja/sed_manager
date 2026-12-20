@@ -11,23 +11,17 @@ use sed_packet::MaxBytes;
 use sed_spec::objects::{Authority, AuthorityRef, LockingRange, LockingRangeRef, MbrControl};
 use tracing::instrument;
 
+use crate::Error;
 use crate::application::cancellation::CancelToken;
-use crate::application::general_updates::toast_info;
-use crate::error::FileError;
-
-use crate::{
-    Error,
-    application::{
-        device_updates::{
-            set_alignment, set_locking_ranges, set_mbr, set_mbr_write_progress, set_secondary_sp_authorities,
-        },
-        general_updates::{toast_error, toast_success, toast_warning},
-        tper_commands::reset_stack,
-    },
-    command::{Command, SessionContext},
-    session::Session,
-    ui_conv::MbrDesc,
+use crate::application::device_updates::{
+    set_alignment, set_locking_ranges, set_mbr, set_mbr_write_progress, set_secondary_sp_authorities,
 };
+use crate::application::general_updates::{toast_error, toast_info, toast_success, toast_warning};
+use crate::application::tper_commands::reset_stack;
+use crate::command::{Command, SessionContext};
+use crate::error::FileError;
+use crate::session::Session;
+use crate::ui_conv::MbrDesc;
 
 pub const LOGIN_FAIL: &str = "Login failed";
 pub const LOGOUT_FAIL: &str = "Logout failed";
