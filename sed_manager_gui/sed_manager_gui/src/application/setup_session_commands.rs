@@ -20,6 +20,7 @@ use crate::application::device_updates::{set_admin_authorities, set_features, se
 use crate::application::general_updates::{toast_error, toast_success};
 use crate::application::tper_commands::discover;
 use crate::command_::{Command, SessionContext};
+use crate::session::Session;
 use crate::ui_conv::IntoUi as _;
 
 pub const TAKE_OWNERSHIP_SUCCESS: &str = "Taken ownership";
@@ -36,13 +37,19 @@ pub const REVERT_DEVICE_SUCCESS: &str = "Reverted device successfully";
 pub const REVERT_DEVICE_FAIL: &str = "Reverting device failed";
 
 #[instrument(skip(ctx))]
-pub async fn get_features(mut ctx: SessionContext<'_, SetupSession>) {
+pub async fn get_features(mut ctx: SessionContext<'_, Session>) {
     use Ssc::*;
 
+    // The setup session is deliberately not acquired through the context. Some
+    // devices claim to support an SSC, but their static ComID is never issued
+    // or associated, and they don't answer packetized traffic. Opening a
+    // session on them would only wait for a timeout, and block the session
+    // lane (and thus closing the device) in the meantime.
     let (device, session) = ctx.device_and_session();
     let com_id_state = device.query_com_id_state().await.unwrap_or(ComIdState::Inactive);
     let psid_supported = if matches!(com_id_state, ComIdState::Issued | ComIdState::Associated)
         && let Ok(session) = session
+        && let Ok(session) = session.start_setup_session(device).await
     {
         session.is_psid_supported().await.unwrap_or(false)
     } else {
