@@ -72,7 +72,7 @@ pub async fn activate_locking(ui: &Driver<ui::MainWindow>) {
     ui.check_disappearance("activate-locking-password").await.unwrap();
 }
 
-pub async fn revert_admin_sp(ui: Driver<ui::MainWindow>) {
+pub async fn revert_admin_sp(ui: &Driver<ui::MainWindow>) {
     // Switch to the "Revert device" activity again, select "Everything" as the scope, and
     // revert the whole device back to its factory state.
     ui.single_click("activity-revert-device", Left).await.unwrap();

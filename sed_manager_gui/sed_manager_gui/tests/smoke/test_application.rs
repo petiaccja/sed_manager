@@ -1,3 +1,8 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
 use std::{rc::Rc, time::Duration};
 
 use sed_async::{JoinHandle, LocalRuntimeExt as _, SlintRuntime};

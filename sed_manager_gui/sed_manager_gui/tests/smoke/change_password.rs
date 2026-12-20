@@ -24,14 +24,14 @@ fn change_password(#[case] ssc: Ssc) {
         let app = TestApplication::new();
         let ui = app.driver();
 
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, ssc).await;
-        select_action_change_password(&ui).await;
-        select_authority(&ui, "SID").await;
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        select_action_change_password(ui).await;
+        select_authority(ui, "SID").await;
         let initial_sid_password = INITIAL_SID_PASSWORD;
         let initial_sid_password = str::from_utf8(&initial_sid_password).unwrap();
-        enter_matching_password(&ui, &initial_sid_password, &NEW_PASSWORD).await;
-        submit_change_password(&ui, true).await;
+        enter_matching_password(ui, initial_sid_password, NEW_PASSWORD).await;
+        submit_change_password(ui, true).await;
 
         app.close().await;
     });
@@ -44,12 +44,12 @@ fn change_password_wrong_password(#[case] ssc: Ssc) {
         let app = TestApplication::new();
         let ui = app.driver();
 
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, ssc).await;
-        select_action_change_password(&ui).await;
-        select_authority(&ui, "SID").await;
-        enter_matching_password(&ui, "mhdsfgbesrhjgv", NEW_PASSWORD).await;
-        submit_change_password(&ui, false).await;
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        select_action_change_password(ui).await;
+        select_authority(ui, "SID").await;
+        enter_matching_password(ui, "mhdsfgbesrhjgv", NEW_PASSWORD).await;
+        submit_change_password(ui, false).await;
 
         app.close().await;
     });
@@ -62,14 +62,14 @@ fn change_password_too_long(#[case] ssc: Ssc) {
         let app = TestApplication::new();
         let ui = app.driver();
 
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, ssc).await;
-        select_action_change_password(&ui).await;
-        select_authority(&ui, "SID").await;
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        select_action_change_password(ui).await;
+        select_authority(ui, "SID").await;
         let initial_sid_password = INITIAL_SID_PASSWORD;
         let initial_sid_password = str::from_utf8(&initial_sid_password).unwrap();
-        enter_matching_password(&ui, initial_sid_password, "736458734587345872648238256846587345782426348265").await;
-        submit_change_password(&ui, false).await;
+        enter_matching_password(ui, initial_sid_password, "736458734587345872648238256846587345782426348265").await;
+        submit_change_password(ui, false).await;
 
         app.close().await;
     });

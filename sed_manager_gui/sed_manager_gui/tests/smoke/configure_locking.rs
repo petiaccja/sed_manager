@@ -4,47 +4,34 @@
 //L-----------------------------------------------------------------------------
 
 use std::io::Write as _;
-use std::rc::Rc;
-use std::time::Duration;
 
 use rstest::rstest;
-use sed_async::{LocalRuntimeExt as _, SlintRuntime};
-use sed_manager::Host;
-use sed_manager_gui::application::create_application;
 use sed_manager_gui::application::locking_session_commands::{
     CHANGE_LOCKING_PASSWORD_SUCCESS, COMMIT_AUTHORITIES_SUCCESS, COMMIT_LOCKING_RANGES_FAIL,
     COMMIT_LOCKING_RANGES_SUCCESS, COMMIT_MBR_CONTROL_SUCCESS, ERASE_LOCKING_RANGE_SUCCESS,
 };
-use sed_manager_gui::command::Command;
-use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
-use slint::ComponentHandle as _;
 use slint::platform::PointerEventButton::Left;
-use tracing::Span;
 
 use crate::driver::Driver;
 use crate::shared_steps::{
     TEST_PASSWORD, USER1_PASSWORD, activate_locking, scan_devices, select_virtual_device, take_ownership,
 };
+use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
 #[rstest]
 #[case::opal_2(Ssc::OpalV2)]
 fn set_locking_range_parameters(#[case] ssc: Ssc) {
     run_test(move || async move {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
-
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, ssc).await;
-        take_ownership(&ui).await;
-        activate_locking(&ui).await;
-        login_admin1(&ui).await;
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_admin1(ui).await;
 
         // Toggle range locking parameters.
         let locking_param_ids = [
@@ -85,10 +72,9 @@ fn set_locking_range_parameters(#[case] ssc: Ssc) {
         assert_eq!(ui.accessible_value("locking-range-start-1").unwrap().as_deref(), Some("500 KiB"));
         assert_eq!(ui.accessible_value("locking-range-end-1").unwrap().as_deref(), Some("1000 KiB"));
 
-        logout(&ui).await;
+        logout(ui).await;
 
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
 }
 
@@ -96,19 +82,14 @@ fn set_locking_range_parameters(#[case] ssc: Ssc) {
 #[case::opal_2(Ssc::OpalV2)]
 fn set_locking_range_parameters_invalid(#[case] ssc: Ssc) {
     run_test(move || async move {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
-
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, ssc).await;
-        take_ownership(&ui).await;
-        activate_locking(&ui).await;
-        login_admin1(&ui).await;
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_admin1(ui).await;
 
         // Move the range to unaligned LBAs.
         ui.check_appearance("locking-range-start-1").await.unwrap();
@@ -131,10 +112,9 @@ fn set_locking_range_parameters_invalid(#[case] ssc: Ssc) {
         assert_eq!(ui.accessible_value("locking-range-start-1").unwrap().as_deref(), Some("200 KiB"));
         assert_eq!(ui.accessible_value("locking-range-end-1").unwrap().as_deref(), Some("100 KiB"));
 
-        logout(&ui).await;
+        logout(ui).await;
 
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
 }
 
@@ -142,19 +122,14 @@ fn set_locking_range_parameters_invalid(#[case] ssc: Ssc) {
 #[case::opal_2(Ssc::OpalV2)]
 fn erase_locking_range(#[case] ssc: Ssc) {
     run_test(move || async move {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
-
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, ssc).await;
-        take_ownership(&ui).await;
-        activate_locking(&ui).await;
-        login_admin1(&ui).await;
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_admin1(ui).await;
 
         // Erase the global range.
         ui.check_enabled("locking-range-erase-0").await.unwrap();
@@ -164,29 +139,23 @@ fn erase_locking_range(#[case] ssc: Ssc) {
         ui.check_appearance_toast(ERASE_LOCKING_RANGE_SUCCESS).await.unwrap();
         ui.check_disappearance("confirm-popup-submit").await.unwrap();
 
-        logout(&ui).await;
+        logout(ui).await;
 
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
 }
 
 #[test]
 fn set_authority_parameters() {
     run_test(|| async {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
-
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, Ssc::OpalV2).await;
-        take_ownership(&ui).await;
-        activate_locking(&ui).await;
-        login_admin1(&ui).await;
+        scan_devices(ui).await;
+        select_virtual_device(ui, Ssc::OpalV2).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_admin1(ui).await;
 
         // Switch to the "Authorities" tab.
         ui.single_click_by_label("Authorities", Left).await.unwrap();
@@ -223,29 +192,23 @@ fn set_authority_parameters() {
         ui.check_appearance(checkbox_id).await.unwrap();
         assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(true));
 
-        logout(&ui).await;
+        logout(ui).await;
 
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
 }
 
 #[test]
 fn change_password() {
     run_test(|| async {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
-
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, Ssc::OpalV2).await;
-        take_ownership(&ui).await;
-        activate_locking(&ui).await;
-        login_admin1(&ui).await;
+        scan_devices(ui).await;
+        select_virtual_device(ui, Ssc::OpalV2).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_admin1(ui).await;
 
         // Switch to the "Authorities" tab
         ui.single_click_by_label("Authorities", Left).await.unwrap();
@@ -260,7 +223,7 @@ fn change_password() {
         ui.check_appearance_toast(CHANGE_LOCKING_PASSWORD_SUCCESS).await.unwrap();
         ui.check_disappearance("password-popup-submit").await.unwrap();
 
-        logout(&ui).await;
+        logout(ui).await;
 
         // Select "Admin1" authority for login
         ui.single_click("login-authority", Left).await.unwrap();
@@ -274,29 +237,23 @@ fn change_password() {
         ui.invoke_default_action("login-submit").unwrap();
         ui.check_appearance("logout-submit").await.unwrap();
 
-        logout(&ui).await;
+        logout(ui).await;
 
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
 }
 
 #[test]
 fn configure_mbr_control() {
     run_test(|| async {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
-
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, Ssc::OpalV2).await;
-        take_ownership(&ui).await;
-        activate_locking(&ui).await;
-        login_admin1(&ui).await;
+        scan_devices(ui).await;
+        select_virtual_device(ui, Ssc::OpalV2).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_admin1(ui).await;
 
         // Switch to the "Shadow MBR" tab and wait for controls to appear.
         ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
@@ -315,16 +272,15 @@ fn configure_mbr_control() {
 
         // Log out and back in, so that the MBR status is read from the device
         // in a fresh session.
-        logout(&ui).await;
-        login_admin1(&ui).await;
+        logout(ui).await;
+        login_admin1(ui).await;
         ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
         ui.check_enabled(switch_id).await.unwrap();
         assert_eq!(ui.accessible_checked(switch_id).unwrap(), Some(true));
 
-        logout(&ui).await;
+        logout(ui).await;
 
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
 }
 
@@ -343,19 +299,14 @@ fn upload_mbr() {
     let image_path = image_file.path().to_str().unwrap().to_owned();
 
     run_test(move || async move {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
-
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, Ssc::OpalV2).await;
-        take_ownership(&ui).await;
-        activate_locking(&ui).await;
-        login_admin1(&ui).await;
+        scan_devices(ui).await;
+        select_virtual_device(ui, Ssc::OpalV2).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_admin1(ui).await;
 
         // Switch to the "Shadow MBR" tab, and switch from the file picker to
         // the text field. The OS's file picker can't be driven by the test.
@@ -378,10 +329,9 @@ fn upload_mbr() {
             .await
             .unwrap();
 
-        logout(&ui).await;
+        logout(ui).await;
 
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
 
     drop(image_file);
@@ -408,19 +358,14 @@ fn cancel_mbr_upload() {
     let image_path = image_file.path().to_str().unwrap().to_owned();
 
     run_test(move || async move {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
-
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, Ssc::OpalV2).await;
-        take_ownership(&ui).await;
-        activate_locking(&ui).await;
-        login_admin1(&ui).await;
+        scan_devices(ui).await;
+        select_virtual_device(ui, Ssc::OpalV2).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_admin1(ui).await;
 
         ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
         ui.check_enabled("mbr-toggle-file-picker").await.unwrap();
@@ -434,7 +379,7 @@ fn cancel_mbr_upload() {
         let writer = spawn_fifo_writer(&fifo_path);
         ui.check_enabled("mbr-upload-submit").await.unwrap();
         ui.invoke_default_action("mbr-upload-submit").unwrap();
-        check_mbr_upload_button(&ui, "Cancel").await;
+        check_mbr_upload_button(ui, "Cancel").await;
         ui.invoke_default_action("mbr-upload-submit").unwrap();
 
         // Writing to the pipe unblocks the read, and the cancel request is
@@ -442,7 +387,7 @@ fn cancel_mbr_upload() {
         // before that, or the upload would finish successfully instead.
         writer.send(vec![0x5A; 4099]).unwrap();
         ui.check_appearance_toast("Cancelled writing MBR image").await.unwrap();
-        check_mbr_upload_button(&ui, "Upload").await;
+        check_mbr_upload_button(ui, "Upload").await;
         drop(writer);
 
         // Start uploading from the pipe again, but this time, close the pipe
@@ -451,11 +396,11 @@ fn cancel_mbr_upload() {
         let writer = spawn_fifo_writer(&fifo_path);
         ui.check_enabled("mbr-upload-submit").await.unwrap();
         ui.invoke_default_action("mbr-upload-submit").unwrap();
-        check_mbr_upload_button(&ui, "Cancel").await;
+        check_mbr_upload_button(ui, "Cancel").await;
         ui.invoke_default_action("mbr-upload-submit").unwrap();
         drop(writer);
         ui.check_appearance_toast("MBR image written").await.unwrap();
-        check_mbr_upload_button(&ui, "Upload").await;
+        check_mbr_upload_button(ui, "Upload").await;
 
         // The late cancel request must not cancel the next upload. Wait for the
         // previous toasts to go away, so that they can't be mistaken for the
@@ -466,12 +411,11 @@ fn cancel_mbr_upload() {
         ui.check_enabled("mbr-upload-submit").await.unwrap();
         ui.invoke_default_action("mbr-upload-submit").unwrap();
         ui.check_appearance_toast("MBR image written").await.unwrap();
-        check_mbr_upload_button(&ui, "Upload").await;
+        check_mbr_upload_button(ui, "Upload").await;
 
-        logout(&ui).await;
+        logout(ui).await;
 
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
 
     drop(image_file);
