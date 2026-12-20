@@ -18,7 +18,7 @@ use crate::application::device_list_updates::{add_device, remove_device};
 use crate::application::device_updates::{
     set_geometry, set_identity, set_protocol_properties, set_security_providers, set_stack_state, set_status,
 };
-use crate::application::general_updates::{toast_error, toast_success, toast_warning};
+use crate::application::general_updates::{set_scan_outcome, toast_error, toast_success, toast_warning};
 use crate::application::setup_session_commands::get_features;
 use crate::application::tper_commands::{discover, get_stack_state};
 use crate::command_::{Command, DeviceExecutor, DeviceListContext, Update, UpdateTx};
@@ -32,10 +32,13 @@ pub const SCAN_DEVICES_FAIL: &str = "Could not update device list";
 /// reported with a toast.
 #[instrument(skip(ctx))]
 pub async fn scan_devices(mut ctx: DeviceListContext<'_>, silent: bool) {
+    ctx.update_general(move |ctx| set_scan_outcome(ctx, ui::Outcome::Pending)).await;
+
     // Get a fresh list of device paths.
     let mut paths: HashSet<_> = match ctx.host().list_devices().await {
         Ok(paths) => paths.into_iter().collect(),
         Err(err) => {
+            ctx.update_general(move |ctx| set_scan_outcome(ctx, ui::Outcome::Error)).await;
             ctx.update_general(move |ctx| toast_error(ctx, SCAN_DEVICES_FAIL, err)).await;
             return;
         }
@@ -77,6 +80,7 @@ pub async fn scan_devices(mut ctx: DeviceListContext<'_>, silent: bool) {
         open_device(&mut ctx, path).instrument(span).await;
     }
 
+    ctx.update_general(move |ctx| set_scan_outcome(ctx, ui::Outcome::Success)).await;
     if !silent {
         ctx.update_general(|ctx| toast_success(ctx, SCAN_DEVICES_SUCCESS, "")).await;
     }
@@ -85,12 +89,14 @@ pub async fn scan_devices(mut ctx: DeviceListContext<'_>, silent: bool) {
 /// Close the device and remove it from the list.
 #[instrument(skip(ctx))]
 pub async fn close_device(mut ctx: DeviceListContext<'_>, path: PathBuf) {
+    ctx.update_general(move |ctx| set_scan_outcome(ctx, ui::Outcome::Pending)).await;
     if let Some(maybe_exec) = ctx.device_list().remove(&path) {
         if let Some(exec) = maybe_exec {
             exec.close().await;
         }
         ctx.update_device_list(|ctx| remove_device(ctx, path)).await;
     }
+    ctx.update_general(move |ctx| set_scan_outcome(ctx, ui::Outcome::Success)).await;
 }
 
 async fn open_device(ctx: &mut DeviceListContext<'_>, path: PathBuf) {

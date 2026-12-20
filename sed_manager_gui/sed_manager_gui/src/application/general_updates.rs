@@ -12,6 +12,15 @@ use tracing::{error, instrument};
 use crate::command_::GeneralUpdateContext;
 
 //------------------------------------------------------------------------------
+// Device scan status
+//------------------------------------------------------------------------------
+
+#[instrument(skip(ctx))]
+pub fn set_scan_outcome(ctx: GeneralUpdateContext<'_>, outcome: ui::Outcome) {
+    ctx.window().set_scan_outcome(outcome);
+}
+
+//------------------------------------------------------------------------------
 // Toasts
 //------------------------------------------------------------------------------
 
