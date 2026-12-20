@@ -70,7 +70,7 @@ pub fn create_application(host: Host, main_window: ui::MainWindow) -> (CommandLo
     let toast_queue = ToastQueue::new(main_window.clone_strong());
     let command_executor = CommandExecutor::new(host, update_tx.clone());
     let command_tx = command_executor.sender();
-    let update_executor = UpdateExecutor::new(toast_queue, update_rx, command_tx.clone());
+    let update_executor = UpdateExecutor::new(main_window.as_weak(), toast_queue, update_rx, command_tx.clone());
     let device_list = update_executor.device_list();
     main_window.set_devices(update_executor.sorted_device_list_model());
     let dispatcher = Dispatcher { command_tx: command_tx.clone(), update_tx, device_list };

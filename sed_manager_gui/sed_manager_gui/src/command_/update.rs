@@ -57,14 +57,20 @@ impl Update {
 //------------------------------------------------------------------------------
 
 pub struct GeneralUpdateContext<'a> {
+    window: &'a ui::MainWindow,
     toast_queue: &'a ToastQueue,
     command_tx: &'a CommandTx,
     span: &'a Span,
 }
 
 impl<'a> GeneralUpdateContext<'a> {
-    pub fn new(toast_queue: &'a ToastQueue, command_tx: &'a CommandTx, span: &'a Span) -> Self {
-        Self { toast_queue, command_tx, span }
+    pub fn new(
+        window: &'a ui::MainWindow,
+        toast_queue: &'a ToastQueue,
+        command_tx: &'a CommandTx,
+        span: &'a Span,
+    ) -> Self {
+        Self { window, toast_queue, command_tx, span }
     }
 
     /// Show a toast notification.
@@ -75,6 +81,11 @@ impl<'a> GeneralUpdateContext<'a> {
     /// Submit a follow-up command to the command executor.
     pub fn enqueue(&self, command: Command) {
         let _: Result<_, _> = self.command_tx.try_send((self.span.clone(), command));
+    }
+
+    /// Return the main window.
+    pub fn window(&self) -> &ui::MainWindow {
+        self.window
     }
 }
 

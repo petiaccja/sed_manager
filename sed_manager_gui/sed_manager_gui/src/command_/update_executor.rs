@@ -20,16 +20,23 @@ use crate::toast::ToastQueue;
 pub struct UpdateExecutor {
     device_list: Rc<RefCell<AssociativeModel<PathBuf, ui::Device>>>,
     device_specs: HashMap<PathBuf, Option<DeviceSpec>>,
+    window: slint::Weak<ui::MainWindow>,
     toast_queue: Rc<ToastQueue>,
     update_rx: UpdateRx,
     command_tx: CommandTx,
 }
 
 impl UpdateExecutor {
-    pub fn new(toast_queue: Rc<ToastQueue>, update_rx: UpdateRx, command_tx: CommandTx) -> Self {
+    pub fn new(
+        window: slint::Weak<ui::MainWindow>,
+        toast_queue: Rc<ToastQueue>,
+        update_rx: UpdateRx,
+        command_tx: CommandTx,
+    ) -> Self {
         Self {
             device_list: Rc::new(RefCell::new(AssociativeModel::new())),
             device_specs: HashMap::new(),
+            window,
             toast_queue,
             update_rx,
             command_tx,
@@ -51,12 +58,14 @@ impl UpdateExecutor {
     }
 
     pub async fn execute_updates(self) {
-        let Self { device_list, mut device_specs, toast_queue, update_rx, command_tx } = self;
+        let Self { device_list, mut device_specs, window, toast_queue, update_rx, command_tx } = self;
 
         while let Ok((span, update)) = update_rx.recv().await {
             match update {
                 Update::General(update) => span.in_scope(|| {
-                    update(GeneralUpdateContext::new(&toast_queue, &command_tx, &span));
+                    if let Some(window) = window.upgrade() {
+                        update(GeneralUpdateContext::new(&window, &toast_queue, &command_tx, &span));
+                    }
                 }),
                 Update::DeviceList(update) => span.in_scope(|| {
                     update(DeviceListUpdateContext::new(
