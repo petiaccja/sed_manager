@@ -34,7 +34,7 @@ use crate::ui_conv::{ConversionError, FromUi as _};
 use crate::{
     Error,
     application::{
-        device_list_commands::{close_device, scan_devices},
+        device_list_commands::{SCAN_DEVICES_FAIL, close_device, scan_devices},
         general_updates::toast_error,
         locking_session_commands::{
             change_locking_password, commit_authorities, commit_locking_ranges, commit_mbr_control,
@@ -137,7 +137,9 @@ fn register_device_list_commands(main_window: &ui::MainWindow, dispatcher: &Disp
         let dispatcher = dispatcher.clone();
         main_window.on_scan(move || {
             let _span = info_span!("on_scan").entered();
-            dispatcher.dispatch("", || Ok(Command::device_list(scan_devices)));
+            dispatcher.dispatch(SCAN_DEVICES_FAIL, || {
+                Ok(Command::device_list(async move |ctx: DeviceListContext<'_>| scan_devices(ctx, false).await))
+            });
         });
     }
 

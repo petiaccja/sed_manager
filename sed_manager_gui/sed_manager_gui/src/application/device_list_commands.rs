@@ -18,21 +18,25 @@ use crate::application::device_list_updates::{add_device, remove_device};
 use crate::application::device_updates::{
     set_geometry, set_identity, set_protocol_properties, set_security_providers, set_stack_state, set_status,
 };
-use crate::application::general_updates::{toast_error, toast_warning};
+use crate::application::general_updates::{toast_error, toast_success, toast_warning};
 use crate::application::setup_session_commands::get_features;
 use crate::application::tper_commands::{discover, get_stack_state};
 use crate::command_::{Command, DeviceExecutor, DeviceListContext, Update, UpdateTx};
 use crate::ui_conv::IntoUi;
 
+pub const SCAN_DEVICES_SUCCESS: &str = "Device list updated";
+pub const SCAN_DEVICES_FAIL: &str = "Could not update device list";
+
 /// Get a fresh list of storage devices on the host. Newly attached devices are
-/// opened, detached devices are closed.
+/// opened, detached devices are closed. Unless `silent`, a successful scan is
+/// reported with a toast.
 #[instrument(skip(ctx))]
-pub async fn scan_devices(mut ctx: DeviceListContext<'_>) {
+pub async fn scan_devices(mut ctx: DeviceListContext<'_>, silent: bool) {
     // Get a fresh list of device paths.
     let mut paths: HashSet<_> = match ctx.host().list_devices().await {
         Ok(paths) => paths.into_iter().collect(),
         Err(err) => {
-            ctx.update_general(move |ctx| toast_error(ctx, "Scanning for devices failed", err)).await;
+            ctx.update_general(move |ctx| toast_error(ctx, SCAN_DEVICES_FAIL, err)).await;
             return;
         }
     };
@@ -43,8 +47,8 @@ pub async fn scan_devices(mut ctx: DeviceListContext<'_>) {
         ctx.update_general(move |ctx| {
             toast_warning(
                 ctx,
-                "Non-unicode device path ignored",
-                format!("The device {non_unicode} has a non-unicode path, which is not supported"),
+                "Device ignored",
+                format!("Device paths must be valid unicode strings. The device {non_unicode} will be ignored"),
             )
         })
         .await;
@@ -72,6 +76,10 @@ pub async fn scan_devices(mut ctx: DeviceListContext<'_>) {
         let span = info_span!("open", path = %path.to_string_lossy());
         open_device(&mut ctx, path).instrument(span).await;
     }
+
+    if !silent {
+        ctx.update_general(|ctx| toast_success(ctx, SCAN_DEVICES_SUCCESS, "")).await;
+    }
 }
 
 /// Close the device and remove it from the list.
@@ -90,7 +98,7 @@ async fn open_device(ctx: &mut DeviceListContext<'_>, path: PathBuf) {
     let (executor, status, identity, spec, geometry, com_id, com_id_ext, capabilities, properties_changed) =
         match ctx.host().open_device(&path, ctx.runtime()).await {
             Ok(device) => {
-                let identity = (&*device.storage_device()).into_ui();
+                let identity: ui::Identity = (&*device.storage_device()).into_ui();
                 // Without a known geometry, the sectors are displayed as LBAs and the capacity is unbounded.
                 let geometry = device
                     .geometry()
@@ -127,16 +135,22 @@ async fn open_device(ctx: &mut DeviceListContext<'_>, path: PathBuf) {
     ctx.update_device_list(move |ctx| add_device(ctx, path2, spec)).await;
     ctx.update_device(&path, |ctx| set_status(ctx, status)).await;
     if let Some(identity) = identity {
+        let security_supported = identity.security_commands;
         ctx.update_device(&path, move |ctx| set_identity(ctx, identity)).await;
         if let Some(geometry) = geometry {
             ctx.update_device(&path, move |ctx| set_geometry(ctx, geometry)).await;
         }
-        ctx.update_device(&path, set_security_providers).await;
-        ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path3, discover))).await;
-        ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path5, async |ctx| get_stack_state(ctx, true).await)))
+        // Devices without security support must not be sent any security commands.
+        if security_supported {
+            ctx.update_device(&path, set_security_providers).await;
+            ctx.update_general(move |ctx| ctx.enqueue(Command::tper(path3, discover))).await;
+            ctx.update_general(move |ctx| {
+                ctx.enqueue(Command::tper(path5, async |ctx| get_stack_state(ctx, true).await))
+            })
             .await;
-        ctx.update_general(move |ctx| ctx.enqueue(Command::session(path4, get_features))).await;
-        ctx.update_device(&path, move |ctx| set_stack_state(ctx, com_id, com_id_ext, None)).await;
+            ctx.update_general(move |ctx| ctx.enqueue(Command::session(path4, get_features))).await;
+            ctx.update_device(&path, move |ctx| set_stack_state(ctx, com_id, com_id_ext, None)).await;
+        }
         if let (Some(capabilities), Some(properties_changed)) = (capabilities, properties_changed) {
             ctx.runtime().spawn_local(listen_protocol_properties(
                 path.clone(),
