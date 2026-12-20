@@ -13,16 +13,12 @@ use crate::ui_conv::ConversionError;
 
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum Error {
-    #[error("The command was skipped.")]
-    CommandSkipped,
     #[error("Expected a {expected} to be the currently open session")]
     MismatchedSession { expected: &'static str },
     #[error(transparent)]
     Sed(#[from] SedError),
     #[error(transparent)]
     File(#[from] FileError),
-    #[error("The command was cancelled. Results may be partially applied.")]
-    CommandCancelled,
     #[error(transparent)]
     InvalidInput(#[from] InputError),
     #[error(transparent)]
