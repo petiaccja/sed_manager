@@ -13,8 +13,8 @@ use slint::{ModelExt as _, ModelRc, SharedString};
 use tracing::warn;
 
 use crate::associative_model::AssociativeModel;
-use crate::command_::command::CommandTx;
-use crate::command_::update::{DeviceListUpdateContext, DeviceUpdateContext, GeneralUpdateContext, Update, UpdateRx};
+use crate::command::commands::CommandTx;
+use crate::command::update::{DeviceListUpdateContext, DeviceUpdateContext, GeneralUpdateContext, Update, UpdateRx};
 use crate::toast::ToastQueue;
 
 pub struct UpdateExecutor {

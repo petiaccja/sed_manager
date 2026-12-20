@@ -28,7 +28,7 @@ use crate::application::setup_session_commands::{
 };
 use crate::application::tper_commands::{GET_STACK_STATE_FAIL, RESET_STACK_FAIL, get_stack_state, reset_stack};
 use crate::associative_model::AssociativeModel;
-use crate::command_::TperContext;
+use crate::command::TperContext;
 use crate::diff_model::{self, DiffModel};
 use crate::ui_conv::{ConversionError, FromUi as _};
 use crate::{
@@ -45,7 +45,7 @@ use crate::{
             revert_device, take_ownership,
         },
     },
-    command_::{
+    command::{
         Command, CommandExecutor, CommandTx, DeviceListContext, SessionContext, Update, UpdateExecutor, UpdateTx,
     },
     error::InputError,

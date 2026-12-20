@@ -11,7 +11,7 @@ use sed_manager_gui_slint as ui;
 use tracing::Span;
 
 use crate::associative_model::AssociativeModel;
-use crate::command_::{Command, CommandTx};
+use crate::command::{Command, CommandTx};
 use crate::toast::ToastQueue;
 
 //------------------------------------------------------------------------------

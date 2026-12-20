@@ -9,7 +9,7 @@ use slint::ToSharedString as _;
 use std::path::PathBuf;
 use tracing::instrument;
 
-use crate::command_::DeviceListUpdateContext;
+use crate::command::DeviceListUpdateContext;
 
 #[instrument(skip(ctx))]
 pub fn add_device(mut ctx: DeviceListUpdateContext<'_>, path: PathBuf, spec: Option<DeviceSpec>) {

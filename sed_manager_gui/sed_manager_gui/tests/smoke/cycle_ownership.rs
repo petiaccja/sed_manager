@@ -10,7 +10,7 @@ use rstest::rstest;
 use sed_async::{LocalRuntimeExt, SlintRuntime};
 use sed_manager::Host;
 use sed_manager_gui::application::create_application;
-use sed_manager_gui::command_::Command;
+use sed_manager_gui::command::Command;
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
 use slint::ComponentHandle as _;
@@ -31,7 +31,7 @@ use crate::test_utils::run_test;
 /// - Revert (locking & everything)
 #[rstest]
 #[case::opal_2(Ssc::OpalV2)]
-fn cycle_ownership_opal_family_refactor(#[case] ssc: Ssc) {
+fn cycle_ownership_opal_family(#[case] ssc: Ssc) {
     run_test(move || async move {
         let runtime = Rc::new(SlintRuntime);
         let ui = ui::MainWindow::new().unwrap();

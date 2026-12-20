@@ -12,8 +12,8 @@ use sed_manager::{Device, Host, LockingConfigSession, SetupSession};
 use tracing::{Span, warn};
 
 use crate::Error;
-use crate::command_::command_executor::DeviceExecutor;
-use crate::command_::update::{DeviceListUpdateContext, DeviceUpdateContext, GeneralUpdateContext, Update, UpdateTx};
+use crate::command::command_executor::DeviceExecutor;
+use crate::command::update::{DeviceListUpdateContext, DeviceUpdateContext, GeneralUpdateContext, Update, UpdateTx};
 use crate::session::Session;
 
 //------------------------------------------------------------------------------

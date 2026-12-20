@@ -12,7 +12,7 @@ use crate::application::device_updates::{
     set_discovery, set_discovery_status, set_secondary_session_active, set_stack_state,
 };
 use crate::application::general_updates::{toast_error, toast_success};
-use crate::command_::TperContext;
+use crate::command::TperContext;
 
 pub const GET_STACK_STATE_SUCCESS: &str = "Stack state updated";
 pub const GET_STACK_STATE_FAIL: &str = "Failed to update stack state";

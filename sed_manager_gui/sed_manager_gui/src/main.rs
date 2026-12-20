@@ -12,7 +12,7 @@ use sed_async::{LocalRuntimeExt as _, LocalTokioRuntime};
 use sed_manager::Host;
 use sed_manager_gui::application::create_application;
 use sed_manager_gui::application::device_list_commands::scan_devices;
-use sed_manager_gui::command_::Command;
+use sed_manager_gui::command::Command;
 use sed_manager_gui::telemetry::{init_telemetry, parse_log_filter};
 use sed_manager_gui_slint::{self as ui};
 use slint::ComponentHandle as _;

@@ -12,9 +12,9 @@ use sed_async::{JoinHandle, LocalRuntime, LocalRuntimeExt as _};
 use sed_manager::{Device, Host};
 use tracing::{Instrument, Span, instrument, warn};
 
-use crate::command_::command::{Command, CommandRx, CommandTx, DeviceListContext, SessionCommand, TperCommand};
-use crate::command_::update::UpdateTx;
-use crate::command_::{DeviceUpdateContext, SessionContext, TperContext, Update};
+use crate::command::commands::{Command, CommandRx, CommandTx, DeviceListContext, SessionCommand, TperCommand};
+use crate::command::update::UpdateTx;
+use crate::command::{DeviceUpdateContext, SessionContext, TperContext, Update};
 use crate::session::Session;
 
 /// Executes commands triggered by UI callbacks.

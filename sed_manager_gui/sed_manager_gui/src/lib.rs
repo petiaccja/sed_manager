@@ -5,7 +5,7 @@
 
 mod algorithm;
 mod associative_model;
-pub mod command_;
+pub mod command;
 mod diff_model;
 mod error;
 mod session;
