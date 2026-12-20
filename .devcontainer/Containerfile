@@ -1,0 +1,35 @@
+FROM mcr.microsoft.com/devcontainers/rust:2.1.7-trixie
+
+ARG USERNAME=vscode
+
+# Install Debian dependencies: GUI for Slint, Firewall, and Claude Code
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      libx11-xcb1 libxcb1 libxkbcommon0 libinput10 libgbm1 \
+      dnsmasq-base nftables ca-certificates curl \
+      nodejs npm \
+      mold \
+ && apt-get clean \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN npm install -g @anthropic-ai/claude-code
+
+# Egress firewall: dnsmasq runs as a dedicated user, the only uid allowed to reach the upstream resolver.
+RUN useradd --system --no-create-home --shell /usr/sbin/nologin egress-dns
+COPY --chmod=644 allowlist.txt /usr/local/share/egress-firewall/allowlist.txt
+COPY --chmod=755 egress-firewall.sh /usr/local/share/egress-firewall/entrypoint.sh
+COPY --chmod=755 entrypoint.sh /usr/local/bin/devcontainer-entrypoint.sh
+
+# Remove root access. This way the firewall cannot be changed while running the container.
+RUN rm -f /etc/sudoers.d/* && SUDO_FORCE_REMOVE=yes apt-get purge -y sudo
+
+# Install Rust utilities.
+USER ${USERNAME}
+RUN cargo install --locked licensesnip cargo-nextest
+COPY config.toml $CARGO_HOME/config.toml
+
+ENV CLAUDE_CONFIG_DIR=/home/${USERNAME}/.claude
+ENV DEVCONTAINER_USER=${USERNAME}
+
+ENTRYPOINT ["/usr/local/bin/devcontainer-entrypoint.sh"]
+CMD ["sleep", "infinity"]
