@@ -22,7 +22,6 @@ members = [
 sed_async = { version = "0.1.0", path = "sed_async" }
 sed_device = { version = "0.1.0", path = "sed_device" }
 sed_manager = { version = "0.1.0", path = "sed_manager" }
-sed_manager_gui = { version = "0.1.0", path = "sed_manager_gui/sed_manager_gui" }
 sed_manager_gui_slint = { version = "0.1.0", path = "sed_manager_gui/sed_manager_gui_slint" }
 sed_packet = { version = "0.1.0", path = "sed_packet" }
 sed_spec = { version = "0.1.0", path = "sed_spec" }
@@ -43,7 +42,6 @@ oneshot = { version = "0.2.1", features = ["async"] }
 blocking = "1.6.2"
 async-channel = { version = "2.5.0" }
 async-broadcast = "0.7.2"
-async-lock = "3.4.2"
 pin-project = "1.1.11"
 async-trait = "0.1.92"
 futures = "0.3.32"

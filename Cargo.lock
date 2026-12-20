@@ -4426,8 +4426,6 @@ dependencies = [
  "blocking",
  "googletest",
  "num_enum",
- "oneshot",
- "pin-project",
  "rustix 1.1.4",
  "sed_device",
  "sorbit",
@@ -4557,7 +4555,6 @@ dependencies = [
 name = "sed_telemetry"
 version = "0.1.0"
 dependencies = [
- "blocking",
  "futures",
  "googletest",
  "opentelemetry",
