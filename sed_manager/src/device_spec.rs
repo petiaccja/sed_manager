@@ -5,9 +5,8 @@
 
 use sed_packet::discovery::{
     AdditionalDataStoreTablesDescriptor, BlockSIDAuthDescriptor, DataRemovalDescriptor, Discovery, FeatureDescriptor,
-    GeometryDescriptor, SscFeatureDescriptor,
+    GeometryDescriptor, LockingDescriptor, SscFeatureDescriptor, TperDescriptor,
 };
-use sed_packet::discovery::{LockingDescriptor, TperDescriptor};
 use sed_spec::ssc::Ssc;
 
 use crate::Error;

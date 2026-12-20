@@ -5,10 +5,8 @@
 
 use std::any::Any;
 
-use sed_spec::{
-    objects::{AccessControl, Ace, Authority, CPin, SecurityProviderRef, TableDesc},
-    uid_registry::kpio,
-};
+use sed_spec::objects::{AccessControl, Ace, Authority, CPin, SecurityProviderRef, TableDesc};
+use sed_spec::uid_registry::kpio;
 
 use crate::tper::security_provider::{SecurityProvider, Table};
 

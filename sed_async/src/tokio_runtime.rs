@@ -72,9 +72,8 @@ mod tests {
     use googletest::assert_that;
     use googletest::matchers::*;
 
-    use crate::runtime::{RuntimeExt as _, TimeoutError, TimerExt as _};
-
     use super::*;
+    use crate::runtime::{RuntimeExt as _, TimeoutError, TimerExt as _};
 
     #[test]
     fn spawn() {

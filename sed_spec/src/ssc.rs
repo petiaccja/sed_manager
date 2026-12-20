@@ -7,11 +7,9 @@ use std::fmt;
 
 use sed_packet::discovery::SscFeatureDescriptor;
 
-use crate::{
-    methods::Properties,
-    objects::SecurityProviderRef,
-    uid_registry::{enterprise, kpio, opal_2},
-};
+use crate::methods::Properties;
+use crate::objects::SecurityProviderRef;
+use crate::uid_registry::{enterprise, kpio, opal_2};
 
 /// One of the security subsystem classes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

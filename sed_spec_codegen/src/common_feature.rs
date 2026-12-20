@@ -123,10 +123,9 @@ fn group_by_name<'a, T>(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     use googletest::prelude::*;
 
+    use super::*;
     use crate::schema_ast;
 
     const CORE: &str = r#""Core": { "kind": "core", "Shared": { "TableID": {

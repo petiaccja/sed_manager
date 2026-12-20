@@ -3,10 +3,11 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
+use std::path::PathBuf;
+
 use sed_manager::DeviceSpec;
 use sed_manager_gui_slint as ui;
 use slint::ToSharedString as _;
-use std::path::PathBuf;
 use tracing::instrument;
 
 use crate::command::DeviceListUpdateContext;

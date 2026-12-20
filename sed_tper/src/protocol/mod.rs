@@ -273,8 +273,7 @@ mod tests {
 
     use googletest::assert_that;
     use googletest::matchers::*;
-    use sed_async::Runtime;
-    use sed_async::TokioRuntime;
+    use sed_async::{Runtime, TokioRuntime};
     use sed_device::mock_device::{MockDevice, MockEvent};
     use sed_packet::com_id::{ComId, ComIdExt};
     use sed_packet::packet::ComPacket;

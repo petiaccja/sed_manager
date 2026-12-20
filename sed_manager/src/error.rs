@@ -6,8 +6,7 @@
 use sed_device::Error as DeviceError;
 use sed_tper::Error as TperError;
 
-use crate::locking_config::AuthorityPlanError;
-use crate::locking_config::LockingRangePlanError;
+use crate::locking_config::{AuthorityPlanError, LockingRangePlanError};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
