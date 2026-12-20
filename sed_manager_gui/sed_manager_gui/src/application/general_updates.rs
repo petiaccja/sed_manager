@@ -9,7 +9,7 @@ use sed_manager_gui_slint as ui;
 use slint::ToSharedString as _;
 use tracing::{error, instrument};
 
-use crate::command_::GeneralUpdateContext;
+use crate::command::GeneralUpdateContext;
 
 //------------------------------------------------------------------------------
 // Device scan status

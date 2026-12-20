@@ -9,7 +9,7 @@ use std::time::Duration;
 use sed_async::{LocalRuntimeExt as _, SlintRuntime};
 use sed_manager::Host;
 use sed_manager_gui::application::create_application;
-use sed_manager_gui::command_::Command;
+use sed_manager_gui::command::Command;
 use sed_manager_gui_slint as ui;
 use sed_virtual_device::INITIAL_SID_PASSWORD;
 use slint::ComponentHandle as _;
@@ -27,7 +27,7 @@ const TEST_PASSWORD: &str = "test-password-1234";
 /// This test exercises the following functionality:
 /// - Change password
 #[test]
-fn change_password_refactor() {
+fn change_password() {
     run_test(|| async {
         let runtime = Rc::new(SlintRuntime);
         let ui = ui::MainWindow::new().unwrap();

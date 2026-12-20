@@ -10,7 +10,7 @@ use PointerEventButton::Left;
 use sed_async::{LocalRuntimeExt as _, SlintRuntime};
 use sed_manager::Host;
 use sed_manager_gui::application::create_application;
-use sed_manager_gui::command_::Command;
+use sed_manager_gui::command::Command;
 use sed_manager_gui_slint as ui;
 use slint::ComponentHandle as _;
 use slint::platform::PointerEventButton;
@@ -22,7 +22,7 @@ use crate::test_utils::run_test;
 /// This test exercises the following functionality:
 /// - Reset stack
 #[test]
-fn reset_stack_refactor() {
+fn reset_stack() {
     run_test(|| async {
         let runtime = Rc::new(SlintRuntime);
         let ui = ui::MainWindow::new().unwrap();

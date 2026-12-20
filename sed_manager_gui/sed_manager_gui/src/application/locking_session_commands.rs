@@ -24,7 +24,7 @@ use crate::{
         general_updates::{toast_error, toast_success, toast_warning},
         tper_commands::reset_stack,
     },
-    command_::{Command, SessionContext},
+    command::{Command, SessionContext},
     session::Session,
     ui_conv::MbrDesc,
 };

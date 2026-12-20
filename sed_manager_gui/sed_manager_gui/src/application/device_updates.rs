@@ -19,7 +19,7 @@ use sed_tper::PropertiesChanged;
 use slint::{Model, ModelExt as _, SharedString, ToSharedString, VecModel};
 use tracing::instrument;
 
-use crate::command_::DeviceUpdateContext;
+use crate::command::DeviceUpdateContext;
 use crate::diff_model::DiffModel;
 use crate::ui_conv::{CombinedProperties, IntoUi as _, IntoUiName as _, MbrDesc};
 

@@ -19,7 +19,7 @@ use crate::Error;
 use crate::application::device_updates::{set_admin_authorities, set_features, set_secondary_sp_authorities};
 use crate::application::general_updates::{toast_error, toast_success};
 use crate::application::tper_commands::discover;
-use crate::command_::{Command, SessionContext};
+use crate::command::{Command, SessionContext};
 use crate::session::Session;
 use crate::ui_conv::IntoUi as _;
 

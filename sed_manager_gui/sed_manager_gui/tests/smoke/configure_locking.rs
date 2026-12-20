@@ -10,7 +10,7 @@ use std::time::Duration;
 use sed_async::{LocalRuntimeExt as _, SlintRuntime};
 use sed_manager::Host;
 use sed_manager_gui::application::create_application;
-use sed_manager_gui::command_::Command;
+use sed_manager_gui::command::Command;
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
 use slint::ComponentHandle as _;
@@ -34,7 +34,7 @@ use crate::test_utils::run_test;
 /// - Erasing locking ranges
 /// - Logout
 #[test]
-fn configure_locking_ranges_refactor() {
+fn configure_locking_ranges() {
     run_test(|| async {
         let runtime = Rc::new(SlintRuntime);
         let ui = ui::MainWindow::new().unwrap();
@@ -123,7 +123,7 @@ fn configure_locking_ranges_refactor() {
 /// - Changing the password of authorities
 /// - Logout
 #[test]
-fn configure_authorities_refactor() {
+fn configure_authorities() {
     run_test(|| async {
         let runtime = Rc::new(SlintRuntime);
         let ui = ui::MainWindow::new().unwrap();
@@ -223,7 +223,7 @@ fn configure_authorities_refactor() {
 /// - Reading and writing the MBR control
 /// - Logout
 #[test]
-fn configure_mbr_control_refactor() {
+fn configure_mbr_control() {
     run_test(|| async {
         let runtime = Rc::new(SlintRuntime);
         let ui = ui::MainWindow::new().unwrap();
@@ -283,7 +283,7 @@ fn configure_mbr_control_refactor() {
 /// - Writing the shadow MBR
 /// - Logout
 #[test]
-fn upload_mbr_refactor() {
+fn upload_mbr() {
     // The image spans multiple of the UI's 1 MiB chunks. Its size is a prime
     // number, so it can't line up with the chunks, or any other power-of-two
     // transfer size, and the last chunk is always a partial one. The contents
@@ -359,7 +359,7 @@ fn upload_mbr_refactor() {
 /// - Logout
 #[cfg(target_os = "linux")]
 #[test]
-fn cancel_mbr_upload_refactor() {
+fn cancel_mbr_upload() {
     let dir = tempfile::tempdir().unwrap();
     let fifo_path = dir.path().join("image.fifo");
     rustix::fs::mknodat(

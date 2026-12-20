@@ -21,7 +21,7 @@ use crate::application::device_updates::{
 use crate::application::general_updates::{set_scan_outcome, toast_error, toast_success, toast_warning};
 use crate::application::setup_session_commands::get_features;
 use crate::application::tper_commands::{discover, get_stack_state};
-use crate::command_::{Command, DeviceExecutor, DeviceListContext, Update, UpdateTx};
+use crate::command::{Command, DeviceExecutor, DeviceListContext, Update, UpdateTx};
 use crate::ui_conv::IntoUi;
 
 pub const SCAN_DEVICES_SUCCESS: &str = "Device list updated";
