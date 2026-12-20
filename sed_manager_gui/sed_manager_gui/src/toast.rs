@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 use sed_manager_gui_slint as ui;
-use slint::{ComponentHandle, Model, ModelExt, ModelRc, ToSharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelExt, ModelRc, VecModel};
 
 pub struct ToastQueue {
     model: Rc<VecModel<ui::ToastQueueItem>>,
@@ -39,38 +39,6 @@ impl ToastQueue {
     pub fn push(&self, toast: ui::Toast) {
         let id = self.id.fetch_add(1, Ordering::Relaxed);
         self.model.push(ui::ToastQueueItem { id, toast });
-    }
-
-    pub fn error(&self, title: impl core::fmt::Display, message: impl core::fmt::Display) {
-        self.push(ui::Toast {
-            title: title.to_shared_string(),
-            message: message.to_shared_string(),
-            level: ui::ToastLevel::Error,
-        });
-    }
-
-    pub fn warning(&self, title: impl core::fmt::Display, message: impl core::fmt::Display) {
-        self.push(ui::Toast {
-            title: title.to_shared_string(),
-            message: message.to_shared_string(),
-            level: ui::ToastLevel::Warning,
-        });
-    }
-
-    pub fn info(&self, title: impl core::fmt::Display, message: impl core::fmt::Display) {
-        self.push(ui::Toast {
-            title: title.to_shared_string(),
-            message: message.to_shared_string(),
-            level: ui::ToastLevel::Info,
-        });
-    }
-
-    pub fn success(&self, title: impl core::fmt::Display, message: impl core::fmt::Display) {
-        self.push(ui::Toast {
-            title: title.to_shared_string(),
-            message: message.to_shared_string(),
-            level: ui::ToastLevel::Success,
-        });
     }
 
     pub fn dismiss(&self, id: i32) {

@@ -3,17 +3,18 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-use std::sync::Arc;
+use std::rc::Rc;
 use std::time::Duration;
 
 use PointerEventButton::Left;
-use sed_async::SlintRuntime;
+use sed_async::{LocalRuntimeExt as _, SlintRuntime};
 use sed_manager::Host;
-use sed_manager_gui::app::App;
-use sed_manager_gui::toast::ToastQueue;
+use sed_manager_gui::application::create_application;
+use sed_manager_gui::command_::Command;
 use sed_manager_gui_slint as ui;
 use slint::ComponentHandle as _;
 use slint::platform::PointerEventButton;
+use tracing::Span;
 
 pub use crate::driver::Driver;
 use crate::test_utils::run_test;
@@ -21,13 +22,13 @@ use crate::test_utils::run_test;
 /// This test exercises the following functionality:
 /// - Reset stack
 #[test]
-fn reset_stack() {
+fn reset_stack_refactor() {
     run_test(|| async {
-        let runtime = SlintRuntime;
+        let runtime = Rc::new(SlintRuntime);
         let ui = ui::MainWindow::new().unwrap();
-        let toast_queue = ToastQueue::new(ui.clone_strong());
-        let host = Arc::new(Host::new());
-        let _app = App::new(ui.clone_strong(), toast_queue, host, runtime);
+        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
+        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
+        runtime.spawn_local(update_loop.run());
 
         let ui = Driver::new(ui, Duration::from_secs(5));
 
@@ -45,5 +46,8 @@ fn reset_stack() {
         ui.check_enabled("activity-reset-stack").await.unwrap();
         ui.invoke_default_action("activity-reset-stack").unwrap();
         ui.check_appearance_toast("Stack has been reset").await.unwrap();
+
+        command_tx.send((Span::none(), Command::Close)).await.unwrap();
+        command_task.await.unwrap();
     });
 }
