@@ -51,7 +51,8 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
 
         // Initialize application.
         let (command_loop, update_loop, command_tx) = create_application(host, main_window);
-        let _: Result<_, _> = command_tx.try_send((Span::none(), Command::device_list(scan_devices)));
+        let _: Result<_, _> =
+            command_tx.try_send((Span::none(), Command::device_list(async |ctx| scan_devices(ctx, true).await)));
 
         // Start command execution loop.
         let command_thread = std::thread::Builder::new().name("command_loop".to_owned()).spawn(move || {
