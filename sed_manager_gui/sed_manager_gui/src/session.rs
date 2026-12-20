@@ -6,6 +6,7 @@
 use sed_manager::{Device, Error, LockingConfigSession, SetupSession};
 use sed_packet::MaxBytes;
 use sed_spec::objects::AuthorityRef;
+use sed_tper::Error as TperError;
 
 #[derive(Debug, Default)]
 pub enum Session {
@@ -20,15 +21,20 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// Closing a persistent session may fail. This can happen, for example,
-    /// when the session has already been aborted by the device and no longer
-    /// exists, or when there was a genuine communication error. In that case,
-    /// it's recommended to perform a stack reset.
+    /// Closing a persistent session may fail due to the usual issues, like a
+    /// spuriously rejected IOCTL or an invalid device state. In that case,
+    /// you might want to perform a stack reset.
+    ///
+    /// When the session has already been closed (e.g. because of a stack reset),
+    /// `close` succeeds and returns `Ok`.
     pub async fn close(&mut self) -> Result<(), Error> {
         match core::mem::replace(self, Session::None) {
             Self::None => Ok(()),
             Self::Setup(_setup_session) => Ok(()), // Not a persistent session, just drop.
-            Self::LockingConfig(locking_session) => locking_session.close().await,
+            Self::LockingConfig(locking_session) => match locking_session.close().await {
+                Err(Error::TperError(TperError::Closed)) => Ok(()), // Session is already closed.
+                result => result,
+            },
         }
     }
 
@@ -40,7 +46,7 @@ impl Session {
     /// is returned. Opening the setup session might also fail.
     ///
     /// [`close`]: Self.close
-    pub async fn start_setup_session(&mut self, device: &Device) -> Result<&SetupSession, Error> {
+    pub async fn start_setup_session(&mut self, device: &Device) -> Result<&mut SetupSession, Error> {
         // We could better inform the caller that the closing of the previous
         // session failed, but they should anyway just do a stack reset.
         self.close().await?;
@@ -71,5 +77,25 @@ impl Session {
         *self = Self::LockingConfig(locking_session);
         let Self::LockingConfig(locking_session) = self else { unreachable!() };
         Ok(locking_session)
+    }
+
+    /// Check if the session is open, or if it has been closed/aborted (usually
+    /// due to a stack reset).
+    ///
+    /// - No session: `false` is always returned.
+    /// - Setup session: `true` is always returned.
+    /// - Locking config session: the underlying session is checked.
+    pub async fn is_open(&self) -> bool {
+        match self {
+            Session::None => false,
+            Session::Setup(_) => true,
+            Session::LockingConfig(inner) => inner.is_open().await,
+        }
+    }
+
+    /// Check if the current session is a secondary SP session (i.e. Locking or
+    /// KPIO) and if that session is currently open.
+    pub async fn is_secondary_session_active(&self) -> bool {
+        self.is_open().await && matches!(self, Session::LockingConfig(_))
     }
 }

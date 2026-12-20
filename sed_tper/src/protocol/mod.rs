@@ -114,6 +114,14 @@ impl Controller {
         Self { command_tx, conn_rx: conn_rx.deactivate() }
     }
 
+    /// Check whether a session is still open, or it has been closed/aborted
+    /// by either the host or the device (usually due to a stack reset).
+    pub fn is_open(&self, session_id: SessionId) -> oneshot::Receiver<bool> {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.command_tx.try_send(Command::IsSessionOpen { session_id, sender: tx });
+        rx
+    }
+
     /// Perform an remote procedure call using tokenized methods.
     pub fn call(&self, session_id: SessionId, call: Vec<u8>) -> oneshot::Receiver<Result<Vec<u8>, Error>> {
         let (tx, rx) = oneshot::channel();
@@ -175,6 +183,7 @@ pub enum Command {
     PropertiesCall { span: Span },
     ComRequest { request: ComIdRequest, sender: oneshot::Sender<Result<ComIdResponse, Error>>, span: Span },
     ReportAborted { session_id: SessionId },
+    IsSessionOpen { session_id: SessionId, sender: oneshot::Sender<bool> },
     #[cfg(feature = "test-utils")]
     Spawn { session_id: SessionId, properties: SessionProperties },
 }
@@ -188,6 +197,7 @@ fn inject_command(state: &mut ProtocolState, command: Command) {
         Command::PropertiesCall { span } => state.handle_call_properties(span),
         Command::ComRequest { request, sender, span } => state.handle_com_request(request, sender, span),
         Command::ReportAborted { session_id } => state.handle_session_aborted(session_id),
+        Command::IsSessionOpen { session_id, sender } => state.handle_is_session_open(session_id, sender),
         #[cfg(feature = "test-utils")]
         Command::Spawn { session_id, properties } => state.handle_spawn_session(session_id, properties),
     }

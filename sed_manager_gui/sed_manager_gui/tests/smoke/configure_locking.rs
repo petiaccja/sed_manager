@@ -4,17 +4,18 @@
 //L-----------------------------------------------------------------------------
 
 use std::io::Write as _;
-use std::sync::Arc;
+use std::rc::Rc;
 use std::time::Duration;
 
-use sed_async::SlintRuntime;
+use sed_async::{LocalRuntimeExt as _, SlintRuntime};
 use sed_manager::Host;
-use sed_manager_gui::app::App;
-use sed_manager_gui::toast::ToastQueue;
+use sed_manager_gui::application::create_application;
+use sed_manager_gui::command::Command;
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
 use slint::ComponentHandle as _;
 use slint::platform::PointerEventButton::Left;
+use tracing::Span;
 
 use crate::driver::Driver;
 use crate::shared_steps::{
@@ -35,11 +36,11 @@ use crate::test_utils::run_test;
 #[test]
 fn configure_locking_ranges() {
     run_test(|| async {
-        let runtime = SlintRuntime;
+        let runtime = Rc::new(SlintRuntime);
         let ui = ui::MainWindow::new().unwrap();
-        let notification_queue = ToastQueue::new(ui.clone_strong());
-        let host = Arc::new(Host::new());
-        let _app = App::new(ui.clone_strong(), notification_queue, host, runtime);
+        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
+        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
+        runtime.spawn_local(update_loop.run());
 
         let ui = Driver::new(ui, Duration::from_secs(5));
 
@@ -104,6 +105,9 @@ fn configure_locking_ranges() {
         assert_eq!(ui.accessible_value("locking-range-end-1").unwrap().as_deref(), Some("1000 KiB"));
 
         logout(&ui).await;
+
+        command_tx.send((Span::none(), Command::Close)).await.unwrap();
+        command_task.await.unwrap();
     });
 }
 
@@ -121,11 +125,11 @@ fn configure_locking_ranges() {
 #[test]
 fn configure_authorities() {
     run_test(|| async {
-        let runtime = SlintRuntime;
+        let runtime = Rc::new(SlintRuntime);
         let ui = ui::MainWindow::new().unwrap();
-        let notification_queue = ToastQueue::new(ui.clone_strong());
-        let host = Arc::new(Host::new());
-        let _app = App::new(ui.clone_strong(), notification_queue, host, runtime);
+        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
+        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
+        runtime.spawn_local(update_loop.run());
 
         let ui = Driver::new(ui, Duration::from_secs(5));
 
@@ -202,6 +206,9 @@ fn configure_authorities() {
         ui.check_appearance("logout-submit").await.unwrap();
 
         logout(&ui).await;
+
+        command_tx.send((Span::none(), Command::Close)).await.unwrap();
+        command_task.await.unwrap();
     });
 }
 
@@ -218,11 +225,11 @@ fn configure_authorities() {
 #[test]
 fn configure_mbr_control() {
     run_test(|| async {
-        let runtime = SlintRuntime;
+        let runtime = Rc::new(SlintRuntime);
         let ui = ui::MainWindow::new().unwrap();
-        let notification_queue = ToastQueue::new(ui.clone_strong());
-        let host = Arc::new(Host::new());
-        let _app = App::new(ui.clone_strong(), notification_queue, host, runtime);
+        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
+        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
+        runtime.spawn_local(update_loop.run());
 
         let ui = Driver::new(ui, Duration::from_secs(5));
 
@@ -260,6 +267,9 @@ fn configure_mbr_control() {
         assert_eq!(ui.accessible_checked(switch_id).unwrap(), Some(true));
 
         logout(&ui).await;
+
+        command_tx.send((Span::none(), Command::Close)).await.unwrap();
+        command_task.await.unwrap();
     });
 }
 
@@ -287,11 +297,11 @@ fn upload_mbr() {
     let image_path = image_file.path().to_str().unwrap().to_owned();
 
     run_test(move || async move {
-        let runtime = SlintRuntime;
+        let runtime = Rc::new(SlintRuntime);
         let ui = ui::MainWindow::new().unwrap();
-        let notification_queue = ToastQueue::new(ui.clone_strong());
-        let host = Arc::new(Host::new());
-        let _app = App::new(ui.clone_strong(), notification_queue, host, runtime);
+        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
+        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
+        runtime.spawn_local(update_loop.run());
 
         let ui = Driver::new(ui, Duration::from_secs(5));
 
@@ -323,6 +333,9 @@ fn upload_mbr() {
             .unwrap();
 
         logout(&ui).await;
+
+        command_tx.send((Span::none(), Command::Close)).await.unwrap();
+        command_task.await.unwrap();
     });
 
     drop(image_file);
@@ -365,11 +378,11 @@ fn cancel_mbr_upload() {
     let image_path = image_file.path().to_str().unwrap().to_owned();
 
     run_test(move || async move {
-        let runtime = SlintRuntime;
+        let runtime = Rc::new(SlintRuntime);
         let ui = ui::MainWindow::new().unwrap();
-        let notification_queue = ToastQueue::new(ui.clone_strong());
-        let host = Arc::new(Host::new());
-        let _app = App::new(ui.clone_strong(), notification_queue, host, runtime);
+        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
+        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
+        runtime.spawn_local(update_loop.run());
 
         let ui = Driver::new(ui, Duration::from_secs(5));
 
@@ -385,10 +398,9 @@ fn cancel_mbr_upload() {
         ui.enter_text("mbr-image-path", &fifo_path).await.unwrap();
 
         // Start uploading from the pipe, but don't write anything yet. The
-        // button turns into "Cancel" only after the upload has checked for
-        // cancel requests and started reading the pipe. The read blocks until
-        // the test writes to or closes the pipe, so the upload can't finish
-        // while the test cancels it.
+        // button turns into "Cancel" only after the command reports the first
+        // progress. The read blocks until the test writes to or closes the pipe,
+        // so the upload can't finish while the test cancels it.
         let writer = spawn_fifo_writer(&fifo_path);
         ui.check_enabled("mbr-upload-submit").await.unwrap();
         ui.invoke_default_action("mbr-upload-submit").unwrap();
@@ -399,7 +411,7 @@ fn cancel_mbr_upload() {
         // picked up before reading the next chunk. The pipe must not be closed
         // before that, or the upload would finish successfully instead.
         writer.send(vec![0x5A; 4099]).unwrap();
-        ui.check_appearance_toast("Failed to write MBR image").await.unwrap();
+        ui.check_appearance_toast("Cancelled writing MBR image").await.unwrap();
         check_mbr_upload_button(&ui, "Upload").await;
         drop(writer);
 
@@ -419,7 +431,7 @@ fn cancel_mbr_upload() {
         // previous toasts to go away, so that they can't be mistaken for the
         // outcome of the next upload.
         ui.check_disappearance_toast("MBR image written").await.unwrap();
-        ui.check_disappearance_toast("Failed to write MBR image").await.unwrap();
+        ui.check_disappearance_toast("Cancelled writing MBR image").await.unwrap();
         ui.enter_text("mbr-image-path", &image_path).await.unwrap();
         ui.check_enabled("mbr-upload-submit").await.unwrap();
         ui.invoke_default_action("mbr-upload-submit").unwrap();
@@ -427,6 +439,9 @@ fn cancel_mbr_upload() {
         check_mbr_upload_button(&ui, "Upload").await;
 
         logout(&ui).await;
+
+        command_tx.send((Span::none(), Command::Close)).await.unwrap();
+        command_task.await.unwrap();
     });
 
     drop(image_file);

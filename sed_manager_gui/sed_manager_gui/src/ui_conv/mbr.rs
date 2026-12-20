@@ -12,6 +12,7 @@ use crate::ui_conv::{FromBackend, FromUi};
 /// A helper structure with all MBR-related parameters relevant to the UI. The
 /// parameters come from different sources (L0 discovery, Table table,
 /// MbrControl table), that's why this helper is needed.
+#[derive(Debug)]
 pub struct MbrDesc {
     pub supported: bool,
     /// The size of the MBR table in logical sectors.

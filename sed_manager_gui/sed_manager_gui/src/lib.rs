@@ -4,17 +4,15 @@
 //L-----------------------------------------------------------------------------
 
 mod algorithm;
-pub mod app;
-pub mod associative_model;
-mod busy;
-mod command;
-mod device_list;
+mod associative_model;
+pub mod command;
 mod diff_model;
 mod error;
 mod session;
 pub mod telemetry;
-pub mod toast;
+mod toast;
 mod ui_conv;
-mod ui_ext;
+
+pub mod application;
 
 pub use error::Error;

@@ -4463,15 +4463,14 @@ name = "sed_manager_gui"
 version = "0.1.0"
 dependencies = [
  "async-broadcast",
+ "async-channel",
  "async-fs",
- "async-lock",
  "chrono",
  "clap",
  "futures",
  "googletest",
  "i-slint-backend-testing",
  "oneshot",
- "pin-project",
  "rfd",
  "rstest",
  "rustix 1.1.4",

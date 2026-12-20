@@ -61,6 +61,12 @@ impl LockingConfigSession {
         &self.spec
     }
 
+    /// Check if the session is open, or if it has been closed/aborted (usually
+    /// due to a stack reset).
+    pub async fn is_open(&self) -> bool {
+        self.session.is_open().await
+    }
+
     /// Close the internal session to the SP. See [`Session::close`] for how
     /// [`Drop`] is handled.
     pub async fn close(self) -> Result<(), Error> {
