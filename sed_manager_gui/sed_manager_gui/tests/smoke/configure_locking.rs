@@ -3,6 +3,7 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
+use std::convert::identity;
 use std::io::Write as _;
 
 use rstest::rstest;
@@ -10,6 +11,7 @@ use sed_manager_gui::application::locking_session_commands::{
     CHANGE_LOCKING_PASSWORD_SUCCESS, COMMIT_AUTHORITIES_SUCCESS, COMMIT_LOCKING_RANGES_FAIL,
     COMMIT_LOCKING_RANGES_SUCCESS, COMMIT_MBR_CONTROL_SUCCESS, ERASE_LOCKING_RANGE_SUCCESS,
 };
+use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
 use slint::platform::PointerEventButton::Left;
 
@@ -33,44 +35,35 @@ fn set_locking_range_parameters(#[case] ssc: Ssc) {
         activate_locking(ui).await;
         login_admin1(ui).await;
 
-        // Toggle range locking parameters.
-        let locking_param_ids = [
-            "locking-range-read-lock-enabled-1",
-            "locking-range-write-lock-enabled-1",
-            "locking-range-read-locked-1",
-            "locking-range-write-locked-1",
-        ];
-        for checkbox_id in locking_param_ids {
-            ui.check_appearance(checkbox_id).await.unwrap();
-            assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(false));
-            ui.invoke_default_action(checkbox_id).unwrap();
-        }
+        set_locking_range_parameters_(
+            ui,
+            1,
+            Some(true),
+            Some(true),
+            Some(true),
+            Some(true),
+            Some("1001"),
+            Some("2003"),
+        )
+        .await;
 
-        // Move the range to unaligned LBAs.
-        ui.enter_text("locking-range-start-1", "1001").await.unwrap();
-        ui.enter_text("locking-range-end-1", "2003").await.unwrap();
-        assert_eq!(ui.accessible_value("locking-range-start-1").unwrap().as_deref(), Some("500 KiB"));
-        assert_eq!(ui.accessible_value("locking-range-end-1").unwrap().as_deref(), Some("1000 KiB"));
+        commit_locking_ranges(ui, true).await;
 
-        // Commit the locking ranges. Click the button synchronously to avoid it being accidentally
-        // disable due to a background action.
-        ui.check_enabled("save-ranges-submit").await.unwrap();
-        ui.invoke_default_action("save-ranges-submit").unwrap();
-        ui.check_appearance_toast(COMMIT_LOCKING_RANGES_SUCCESS).await.unwrap();
-
-        // Assert that commit button is disabled after commit, data should be up to date.
         ui.check_condition("save-ranges-submit", |element| element.accessible_enabled() == Some(false))
             .await
             .unwrap();
 
-        // Check if the freshly reloaded values match what we supplied.
-        // We must wait for the elements to appear as they are fully reloaded.
-        ui.check_appearance(locking_param_ids[0]).await.unwrap();
-        for checkbox_id in locking_param_ids {
-            assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(true));
-        }
-        assert_eq!(ui.accessible_value("locking-range-start-1").unwrap().as_deref(), Some("500 KiB"));
-        assert_eq!(ui.accessible_value("locking-range-end-1").unwrap().as_deref(), Some("1000 KiB"));
+        check_locking_range_parameters(
+            ui,
+            1,
+            Some(true),
+            Some(true),
+            Some(true),
+            Some(true),
+            Some("500 KiB"),
+            Some("1000 KiB"),
+        )
+        .await;
 
         logout(ui).await;
 
@@ -91,27 +84,15 @@ fn set_locking_range_parameters_invalid(#[case] ssc: Ssc) {
         activate_locking(ui).await;
         login_admin1(ui).await;
 
-        // Move the range to unaligned LBAs.
-        ui.check_appearance("locking-range-start-1").await.unwrap();
-        ui.enter_text("locking-range-start-1", "200 KiB").await.unwrap();
-        ui.enter_text("locking-range-end-1", "100 KiB").await.unwrap();
-
-        // Commit the locking ranges. Click the button synchronously to avoid it being accidentally
-        // disable due to a background action.
-        ui.check_enabled("save-ranges-submit").await.unwrap();
-        ui.invoke_default_action("save-ranges-submit").unwrap();
-        ui.check_appearance_toast(COMMIT_LOCKING_RANGES_FAIL).await.unwrap();
+        set_locking_range_parameters_(ui, 1, None, None, None, None, Some("200 KiB"), Some("100 KiB")).await;
+        commit_locking_ranges(ui, false).await;
 
         // The commit button should stay enabled.
         ui.check_condition("save-ranges-submit", |element| element.accessible_enabled() == Some(true))
             .await
             .unwrap();
 
-        // Make sure the values the user typed remain.
-        ui.check_appearance("locking-range-start-1").await.unwrap();
-        assert_eq!(ui.accessible_value("locking-range-start-1").unwrap().as_deref(), Some("200 KiB"));
-        assert_eq!(ui.accessible_value("locking-range-end-1").unwrap().as_deref(), Some("100 KiB"));
-
+        check_locking_range_parameters(ui, 1, None, None, None, None, Some("200 KiB"), Some("100 KiB")).await;
         logout(ui).await;
 
         app.close().await;
@@ -469,4 +450,81 @@ async fn logout(ui: &Driver<sed_manager_gui_slint::MainWindow>) {
     // Log back out and wait for the login panel to reappear.
     ui.invoke_default_action("logout-submit").unwrap();
     ui.check_appearance("login-submit").await.unwrap();
+}
+
+async fn commit_locking_ranges(ui: &Driver<ui::MainWindow>, expect_success: bool) {
+    ui.check_enabled("save-ranges-submit").await.unwrap();
+    ui.invoke_default_action("save-ranges-submit").unwrap();
+    if expect_success {
+        ui.check_appearance_toast(COMMIT_LOCKING_RANGES_SUCCESS).await.unwrap();
+    } else {
+        ui.check_appearance_toast(COMMIT_LOCKING_RANGES_FAIL).await.unwrap();
+    }
+}
+
+async fn set_locking_range_parameters_(
+    ui: &Driver<ui::MainWindow>,
+    range_idx: usize,
+    read_lock_enabled: Option<bool>,
+    write_lock_enabled: Option<bool>,
+    read_locked: Option<bool>,
+    write_locked: Option<bool>,
+    start: Option<&str>,
+    end: Option<&str>,
+) {
+    ui.check_appearance(&format!("locking-range-read-lock-enabled-{range_idx}")).await.unwrap();
+    let checkboxes = [
+        read_lock_enabled.map(|value| (format!("locking-range-read-lock-enabled-{range_idx}"), value)),
+        write_lock_enabled.map(|value| (format!("locking-range-write-lock-enabled-{range_idx}"), value)),
+        read_locked.map(|value| (format!("locking-range-read-locked-{range_idx}"), value)),
+        write_locked.map(|value| (format!("locking-range-write-locked-{range_idx}"), value)),
+    ];
+    for (accessible_id, value) in checkboxes.into_iter().filter_map(identity) {
+        set_checkbox(ui, &accessible_id, value);
+    }
+
+    let textboxes = [
+        start.map(|value| (format!("locking-range-start-{range_idx}"), value)),
+        end.map(|value| (format!("locking-range-end-{range_idx}"), value)),
+    ];
+    for (accessible_id, value) in textboxes.into_iter().filter_map(identity) {
+        ui.enter_text(&accessible_id, value).await.unwrap();
+    }
+}
+
+async fn check_locking_range_parameters(
+    ui: &Driver<ui::MainWindow>,
+    range_idx: usize,
+    read_lock_enabled: Option<bool>,
+    write_lock_enabled: Option<bool>,
+    read_locked: Option<bool>,
+    write_locked: Option<bool>,
+    start: Option<&str>,
+    end: Option<&str>,
+) {
+    ui.check_appearance(&format!("locking-range-read-lock-enabled-{range_idx}")).await.unwrap();
+    let checkboxes = [
+        read_lock_enabled.map(|value| (format!("locking-range-read-lock-enabled-{range_idx}"), value)),
+        write_lock_enabled.map(|value| (format!("locking-range-write-lock-enabled-{range_idx}"), value)),
+        read_locked.map(|value| (format!("locking-range-read-locked-{range_idx}"), value)),
+        write_locked.map(|value| (format!("locking-range-write-locked-{range_idx}"), value)),
+    ];
+    for (accessible_id, value) in checkboxes.into_iter().filter_map(identity) {
+        assert_eq!(ui.accessible_checked(&accessible_id).unwrap(), Some(value));
+    }
+
+    let textboxes = [
+        start.map(|value| (format!("locking-range-start-{range_idx}"), value)),
+        end.map(|value| (format!("locking-range-end-{range_idx}"), value)),
+    ];
+    for (accessible_id, value) in textboxes.into_iter().filter_map(identity) {
+        assert_eq!(ui.accessible_value(&accessible_id).unwrap().as_deref(), Some(value));
+    }
+}
+
+fn set_checkbox(ui: &Driver<ui::MainWindow>, accessible_id: &str, value: bool) {
+    let current_value = ui.accessible_checked(accessible_id).unwrap().unwrap();
+    if current_value != value {
+        ui.invoke_default_action(accessible_id).unwrap();
+    }
 }
