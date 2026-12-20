@@ -69,7 +69,7 @@ export component StackStatusView {
                         col: 1;
                         has-highlighting: false;
                         Text {
-                            text: stack-status.com-id.connected ? value : "N/A";
+                            text: stack-status.com-id.connected ? value : "unavailable";
                             overflow: elide;
                             color: stack-status.com-id.connected ? PaletteExtra.success-foreground : PaletteExtra.error-foreground;
                             horizontal-alignment: right;
