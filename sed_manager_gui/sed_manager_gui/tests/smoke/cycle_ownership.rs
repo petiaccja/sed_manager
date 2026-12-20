@@ -22,13 +22,6 @@ use crate::shared_steps::{
 };
 use crate::test_utils::run_test;
 
-/// This test cycles the ownership of the device, starting from factory ->
-/// owned -> activated -> owned -> factory.
-///
-/// This test exercises the following functionalities:
-/// - Take ownership
-/// - Activate locking
-/// - Revert (locking & everything)
 #[rstest]
 #[case::opal_2(Ssc::OpalV2)]
 fn cycle_ownership_opal_family(#[case] ssc: Ssc) {

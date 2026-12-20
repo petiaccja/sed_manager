@@ -6,24 +6,25 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use PointerEventButton::Left;
+use rstest::rstest;
 use sed_async::{LocalRuntimeExt as _, SlintRuntime};
 use sed_manager::Host;
 use sed_manager_gui::application::create_application;
 use sed_manager_gui::command::Command;
 use sed_manager_gui_slint as ui;
+#[cfg(test)]
+use sed_spec::ssc::Ssc;
 use slint::ComponentHandle as _;
-use slint::platform::PointerEventButton;
 use tracing::Span;
 
 pub use crate::driver::Driver;
+use crate::shared_steps::{scan_devices, select_virtual_device};
 use crate::test_utils::run_test;
 
-/// This test exercises the following functionality:
-/// - Reset stack
-#[test]
-fn reset_stack() {
-    run_test(|| async {
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn reset_stack(#[case] ssc: Ssc) {
+    run_test(move || async move {
         let runtime = Rc::new(SlintRuntime);
         let ui = ui::MainWindow::new().unwrap();
         let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
@@ -32,22 +33,17 @@ fn reset_stack() {
 
         let ui = Driver::new(ui, Duration::from_secs(5));
 
-        // Scan for devices. The virtual device is sorted first because the
-        // others are blocked by file OS access control.
-        ui.single_click("scan-button", Left).await.unwrap();
-        ui.check_appearance("device-side-bar-/dev/virtual_device/opal_2").await.unwrap();
-
-        // Select the virtual device.
-        ui.single_click("device-side-bar-/dev/virtual_device/opal_2", Left).await.unwrap();
-
-        // Click "Reset stack" and wait for the success toast. The button is disabled
-        // while the commands issued when the device was opened are still running. The
-        // click is invoked synchronously, so the button can't get disabled mid-click.
-        ui.check_enabled("activity-reset-stack").await.unwrap();
-        ui.invoke_default_action("activity-reset-stack").unwrap();
-        ui.check_appearance_toast("Stack has been reset").await.unwrap();
+        scan_devices(&ui).await;
+        select_virtual_device(&ui, ssc).await;
+        click_reset_stack(&ui).await;
 
         command_tx.send((Span::none(), Command::Close)).await.unwrap();
         command_task.await.unwrap();
     });
+}
+
+async fn click_reset_stack(ui: &Driver<ui::MainWindow>) {
+    ui.check_enabled("activity-reset-stack").await.unwrap();
+    ui.invoke_default_action("activity-reset-stack").unwrap();
+    ui.check_appearance_toast("Stack has been reset").await.unwrap();
 }

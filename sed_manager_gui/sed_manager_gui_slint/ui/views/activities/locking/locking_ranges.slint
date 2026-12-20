@@ -204,6 +204,7 @@ component LockingRangeTable {
                         Cell {
                             horizontal-alignment: space-around;
                             CheckBox {
+                                accessible-id: "locking-range-write-lock-enabled-" + index;
                                 checked <=> locking-range.write-lock-enabled;
                             }
                         }
@@ -216,6 +217,7 @@ component LockingRangeTable {
                         Cell {
                             horizontal-alignment: space-around;
                             CheckBox {
+                                accessible-id: "locking-range-read-locked-" + index;
                                 checked <=> locking-range.read-locked;
                             }
                         }
@@ -228,6 +230,7 @@ component LockingRangeTable {
                         Cell {
                             horizontal-alignment: space-around;
                             CheckBox {
+                                accessible-id: "locking-range-write-locked-" + index;
                                 checked <=> locking-range.write-locked;
                             }
                         }
