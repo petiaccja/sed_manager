@@ -75,7 +75,7 @@ def run(
 
 def target_folder(profile: str) -> str:
     """Name of the folder under target/ that Cargo uses for a profile."""
-    return {"dev": "debug", "test": "debug", "bench": "release"}.get(profile, profile)
+    return {"dev": "debug"}.get(profile, profile)
 
 
 def target_dir() -> Path:
@@ -113,7 +113,8 @@ def download_otelcol() -> Path:
     with urllib.request.urlopen(url) as response, archive.open("wb") as f:
         shutil.copyfileobj(response, f)
 
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    with archive.open("rb") as f:
+        digest = hashlib.file_digest(f, "sha256").hexdigest()
     if digest != OTELCOL_SHA256[os_name]:
         archive.unlink()
         sys.exit(f"checksum mismatch for {archive_name}: got {digest}")
@@ -165,8 +166,9 @@ def otel_collector() -> Iterator[dict[str, str]]:
     with group("Start OpenTelemetry collector"):
         exe = download_otelcol()
         (CI_DIR / "traces").mkdir(parents=True, exist_ok=True)
-        log_path = CI_DIR / "otelcol.log"
-        log = log_path.open("wb")
+
+    log_path = CI_DIR / "otelcol.log"
+    with log_path.open("wb") as log:
         flags = subprocess.CREATE_NEW_PROCESS_GROUP if IS_WINDOWS else 0
         process = subprocess.Popen(
             [str(exe), "--config", str(REPO_ROOT / ".github" / "otelcol.yaml")],
@@ -175,22 +177,20 @@ def otel_collector() -> Iterator[dict[str, str]]:
             stderr=subprocess.STDOUT,
             creationflags=flags,
         )
-
-    try:
-        # If the tests start before the receiver is up, they silently fall back
-        # to tracing to STDOUT, so this must not be skipped.
-        if not wait_for_http(OTLP_ENDPOINT, timeout=30):
-            log.flush()
-            print(log_path.read_text(errors="replace"))
-            sys.exit("OpenTelemetry collector did not start")
-        yield {
-            "OTEL_EXPORTER_OTLP_ENDPOINT": OTLP_ENDPOINT,
-            "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
-        }
-    finally:
-        with group("Stop OpenTelemetry collector"):
-            stop_process(process, timeout=15)
-            log.close()
+        try:
+            # If the tests start before the receiver is up, they silently fall
+            # back to tracing to STDOUT, so this must not be skipped.
+            if not wait_for_http(OTLP_ENDPOINT, timeout=30):
+                log.flush()
+                print(log_path.read_text(errors="replace"))
+                sys.exit("OpenTelemetry collector did not start")
+            yield {
+                "OTEL_EXPORTER_OTLP_ENDPOINT": OTLP_ENDPOINT,
+                "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+            }
+        finally:
+            with group("Stop OpenTelemetry collector"):
+                stop_process(process, timeout=15)
 
 
 # --- Commands -----------------------------------------------------------------
@@ -242,16 +242,19 @@ def cmd_test(args: argparse.Namespace) -> None:
             if run(wrapper + nextest, check=False, env=env) != 0:
                 failed.append("nextest")
         with group(f"cargo test --doc ({args.profile})"):
-            doctest = ["cargo", "test", "--doc", "--profile", args.profile]
+            doctest = ["cargo", "test", "--locked", "--doc", "--profile", args.profile]
             if run(wrapper + doctest, check=False, env=env) != 0:
                 failed.append("doctests")
 
     if failed:
         sys.exit(f"failed: {', '.join(failed)}")
 
+
 def cmd_docs(args: argparse.Namespace) -> None:
     with group("cargo doc"):
-        run(["cargo", "doc", "--locked", "--no-deps"], env = { **os.environ, "RUSTFLAGS": "-D warnings" })
+        env = {**os.environ, "RUSTDOCFLAGS": "-D warnings"}
+        run(["cargo", "doc", "--locked", "--no-deps"], env=env)
+
 
 def cmd_package(args: argparse.Namespace) -> None:
     """Copy the GUI executable into ci-out/dist for uploading."""
@@ -278,20 +281,20 @@ def main() -> None:
     sub.add_parser("clippy", help="run clippy").set_defaults(func=cmd_clippy)
     sub.add_parser("docs", help="run cargo doc").set_defaults(func=cmd_docs)
 
-    for name, func, help in [
-        ("build", cmd_build, "build all targets"),
-        ("test", cmd_test, "run unit, integration, and doc tests"),
-        ("package", cmd_package, "copy the GUI executable to ci-out/dist"),
-    ]:
-        p = sub.add_parser(name, help=help)
+    def profile_command(name: str, func, description: str) -> argparse.ArgumentParser:
+        p = sub.add_parser(name, help=description)
         p.add_argument("--profile", default="dev", help="cargo profile (default: dev)")
         p.set_defaults(func=func)
-        if name == "test":
-            p.add_argument(
-                "--otel",
-                action="store_true",
-                help="export traces to a local collector (writes ci-out/traces)",
-            )
+        return p
+
+    profile_command("build", cmd_build, "build all targets")
+    test = profile_command("test", cmd_test, "run unit, integration, and doc tests")
+    test.add_argument(
+        "--otel",
+        action="store_true",
+        help="export traces to a local collector (writes ci-out/traces)",
+    )
+    profile_command("package", cmd_package, "copy the GUI executable to ci-out/dist")
 
     args = parser.parse_args()
     args.func(args)

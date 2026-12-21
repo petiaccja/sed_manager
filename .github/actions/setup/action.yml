@@ -18,6 +18,13 @@ inputs:
 runs:
   using: composite
   steps:
+    # Written first so that the build cache key (which includes CARGO_* variables) sees them.
+    - name: Configure Cargo
+      shell: bash
+      run: |
+        echo "CARGO_TERM_COLOR=always" >> "$GITHUB_ENV"
+        echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+
     - name: Install Rust toolchain
       shell: bash
       run: |

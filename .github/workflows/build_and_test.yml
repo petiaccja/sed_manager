@@ -9,8 +9,6 @@ on:
     branches: [ "master" ]
 
 env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: 0
   # Enough for backtraces, but much smaller and faster to link and cache than full debug info.
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
