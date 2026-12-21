@@ -228,7 +228,7 @@ impl core::fmt::Debug for Tper {
 /// the [`Tper`]'s tasks.
 ///
 /// The [`Tper`] itself owns the underlying protocol stack that communicates with
-/// the [`Device`]. Closing the protocol stack must be done through [`Tper::close`],
+/// the [`StorageDevice`]. Closing the protocol stack must be done through [`Tper::close`],
 /// the [`TperHandle`] cannot be used for purpose. Keep it in mind though that
 /// live handles will keep the protocol stack alive and `close()` will not
 /// return until you drop all handles and all sessions.
