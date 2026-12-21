@@ -1,0 +1,62 @@
+name: Setup
+description: Install the Rust toolchain, system packages, prebuilt tools, Python, and the build cache.
+
+inputs:
+  components:
+    description: Extra rustup components, comma-separated (e.g. "clippy,rustfmt").
+    default: ""
+  linux-packages:
+    description: apt packages to install on Linux, space-separated.
+    default: ""
+  tools:
+    description: Prebuilt tools to install via taiki-e/install-action, comma-separated.
+    default: ""
+  cache-key:
+    description: Key that tells apart jobs with different build outputs. Caching is disabled if empty.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # Written first so that the build cache key (which includes CARGO_* variables) sees them.
+    - name: Configure Cargo
+      shell: bash
+      run: |
+        echo "CARGO_TERM_COLOR=always" >> "$GITHUB_ENV"
+        echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+
+    - name: Install Rust toolchain
+      shell: bash
+      run: |
+        # The single place where the CI's Rust version is pinned.
+        toolchain=1.98
+        components="${{ inputs.components }}"
+        rustup toolchain install "$toolchain" --profile minimal ${components:+--component "$components"}
+        rustup default "$toolchain"
+
+    - name: Install Linux packages
+      if: runner.os == 'Linux' && inputs.linux-packages != ''
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends ${{ inputs.linux-packages }}
+
+    - name: Install tools
+      if: inputs.tools != ''
+      uses: taiki-e/install-action@v2
+      with:
+        tool: ${{ inputs.tools }}
+
+    - name: Set up Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: "3.13"
+
+    - name: Restore build cache
+      if: inputs.cache-key != ''
+      uses: Swatinem/rust-cache@v2
+      with:
+        key: ${{ inputs.cache-key }}
+        # Only master saves caches; PRs and tags restore master's. A PR's cache
+        # is only visible to that PR, so saving it mostly evicts useful entries.
+        save-if: ${{ github.ref == 'refs/heads/master' }}

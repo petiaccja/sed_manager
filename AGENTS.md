@@ -89,6 +89,18 @@ licensesnip # Add license headers to all files that don't already have one.
 licensesnip check # Check if all files have the correct license header.
 ```
 
+### Continuous integration
+
+The CI logic lives in [.github/ci.py](.github/ci.py), and the GitHub workflows only call into it. The same
+commands can be run locally, e.g. `python .github/ci.py test --otel`. Run `python .github/ci.py --help` for the
+list of commands.
+
+- The script must only use the Python standard library (Python 3.12+) and must work on both Linux and Windows.
+- Keep logic out of the workflow YAML files: they should only set up the runner (see
+  [.github/actions/setup](.github/actions/setup/action.yml), which also pins the CI's Rust version)
+  and call `ci.py`.
+- `licensesnip` does not check files under `.github`, so add the license header to new files there by hand.
+
 ## Conventions, principles, and constraints
 
 ### Async

@@ -6,6 +6,7 @@
 api.anthropic.com
 statsig.anthropic.com
 sentry.io
+platform.claude.com
 
 # Rust / cargo / rustup
 crates.io

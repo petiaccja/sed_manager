@@ -25,17 +25,17 @@ use crate::protocol::{Controller, StartedSession};
 
 /// A session to one of the TPer's security providers.
 ///
-/// Sessions are typically created using [`TPer::start_session`]. This takes
+/// Sessions are typically created using [`Tper::start_session`]. This takes
 /// care of the communication with the device that establishes the session.
 /// If you handle the session setup yourself, you can create independent
 /// instances of [`Session`] too.
 ///
-/// The [`Controller`] is shared among all sessions and the `TPer`. This means
+/// The [`Controller`] is shared among all sessions and the [`Tper`]. This means
 /// that the underlying [`Protocol`] will only be shut down once all sessions
-/// and the `TPer` are dropped.
+/// and the `Tper` are dropped.
 ///
-/// [`TPer::start_session`]: crate::TPer::start_session
-/// [`TPer`]: crate::TPer
+/// [`Tper::start_session`]: crate::tper::Tper::start_session
+/// [`Tper`]: crate::tper::Tper
 /// [`Protocol`]: crate::protocol::Protocol
 #[derive(Debug)]
 pub struct Session {
@@ -143,6 +143,9 @@ impl Session {
     ///
     /// To start a session on the SP as Admin1, you can use the SID authority's
     /// password at the time of the activation.
+    ///
+    /// [`ManufacturedInactive`]: sed_spec::types::LifeCycleState::ManufacturedInactive
+    /// [`Manufactured`]: sed_spec::types::LifeCycleState::Manufactured
     #[instrument(level = "info", skip(self), ret, err)]
     pub async fn activate(&self, sp: SecurityProviderRef) -> Result<(), Error> {
         let call = Activate.to_call(sp.to_uid());

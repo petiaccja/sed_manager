@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs as root at every container start, before the container's main command.
+# Started by entrypoint.sh as root at every container start.
 # Sets up the egress firewall and fails closed: if anything goes wrong the
 # container does not start.
 set -eu

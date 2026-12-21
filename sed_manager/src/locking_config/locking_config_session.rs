@@ -54,7 +54,7 @@ impl LockingConfigSession {
         Ok(Self { spec, session })
     }
 
-    /// Return the [`Spec`] this session is using.
+    /// Return the [`DeviceSpec`] this session is using.
     pub fn spec(&self) -> &DeviceSpec {
         &self.spec
     }
@@ -233,6 +233,8 @@ impl LockingConfigSession {
     /// Like [`set_locking_ranges`], it performs a compare-and-swap, and only
     /// changes the authorities on the devise if `expected` matches the current
     /// state of the authorities.
+    ///
+    /// [`set_locking_ranges`]: Self::set_locking_ranges
     #[instrument(skip(self), err)]
     pub async fn set_authorities(&self, expected: Option<&[Authority]>, desired: &[Authority]) -> Result<(), Error> {
         let current = self.get_authorities().await?;
