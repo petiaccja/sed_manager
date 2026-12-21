@@ -6,34 +6,22 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
 jobs:
-  rustfmt:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - name: Install Rust toolchain
-        run: |
-          rustup toolchain install 1.98 --component rustfmt
-          rustup default 1.98
-
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-
-      - name: Verify formatting
-        run: |
-          cargo fmt --check
-
-  licensesnip:
+  # Formatting doesn't depend on the platform (rustfmt ignores `cfg`), so Linux is enough.
+  formatting:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
+      - uses: ./.github/actions/setup
+        with:
+          components: rustfmt
+          tools: licensesnip
+
+      - name: Check formatting
+        run: python .github/ci.py fmt
+
       - name: Check license headers
-        run: |
-          cargo install licensesnip
-          ~/.cargo/bin/licensesnip check
+        if: always()
+        run: python .github/ci.py license
