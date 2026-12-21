@@ -249,6 +249,9 @@ def cmd_test(args: argparse.Namespace) -> None:
     if failed:
         sys.exit(f"failed: {', '.join(failed)}")
 
+def cmd_docs(args: argparse.Namespace) -> None:
+    with group("cargo doc"):
+        run(["cargo", "doc", "--locked", "--no-deps"], env = { **os.environ, "RUSTFLAGS": "-D warnings" })
 
 def cmd_package(args: argparse.Namespace) -> None:
     """Copy the GUI executable into ci-out/dist for uploading."""
@@ -273,6 +276,7 @@ def main() -> None:
         func=cmd_license
     )
     sub.add_parser("clippy", help="run clippy").set_defaults(func=cmd_clippy)
+    sub.add_parser("docs", help="run cargo doc").set_defaults(func=cmd_docs)
 
     for name, func, help in [
         ("build", cmd_build, "build all targets"),
