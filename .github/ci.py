@@ -208,12 +208,12 @@ def cmd_license(args: argparse.Namespace) -> None:
 
 def cmd_clippy(args: argparse.Namespace) -> None:
     with group("cargo clippy"):
-        run(["cargo", "clippy", "--all-targets", "--", "-Dwarnings"])
+        run(["cargo", "clippy", "--locked", "--all-targets", "--", "-Dwarnings"])
 
 
 def cmd_build(args: argparse.Namespace) -> None:
     with group(f"cargo build ({args.profile})"):
-        run(["cargo", "build", "--profile", args.profile, "--all-targets"])
+        run(["cargo", "build", "--locked", "--profile", args.profile, "--all-targets"])
 
 
 def cmd_test(args: argparse.Namespace) -> None:
@@ -226,8 +226,17 @@ def cmd_test(args: argparse.Namespace) -> None:
         # Run everything even if something fails, and report failure at the end.
         failed = []
         with group(f"cargo nextest ({args.profile})"):
-            nextest = ["cargo", "nextest", "run", "--cargo-profile", args.profile]
-            nextest += ["--failure-output", "final", "--no-fail-fast"]
+            nextest = [
+                "cargo",
+                "nextest",
+                "run",
+                "--locked",
+                "--cargo-profile",
+                args.profile,
+                "--failure-output",
+                "final",
+                "--no-fail-fast",
+            ]
             if ON_GITHUB:
                 nextest += ["--show-progress", "none"]
             if run(wrapper + nextest, check=False, env=env) != 0:
