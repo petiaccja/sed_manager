@@ -4426,6 +4426,7 @@ dependencies = [
  "blocking",
  "googletest",
  "num_enum",
+ "pin-project",
  "rustix 1.1.4",
  "sed_device",
  "sorbit",
