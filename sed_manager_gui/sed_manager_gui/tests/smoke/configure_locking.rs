@@ -6,9 +6,11 @@
 use std::io::Write as _;
 
 use rstest::rstest;
+#[cfg(target_os = "linux")]
+use sed_manager_gui::application::locking_session_commands::WRITE_MBR_CANCELLED;
 use sed_manager_gui::application::locking_session_commands::{
     CHANGE_LOCKING_PASSWORD_SUCCESS, COMMIT_AUTHORITIES_FAIL, COMMIT_AUTHORITIES_SUCCESS, COMMIT_LOCKING_RANGES_FAIL,
-    COMMIT_LOCKING_RANGES_SUCCESS, COMMIT_MBR_CONTROL_SUCCESS, ERASE_LOCKING_RANGE_SUCCESS,
+    COMMIT_LOCKING_RANGES_SUCCESS, COMMIT_MBR_CONTROL_SUCCESS, ERASE_LOCKING_RANGE_SUCCESS, WRITE_MBR_SUCCESS,
 };
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
@@ -226,28 +228,22 @@ fn configure_mbr_control() {
         activate_locking(ui).await;
         login_admin1(ui).await;
 
-        // Switch to the "Shadow MBR" tab and wait for controls to appear.
-        ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
-        let switch_id = "mbr-enabled";
-        ui.check_enabled(switch_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(switch_id).unwrap(), Some(false));
+        open_mbr_tab(ui).await;
+        check_mbr_enabled(ui, false).await;
 
         // Switch the MBR to enabled. This writes to the device immediately.
-        ui.invoke_default_action(switch_id).unwrap();
-        ui.check_appearance_toast(COMMIT_MBR_CONTROL_SUCCESS).await.unwrap();
+        set_mbr_enabled(ui, true).await;
 
         // The value is reloaded from the device immediately. Wait for the switch to
         // be turned on again.
-        ui.check_enabled(switch_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(switch_id).unwrap(), Some(true));
+        check_mbr_enabled(ui, true).await;
 
         // Log out and back in, so that the MBR status is read from the device
         // in a fresh session.
         logout(ui).await;
         login_admin1(ui).await;
-        ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
-        ui.check_enabled(switch_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(switch_id).unwrap(), Some(true));
+        open_mbr_tab(ui).await;
+        check_mbr_enabled(ui, true).await;
 
         logout(ui).await;
 
@@ -264,10 +260,7 @@ fn upload_mbr() {
     // image.
     let image_len = 2_999_999;
     let image: Vec<u8> = (0..image_len).map(|i: u32| (i % 251) as u8).collect();
-    let mut image_file = tempfile::NamedTempFile::new().unwrap();
-    image_file.write_all(&image).unwrap();
-    image_file.flush().unwrap();
-    let image_path = image_file.path().to_str().unwrap().to_owned();
+    let (image_file, image_path) = write_temp_image(&image);
 
     run_test(move || async move {
         let app = TestApplication::new();
@@ -279,26 +272,12 @@ fn upload_mbr() {
         activate_locking(ui).await;
         login_admin1(ui).await;
 
-        // Switch to the "Shadow MBR" tab, and switch from the file picker to
-        // the text field. The OS's file picker can't be driven by the test.
-        ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
-        ui.check_enabled("mbr-toggle-file-picker").await.unwrap();
-        ui.invoke_default_action("mbr-toggle-file-picker").unwrap();
-        ui.enter_text("mbr-image-path", &image_path).await.unwrap();
+        open_mbr_tab(ui).await;
+        enter_mbr_image_path(ui, &image_path).await;
         assert_eq!(ui.accessible_value("mbr-image-path").unwrap().as_deref(), Some(image_path.as_str()));
 
-        // Same as for the save buttons, the upload is invoked synchronously so
-        // that the button can't get disabled by background commands mid-click.
-        ui.check_enabled("mbr-upload-submit").await.unwrap();
-        ui.invoke_default_action("mbr-upload-submit").unwrap();
-        ui.check_appearance_toast("MBR image written").await.unwrap();
-
-        // Once the upload is finished, the button turns back from "Cancel" to
-        // "Upload", and becomes usable again.
-        ui.check_enabled("mbr-upload-submit").await.unwrap();
-        ui.check_condition("mbr-upload-submit", |element| element.accessible_label().as_deref() == Some("Upload"))
-            .await
-            .unwrap();
+        start_mbr_upload(ui).await;
+        check_mbr_upload_finished(ui, WRITE_MBR_SUCCESS).await;
 
         logout(ui).await;
 
@@ -323,10 +302,7 @@ fn cancel_mbr_upload() {
     .unwrap();
     let fifo_path = fifo_path.to_str().unwrap().to_owned();
 
-    let mut image_file = tempfile::NamedTempFile::new().unwrap();
-    image_file.write_all(&[0xA5; 4099]).unwrap();
-    image_file.flush().unwrap();
-    let image_path = image_file.path().to_str().unwrap().to_owned();
+    let (image_file, image_path) = write_temp_image(&[0xA5; 4099]);
 
     run_test(move || async move {
         let app = TestApplication::new();
@@ -338,51 +314,41 @@ fn cancel_mbr_upload() {
         activate_locking(ui).await;
         login_admin1(ui).await;
 
-        ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
-        ui.check_enabled("mbr-toggle-file-picker").await.unwrap();
-        ui.invoke_default_action("mbr-toggle-file-picker").unwrap();
-        ui.enter_text("mbr-image-path", &fifo_path).await.unwrap();
+        open_mbr_tab(ui).await;
+        enter_mbr_image_path(ui, &fifo_path).await;
 
         // Start uploading from the pipe, but don't write anything yet. The
         // button turns into "Cancel" only after the command reports the first
         // progress. The read blocks until the test writes to or closes the pipe,
         // so the upload can't finish while the test cancels it.
         let writer = spawn_fifo_writer(&fifo_path);
-        ui.check_enabled("mbr-upload-submit").await.unwrap();
-        ui.invoke_default_action("mbr-upload-submit").unwrap();
-        check_mbr_upload_button(ui, "Cancel").await;
-        ui.invoke_default_action("mbr-upload-submit").unwrap();
+        start_mbr_upload(ui).await;
+        request_mbr_upload_cancel(ui).await;
 
         // Writing to the pipe unblocks the read, and the cancel request is
         // picked up before reading the next chunk. The pipe must not be closed
         // before that, or the upload would finish successfully instead.
         writer.send(vec![0x5A; 4099]).unwrap();
-        ui.check_appearance_toast("Cancelled writing MBR image").await.unwrap();
-        check_mbr_upload_button(ui, "Upload").await;
+        check_mbr_upload_finished(ui, WRITE_MBR_CANCELLED).await;
         drop(writer);
 
         // Start uploading from the pipe again, but this time, close the pipe
         // after cancelling. The upload finishes successfully, since the cancel
         // request comes too late, when there is nothing more to read.
         let writer = spawn_fifo_writer(&fifo_path);
-        ui.check_enabled("mbr-upload-submit").await.unwrap();
-        ui.invoke_default_action("mbr-upload-submit").unwrap();
-        check_mbr_upload_button(ui, "Cancel").await;
-        ui.invoke_default_action("mbr-upload-submit").unwrap();
+        start_mbr_upload(ui).await;
+        request_mbr_upload_cancel(ui).await;
         drop(writer);
-        ui.check_appearance_toast("MBR image written").await.unwrap();
-        check_mbr_upload_button(ui, "Upload").await;
+        check_mbr_upload_finished(ui, WRITE_MBR_SUCCESS).await;
 
         // The late cancel request must not cancel the next upload. Wait for the
         // previous toasts to go away, so that they can't be mistaken for the
         // outcome of the next upload.
-        ui.check_disappearance_toast("MBR image written").await.unwrap();
-        ui.check_disappearance_toast("Cancelled writing MBR image").await.unwrap();
-        ui.enter_text("mbr-image-path", &image_path).await.unwrap();
-        ui.check_enabled("mbr-upload-submit").await.unwrap();
-        ui.invoke_default_action("mbr-upload-submit").unwrap();
-        ui.check_appearance_toast("MBR image written").await.unwrap();
-        check_mbr_upload_button(ui, "Upload").await;
+        ui.check_disappearance_toast(WRITE_MBR_SUCCESS).await.unwrap();
+        ui.check_disappearance_toast(WRITE_MBR_CANCELLED).await.unwrap();
+        enter_mbr_image_path(ui, &image_path).await;
+        start_mbr_upload(ui).await;
+        check_mbr_upload_finished(ui, WRITE_MBR_SUCCESS).await;
 
         logout(ui).await;
 
@@ -410,8 +376,72 @@ fn spawn_fifo_writer(path: &str) -> std::sync::mpsc::Sender<Vec<u8>> {
     tx
 }
 
+/// Writes the data into a new temporary file. The file is deleted when the returned handle is
+/// dropped, so it must be kept alive until the test is done with the returned path.
+fn write_temp_image(data: &[u8]) -> (tempfile::NamedTempFile, String) {
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    file.write_all(data).unwrap();
+    file.flush().unwrap();
+    let path = file.path().to_str().unwrap().to_owned();
+    (file, path)
+}
+
+/// Switches to the "Shadow MBR" tab and waits for its controls to become usable.
+async fn open_mbr_tab(ui: &Driver<ui::MainWindow>) {
+    ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
+    ui.check_enabled("mbr-enabled").await.unwrap();
+}
+
+async fn check_mbr_enabled(ui: &Driver<ui::MainWindow>, expected: bool) {
+    ui.check_enabled("mbr-enabled").await.unwrap();
+    assert_eq!(ui.accessible_checked("mbr-enabled").unwrap(), Some(expected));
+}
+
+/// Flips the MBR switch if it's not already in the desired state. The change is written to
+/// the device immediately, without a separate commit.
+async fn set_mbr_enabled(ui: &Driver<ui::MainWindow>, value: bool) {
+    ui.check_enabled("mbr-enabled").await.unwrap();
+    if ui.accessible_checked("mbr-enabled").unwrap() != Some(value) {
+        ui.invoke_default_action("mbr-enabled").unwrap();
+        ui.check_appearance_toast(COMMIT_MBR_CONTROL_SUCCESS).await.unwrap();
+    }
+}
+
+/// Enters the path of the MBR image into the text field. The text field is shown first if the
+/// file picker is selected instead, since the OS's file picker can't be driven by the test.
+async fn enter_mbr_image_path(ui: &Driver<ui::MainWindow>, path: &str) {
+    ui.check_enabled("mbr-toggle-file-picker").await.unwrap();
+    // Hidden elements can't be found, so the text field is missing while the file picker is shown.
+    if ui.find_unique("mbr-image-path").is_err() {
+        ui.invoke_default_action("mbr-toggle-file-picker").unwrap();
+        ui.check_appearance("mbr-image-path").await.unwrap();
+    }
+    ui.enter_text("mbr-image-path", path).await.unwrap();
+}
+
+async fn start_mbr_upload(ui: &Driver<ui::MainWindow>) {
+    // Same as for the save buttons, the upload is invoked synchronously so
+    // that the button can't get disabled by background commands mid-click.
+    ui.check_enabled("mbr-upload-submit").await.unwrap();
+    ui.invoke_default_action("mbr-upload-submit").unwrap();
+}
+
+/// Cancels the ongoing upload once the upload button has turned into "Cancel". It does so only
+/// after the upload has reported its first progress.
 #[cfg(target_os = "linux")]
-async fn check_mbr_upload_button(ui: &Driver<sed_manager_gui_slint::MainWindow>, label: &str) {
+async fn request_mbr_upload_cancel(ui: &Driver<ui::MainWindow>) {
+    check_mbr_upload_button(ui, "Cancel").await;
+    ui.invoke_default_action("mbr-upload-submit").unwrap();
+}
+
+/// Waits for the toast reporting the outcome of the upload, and for the button to turn back from
+/// "Cancel" to "Upload" and become usable again.
+async fn check_mbr_upload_finished(ui: &Driver<ui::MainWindow>, toast: &str) {
+    ui.check_appearance_toast(toast).await.unwrap();
+    check_mbr_upload_button(ui, "Upload").await;
+}
+
+async fn check_mbr_upload_button(ui: &Driver<ui::MainWindow>, label: &str) {
     ui.check_condition("mbr-upload-submit", |element| {
         element.accessible_enabled() == Some(true) && element.accessible_label().as_deref() == Some(label)
     })
