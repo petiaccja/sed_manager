@@ -78,6 +78,7 @@ export component RevertDeviceView {
         }
 
         revert-authority-selector := ComboBox {
+            accessible-id: "revert-authority";
             model: {
                 if revert-authorities.length == 0 {
                     ["Not supported"]

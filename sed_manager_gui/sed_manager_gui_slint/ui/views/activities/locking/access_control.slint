@@ -216,7 +216,7 @@ export component AccessControlTab {
                 spacing: StyleMetrics.layout-spacing;
 
                 Button {
-                    accessible-id: "save-authorities-submit";
+                    accessible-id: "save-access-control-submit";
                     text: "Apply";
                     primary: true;
                     enabled: !command-status.session-busy && AccessControlLib.is-any-dirty(access-control);
@@ -230,7 +230,7 @@ export component AccessControlTab {
                 }
 
                 Button {
-                    accessible-id: "discard-authorities-submit";
+                    accessible-id: "discard-access-control-submit";
                     text: "Discard";
                     enabled: true; // TODO: check dirty!
                     icon: Icons.cancel;

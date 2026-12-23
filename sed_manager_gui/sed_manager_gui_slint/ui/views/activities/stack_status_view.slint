@@ -93,6 +93,7 @@ export component StackStatusView {
                     alignment: space-around;
                     padding-right: 0.6rem;
                     Button {
+                        accessible-id: "stack-status-refresh";
                         height: 3.2rem;
                         text: "Refresh";
                         enabled: !command-status.session-busy && !command-status.tper-busy;

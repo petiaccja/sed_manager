@@ -107,3 +107,50 @@ pub async fn revert_locking_sp(ui: &Driver<ui::MainWindow>) {
     // Reverting the locking SP disables locking again, so "Activate locking" reappears.
     ui.check_appearance("activity-activate").await.unwrap();
 }
+
+pub async fn login_admin1(ui: &Driver<ui::MainWindow>) {
+    // Switch to the "Configure locking" activity.
+    ui.check_appearance("activity-configure-locking").await.unwrap();
+    ui.single_click("activity-configure-locking", Left).await.unwrap();
+    ui.check_condition("login-authority", |element| element.accessible_value().is_some_and(|value| !value.is_empty()))
+        .await
+        .unwrap();
+
+    // Log in as "Admin1", which is the default authority.
+    ui.enter_text("login-password", TEST_PASSWORD).await.unwrap();
+    ui.check_enabled("login-submit").await.unwrap();
+    ui.invoke_default_action("login-submit").unwrap();
+
+    // The logout button appears when login is successful.
+    ui.check_appearance("logout-submit").await.unwrap();
+}
+
+pub async fn login_as(ui: &Driver<ui::MainWindow>, authority: &str, password: &str) {
+    // Switch to the "Configure locking" activity.
+    ui.check_appearance("activity-configure-locking").await.unwrap();
+    ui.single_click("activity-configure-locking", Left).await.unwrap();
+    ui.check_condition("login-authority", |element| element.accessible_value().is_some_and(|value| !value.is_empty()))
+        .await
+        .unwrap();
+
+    // Select the authority and log in.
+    ui.single_click("login-authority", Left).await.unwrap();
+    ui.select_combo_box_item("login-authority", authority).unwrap();
+    ui.check_condition("login-authority", |element| element.accessible_value().as_deref() == Some(authority))
+        .await
+        .unwrap();
+    ui.enter_text("login-password", password).await.unwrap();
+    ui.check_enabled("login-submit").await.unwrap();
+    ui.invoke_default_action("login-submit").unwrap();
+
+    // The logout button appears when login is successful.
+    ui.check_appearance("logout-submit").await.unwrap();
+}
+
+pub async fn logout(ui: &Driver<ui::MainWindow>) {
+    // Log back out and wait for the login panel to reappear. The logout button
+    // is disabled while the session is busy, e.g. reloading after a commit.
+    ui.check_enabled("logout-submit").await.unwrap();
+    ui.invoke_default_action("logout-submit").unwrap();
+    ui.check_appearance("login-submit").await.unwrap();
+}
