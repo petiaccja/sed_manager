@@ -43,15 +43,10 @@ fn reset_stack_while_logged_in(#[case] ssc: Ssc) {
         activate_locking(ui).await;
         login_admin1(ui).await;
 
-        // Wait for the locking SP's tables to load. The MBR status is loaded
-        // right after the locking ranges in the same queue, so the session can
-        // only become idle after everything is loaded once the ranges have
-        // shown up.
-        ui.check_appearance("locking-range-read-lock-enabled-0").await.unwrap();
-        ui.check_enabled("logout-submit").await.unwrap();
-
         // The stack reset aborts the locking session, which takes the user
-        // back to the login panel.
+        // back to the login panel. The reset is deliberately not waiting for the
+        // locking SP's tables to load, so the loading is likely interrupted.
+        // The failed loads must not clear the authorities needed to log in.
         reset_stack_(ui).await;
         ui.check_appearance("login-submit").await.unwrap();
         ui.check_disappearance("logout-submit").await.unwrap();

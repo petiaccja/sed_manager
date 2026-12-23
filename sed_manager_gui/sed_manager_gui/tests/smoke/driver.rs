@@ -173,6 +173,19 @@ impl<Root: ElementRoot + ComponentHandle> Driver<Root> {
         }
     }
 
+    /// Check if an element with the `accessible-label` has appeared within the timeout.
+    pub async fn check_appearance_by_label(&self, label: &str) -> Result<(), Error> {
+        let result = sleep_until_condition(
+            || ElementHandle::find_by_accessible_label(&self.root, label).next().is_some(),
+            self.timeout,
+        )
+        .await;
+        match result {
+            Ok(_) => Ok(()),
+            Err(_) => Err(Error::LabelNotFound { label: label.into() }),
+        }
+    }
+
     /// Check if the element has appeared within the timeout.
     pub async fn check_appearance_toast(&self, title: &str) -> Result<(), Error> {
         let result = sleep_until_condition(

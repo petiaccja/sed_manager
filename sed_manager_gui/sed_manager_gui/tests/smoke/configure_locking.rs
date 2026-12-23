@@ -431,6 +431,35 @@ fn login_as_user1(#[case] ssc: Ssc) {
     });
 }
 
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn uncommitted_authority_not_in_login(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_admin1(ui).await;
+
+        // Enable "User1", but don't commit it.
+        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        set_authority_parameters_(ui, "User1", None, Some(true)).await;
+        logout(ui).await;
+
+        // The login authorities reflect the device, so "User1" is not offered.
+        // The dropdown is closed again by selecting "Admin1".
+        ui.single_click("login-authority", Left).await.unwrap();
+        ui.check_appearance_by_label("Admin1").await.unwrap();
+        assert!(ui.find_unique_by_label("User1").is_err());
+        ui.select_combo_box_item("login-authority", "Admin1").unwrap();
+
+        app.close().await;
+    });
+}
+
 //------------------------------------------------------------------------------
 // Shadow MBR
 //------------------------------------------------------------------------------

@@ -4,6 +4,7 @@
 //L-----------------------------------------------------------------------------
 
 use std::cell::{Ref, RefCell};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use slint::{Model, ModelNotify, ModelRc, ModelTracker as _};
@@ -18,12 +19,17 @@ use slint::{Model, ModelNotify, ModelRc, ModelTracker as _};
 /// can also be used to prompt the user if they have uncommitted changes they are
 /// about to discard.
 ///
+/// The committed state is available as a model too via [`CommittedModel`],
+/// which is useful for displaying what's on the device elsewhere in the GUI,
+/// unaffected by the edits.
+///
 /// [`discard`]: Self::discard
 /// [`commit`]: Self::commit
 pub struct DiffModel<T> {
     committed: RefCell<Vec<T>>,
     current: RefCell<Vec<T>>,
-    notify: ModelNotify,
+    committed_notify: ModelNotify,
+    current_notify: ModelNotify,
     is_dirty: AtomicBool,
 }
 
@@ -35,14 +41,15 @@ impl<T> DiffModel<T> {
         Self {
             committed: data.clone().into(),
             current: data.into(),
-            notify: ModelNotify::default(),
+            committed_notify: ModelNotify::default(),
+            current_notify: ModelNotify::default(),
             is_dirty: false.into(),
         }
     }
 
     pub fn is_any_dirty(&self) -> bool {
-        self.notify.track_row_count_changes();
-        (0..self.current.borrow().len()).for_each(|row| self.notify.track_row_data_changes(row));
+        self.current_notify.track_row_count_changes();
+        (0..self.current.borrow().len()).for_each(|row| self.current_notify.track_row_data_changes(row));
         self.is_dirty.load(Ordering::Relaxed)
     }
 
@@ -50,8 +57,8 @@ impl<T> DiffModel<T> {
     where
         T: PartialEq,
     {
-        self.notify.track_row_count_changes();
-        self.notify.track_row_data_changes(index);
+        self.current_notify.track_row_count_changes();
+        self.current_notify.track_row_data_changes(index);
         self.committed.borrow().get(index) != self.current.borrow().get(index)
     }
 
@@ -61,7 +68,7 @@ impl<T> DiffModel<T> {
     {
         *self.current.borrow_mut() = self.committed.borrow().clone();
         self.is_dirty.store(false, Ordering::Relaxed);
-        self.notify.reset();
+        self.current_notify.reset();
     }
 
     #[allow(unused)]
@@ -71,10 +78,44 @@ impl<T> DiffModel<T> {
     {
         *self.committed.borrow_mut() = self.current.borrow().clone();
         self.is_dirty.store(false, Ordering::Relaxed);
+        self.committed_notify.reset();
     }
 
     pub fn committed(&self) -> Ref<'_, Vec<T>> {
         self.committed.borrow()
+    }
+}
+
+/// A read-only model of the committed state of a [`DiffModel`]. It only changes
+/// when the [`DiffModel`] is committed, and the edits in between are not visible.
+pub struct CommittedModel<T>(Rc<DiffModel<T>>);
+
+impl<T> CommittedModel<T> {
+    pub fn new(diff_model: Rc<DiffModel<T>>) -> Self {
+        Self(diff_model)
+    }
+}
+
+impl<T> Model for CommittedModel<T>
+where
+    T: Clone + 'static,
+{
+    type Data = T;
+
+    fn row_count(&self) -> usize {
+        self.0.committed.borrow().len()
+    }
+
+    fn row_data(&self, row: usize) -> Option<Self::Data> {
+        self.0.committed.borrow().get(row).cloned()
+    }
+
+    fn model_tracker(&self) -> &dyn slint::ModelTracker {
+        &self.0.committed_notify
+    }
+
+    fn as_any(&self) -> &dyn core::any::Any {
+        self
     }
 }
 
@@ -156,12 +197,12 @@ where
             // Must drop all mutable borrows before notify is called, or else
             // it will panic as notify also seems to borrow.
             drop(current);
-            self.notify.row_changed(row);
+            self.current_notify.row_changed(row);
         }
     }
 
     fn model_tracker(&self) -> &dyn slint::ModelTracker {
-        &self.notify
+        &self.current_notify
     }
 
     fn as_any(&self) -> &dyn core::any::Any {
@@ -172,6 +213,36 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn committed_rows<T: Clone + 'static>(model: &CommittedModel<T>) -> Vec<T> {
+        model.iter().collect()
+    }
+
+    #[test]
+    fn committed_model_initial_data() {
+        let value = Rc::new(DiffModel::from(vec![1, 2, 3]));
+        let committed = CommittedModel::new(value.clone());
+        assert_eq!(committed_rows(&committed), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn committed_model_ignores_edits() {
+        let value = Rc::new(DiffModel::from(vec![1, 2, 3]));
+        let committed = CommittedModel::new(value.clone());
+        value.set_row_data(1, 5);
+        assert_eq!(committed_rows(&committed), vec![1, 2, 3]);
+        value.discard();
+        assert_eq!(committed_rows(&committed), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn committed_model_follows_commit() {
+        let value = Rc::new(DiffModel::from(vec![1, 2, 3]));
+        let committed = CommittedModel::new(value.clone());
+        value.set_row_data(1, 5);
+        value.commit();
+        assert_eq!(committed_rows(&committed), vec![1, 5, 3]);
+    }
 
     #[test]
     fn initially_not_dirty() {

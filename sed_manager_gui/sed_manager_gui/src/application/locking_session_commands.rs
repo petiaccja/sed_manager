@@ -106,11 +106,7 @@ pub async fn get_authorities(mut ctx: SessionContext<'_, LockingConfigSession>, 
                 ctx.update_general(|ctx| toast_success(ctx, GET_AUTHORITIES_SUCCESS, "")).await;
             }
         }
-        Err(err) => {
-            // A stale list would make the next commit fail on the compare-and-swap.
-            ctx.update_device(|ctx| set_secondary_sp_authorities(ctx, vec![])).await;
-            ctx.update_general(|ctx| toast_error(ctx, GET_AUTHORITIES_FAIL, err)).await;
-        }
+        Err(err) => ctx.update_general(|ctx| toast_error(ctx, GET_AUTHORITIES_FAIL, err)).await,
     }
 }
 
@@ -160,10 +156,7 @@ pub async fn get_locking_ranges(mut ctx: SessionContext<'_, LockingConfigSession
                 ctx.update_general(|ctx| toast_success(ctx, GET_LOCKING_RANGES_SUCCESS, "")).await;
             }
         }
-        Err(err) => {
-            ctx.update_device(|ctx| set_locking_ranges(ctx, vec![])).await;
-            ctx.update_general(|ctx| toast_error(ctx, GET_LOCKING_RANGES_FAIL, err)).await;
-        }
+        Err(err) => ctx.update_general(|ctx| toast_error(ctx, GET_LOCKING_RANGES_FAIL, err)).await,
     }
 }
 
