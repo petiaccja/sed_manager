@@ -170,10 +170,48 @@ pub struct Secret {
 }
 
 impl Secret {
+    /// Checks if the secret appears in the value in any of the known formats.
+    ///
+    /// The following formats are recognized:
+    /// - plain text,
+    /// - a sequence of decimal or hexadecimal bytes, regardless of the
+    ///   separators, letter case, or `0x` prefixes,
+    /// - a continuous string of two-digit hexadecimal bytes.
+    ///
+    /// An empty secret never matches.
     #[must_use]
-    pub fn contains_match(&self, _value: &str) -> bool {
-        todo!()
+    pub fn contains_match(&self, value: &str) -> bool {
+        !self.bytes.is_empty()
+            && (self.matches_text(value) || self.matches_byte_sequence(value) || self.matches_continuous_hex(value))
     }
+
+    fn matches_text(&self, value: &str) -> bool {
+        str::from_utf8(&self.bytes).is_ok_and(|text| value.contains(text))
+    }
+
+    /// Compares whole numbers instead of their text, so that `15, 101` is not
+    /// found in `115, 101`. Words that are not bytes interrupt the sequence.
+    fn matches_byte_sequence(&self, value: &str) -> bool {
+        let words = || value.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
+        let decimal: Vec<_> = words().map(|word| word.parse::<u8>().ok()).collect();
+        let hex: Vec<_> = words().map(parse_hex_byte).collect();
+        [decimal, hex].iter().any(|sequence| {
+            sequence
+                .windows(self.bytes.len())
+                .any(|window| window.iter().zip(&self.bytes).all(|(actual, expected)| *actual == Some(*expected)))
+        })
+    }
+
+    fn matches_continuous_hex(&self, value: &str) -> bool {
+        let hex: String = self.bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        value.to_ascii_lowercase().contains(&hex)
+    }
+}
+
+/// Parses a hexadecimal byte with an optional `0x` prefix.
+fn parse_hex_byte(word: &str) -> Option<u8> {
+    let digits = word.strip_prefix("0x").or_else(|| word.strip_prefix("0X")).unwrap_or(word);
+    u8::from_str_radix(digits, 16).ok()
 }
 
 impl From<&str> for Secret {
@@ -321,5 +359,58 @@ mod tests {
 
         let leak = rx.try_recv().expect("a secret leak is expected");
         assert_that!(leak.content, eq(SECRET));
+    }
+
+    #[test]
+    fn detect_no_leak() {
+        let (tx, rx) = mpsc::channel();
+        {
+            let leak_detector = SecretLeakDetector::new(vec![Secret::from("another secret"), Secret::from("")], tx);
+            let (registry, _otlp_guard) = create_telemetry_registry(Some(leak_detector));
+            let _subscriber_guard = set_default(registry);
+            leak_string();
+            leak_ioctl();
+        }
+
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[rstest]
+    #[case::text("secret", "the secret is out")]
+    #[case::decimal_no_space("secret", "[115,101,99,114,101,116]")]
+    #[case::decimal_pretty("secret", &format!("{:#?}", Some(b"secret")))]
+    #[case::decimal_surrounded("secret", "[208, 6, 115, 101, 99, 114, 101, 116, 0]")]
+    #[case::hex_lowercase("jklmno", "6a 6b 6c 6d 6e 6f")]
+    #[case::hex_uppercase("jklmno", "6A 6B 6C 6D 6E 6F")]
+    #[case::hex_prefix("secret", "[0x73, 0x65, 0x63, 0x72, 0x65, 0x74]")]
+    #[case::hex_colon("secret", "73:65:63:72:65:74")]
+    #[case::hex_debug("secret", &format!("{:02x?}", b"secret"))]
+    #[case::hex_unpadded("\x01\x0a\x7f", "1, a, 7f")]
+    #[case::hex_padded("\x01\x0a\x7f", "01, 0a, 7f")]
+    #[case::hex_continuous_lowercase("jklmno", "6a6b6c6d6e6f")]
+    #[case::hex_continuous_uppercase("jklmno", "6A6B6C6D6E6F")]
+    #[case::hex_continuous_prefix("secret", "0x736563726574")]
+    #[case::hex_continuous_padded("\x01\x0a\x7f", "010a7f")]
+    #[case::non_ascii("jelszó", &format!("{:?}", "jelszó".as_bytes()))]
+    fn contains_match(#[case] secret: &str, #[case] value: &str) {
+        assert!(Secret::from(secret).contains_match(value), "`{secret:?}` should be found in `{value}`");
+    }
+
+    #[rstest]
+    #[case::empty_value("secret", "")]
+    #[case::empty_secret("", "[115, 101, 99]")]
+    #[case::empty_secret_and_value("", "")]
+    #[case::unrelated_text("secret", "take_ownership")]
+    #[case::unrelated_bytes("secret", "[1, 2, 3, 4, 5, 6, 7, 8]")]
+    #[case::text_case_differs("secret", "SECRET")]
+    #[case::truncated("secret", "[115, 101, 99, 114, 101]")]
+    #[case::reordered("secret", "[101, 115, 99, 114, 101, 116]")]
+    #[case::interrupted_by_byte("secret", "[115, 101, 99, 0, 114, 101, 116]")]
+    #[case::interrupted_by_word("secret", "[115, 101, 99], other: [114, 101, 116]")]
+    #[case::first_number_longer("\x0fe", "[115, 101]")]
+    #[case::last_number_longer("e\x0b", "[101, 116]")]
+    #[case::number_too_large("secret", "[371, 357, 355, 370, 357, 372]")]
+    fn contains_no_match(#[case] secret: &str, #[case] value: &str) {
+        assert!(!Secret::from(secret).contains_match(value), "`{secret:?}` should not be found in `{value}`");
     }
 }
