@@ -223,13 +223,37 @@ mod tests {
     }
 
     #[instrument]
-    fn leak_decimal_bytes() {
+    fn leak_decimal_bytes_debug() {
         info!(secret = ?SECRET.as_bytes());
     }
 
     #[instrument]
-    fn leak_hex_bytes() {
+    fn leak_decimal_bytes_comma() {
+        let decimal = SECRET.as_bytes().iter().map(|byte| format!("{byte}")).collect::<Vec<_>>().join(", ");
+        info!(secret = %decimal);
+    }
+
+    #[instrument]
+    fn leak_decimal_bytes_space() {
+        let decimal = SECRET.as_bytes().iter().map(|byte| format!("{byte}")).collect::<Vec<_>>().join(" ");
+        info!(secret = %decimal);
+    }
+
+    #[instrument]
+    fn leak_hex_bytes_comma() {
         let hex = SECRET.as_bytes().iter().map(|byte| format!("{byte:X}")).collect::<Vec<_>>().join(", ");
+        info!(secret = %hex);
+    }
+
+    #[instrument]
+    fn leak_hex_bytes_space() {
+        let hex = SECRET.as_bytes().iter().map(|byte| format!("{byte:X}")).collect::<Vec<_>>().join(" ");
+        info!(secret = %hex);
+    }
+
+    #[instrument]
+    fn leak_hex_bytes_continuous() {
+        let hex = SECRET.as_bytes().iter().map(|byte| format!("{byte:X}")).collect::<Vec<_>>().join("");
         info!(secret = %hex);
     }
 
@@ -275,8 +299,12 @@ mod tests {
 
     #[rstest]
     #[case::string(leak_string)]
-    #[case::decimal_bytes(leak_decimal_bytes)]
-    #[case::hex_bytes(leak_hex_bytes)]
+    #[case::decimal_bytes(leak_decimal_bytes_debug)]
+    #[case::decimal_bytes(leak_decimal_bytes_comma)]
+    #[case::decimal_bytes(leak_decimal_bytes_space)]
+    #[case::hex_bytes(leak_hex_bytes_comma)]
+    #[case::hex_bytes(leak_hex_bytes_space)]
+    #[case::hex_bytes(leak_hex_bytes_continuous)]
     #[case::tokens(leak_tokens)]
     #[case::sub_packet(leak_sub_packet)]
     #[case::packet(leak_packet)]
