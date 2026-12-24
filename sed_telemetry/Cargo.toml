@@ -34,3 +34,4 @@ googletest.workspace = true
 rstest.workspace = true
 sed_packet.workspace = true
 sorbit.workspace = true
+sed_telemetry_macros.workspace = true

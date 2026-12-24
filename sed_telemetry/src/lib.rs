@@ -6,14 +6,14 @@
 //! Utilities related to tracing and exporting traces when the app is running.
 
 pub mod otlp;
-#[cfg(feature = "test-utils")]
+#[cfg(any(test, feature = "test-utils"))]
 pub mod test_utils;
 
 #[cfg(feature = "test-utils")]
 pub use sed_telemetry_macros::with_tracing;
 
 pub mod macro_support {
-    #[cfg(feature = "test-utils")]
+    #[cfg(any(test, feature = "test-utils"))]
     pub use super::test_utils::with_tracing;
 }
 

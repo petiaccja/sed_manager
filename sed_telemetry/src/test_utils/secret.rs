@@ -209,9 +209,9 @@ mod tests {
         token_stream::ToTokens,
     };
     use sorbit::ser_de::ToBytes;
-    use tracing::{info, instrument};
+    use tracing::{info, instrument, subscriber::set_default};
 
-    use crate::test_utils::init_telemetry;
+    use crate::test_utils::create_telemetry_registry;
 
     use super::*;
 
@@ -314,7 +314,8 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         {
             let leak_detector = SecretLeakDetector::new(vec![Secret::from(SECRET)], tx);
-            let _guard = init_telemetry(Some(leak_detector)).unwrap();
+            let (registry, _otlp_guard) = create_telemetry_registry(Some(leak_detector));
+            let _subscriber_guard = set_default(registry);
             leak_fn();
         }
 
