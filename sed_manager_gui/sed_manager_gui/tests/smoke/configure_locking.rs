@@ -727,8 +727,7 @@ fn cancel_mbr_upload(#[case] ssc: Ssc) {
 //------------------------------------------------------------------------------
 
 async fn commit_locking_ranges(ui: &Driver<ui::MainWindow>, expect_success: bool) {
-    ui.check_enabled("save-ranges-submit").await.unwrap();
-    ui.invoke_default_action("save-ranges-submit").unwrap();
+    ui.invoke_when_enabled("save-ranges-submit").await.unwrap();
     if expect_success {
         ui.check_appearance_toast(COMMIT_LOCKING_RANGES_SUCCESS).await.unwrap();
         // The save button gets disabled once the ranges are reloaded from the device.
@@ -805,17 +804,14 @@ async fn check_locking_range_parameters(
 /// Erases the locking range after confirming it in the popup.
 async fn erase_locking_range_(ui: &Driver<ui::MainWindow>, range_idx: usize) {
     let accessible_id = format!("locking-range-erase-{range_idx}");
-    ui.check_enabled(&accessible_id).await.unwrap();
-    ui.invoke_default_action(&accessible_id).unwrap();
-    ui.check_enabled("confirm-popup-submit").await.unwrap();
-    ui.invoke_default_action("confirm-popup-submit").unwrap();
+    ui.invoke_when_enabled(&accessible_id).await.unwrap();
+    ui.invoke_when_enabled("confirm-popup-submit").await.unwrap();
     ui.check_appearance_toast(ERASE_LOCKING_RANGE_SUCCESS).await.unwrap();
     ui.check_disappearance("confirm-popup-submit").await.unwrap();
 }
 
 async fn commit_authorities(ui: &Driver<ui::MainWindow>, expect_success: bool) {
-    ui.check_enabled("save-authorities-submit").await.unwrap();
-    ui.invoke_default_action("save-authorities-submit").unwrap();
+    ui.invoke_when_enabled("save-authorities-submit").await.unwrap();
     if expect_success {
         ui.check_appearance_toast(COMMIT_AUTHORITIES_SUCCESS).await.unwrap();
         // The save button gets disabled once the authorities are reloaded from the device.
@@ -828,8 +824,7 @@ async fn commit_authorities(ui: &Driver<ui::MainWindow>, expect_success: bool) {
 }
 
 async fn discard_authorities(ui: &Driver<ui::MainWindow>) {
-    ui.check_enabled("discard-authorities-submit").await.unwrap();
-    ui.invoke_default_action("discard-authorities-submit").unwrap();
+    ui.invoke_when_enabled("discard-authorities-submit").await.unwrap();
 }
 
 async fn set_authority_parameters_(
@@ -866,13 +861,11 @@ async fn check_authority_parameters(
 /// Changes the password of the authority via the password popup on the "Authorities" tab.
 async fn change_authority_password(ui: &Driver<ui::MainWindow>, authority: &str, password: &str, expect_success: bool) {
     let accessible_id = format!("authority-change-password-{authority}");
-    ui.check_enabled(&accessible_id).await.unwrap();
-    ui.invoke_default_action(&accessible_id).unwrap();
+    ui.invoke_when_enabled(&accessible_id).await.unwrap();
     ui.check_appearance("password-popup-submit").await.unwrap();
     ui.enter_text("new-password", password).await.unwrap();
     ui.enter_text("repeat-password", password).await.unwrap();
-    ui.check_enabled("password-popup-submit").await.unwrap();
-    ui.invoke_default_action("password-popup-submit").unwrap();
+    ui.invoke_when_enabled("password-popup-submit").await.unwrap();
     if expect_success {
         ui.check_appearance_toast(CHANGE_LOCKING_PASSWORD_SUCCESS).await.unwrap();
     } else {
@@ -950,10 +943,7 @@ async fn enter_mbr_image_path(ui: &Driver<ui::MainWindow>, path: &str) {
 }
 
 async fn start_mbr_upload(ui: &Driver<ui::MainWindow>) {
-    // Same as for the save buttons, the upload is invoked synchronously so
-    // that the button can't get disabled by background commands mid-click.
-    ui.check_enabled("mbr-upload-submit").await.unwrap();
-    ui.invoke_default_action("mbr-upload-submit").unwrap();
+    ui.invoke_when_enabled("mbr-upload-submit").await.unwrap();
 }
 
 /// Cancels the ongoing upload once the upload button has turned into "Cancel". It does so only

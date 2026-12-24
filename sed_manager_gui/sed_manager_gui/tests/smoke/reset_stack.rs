@@ -60,7 +60,6 @@ fn reset_stack_while_logged_in(#[case] ssc: Ssc) {
 }
 
 async fn reset_stack_(ui: &Driver<ui::MainWindow>) {
-    ui.check_enabled("activity-reset-stack").await.unwrap();
-    ui.invoke_default_action("activity-reset-stack").unwrap();
+    ui.invoke_when_enabled("activity-reset-stack").await.unwrap();
     ui.check_appearance_toast(RESET_STACK_SUCCESS).await.unwrap();
 }

@@ -131,8 +131,7 @@ async fn take_ownership_rejected(ui: &Driver<ui::MainWindow>, password: &str) {
     select_activity(ui, "activity-take-ownership").await;
     ui.enter_text("new-password", password).await.unwrap();
     ui.enter_text("repeat-password", password).await.unwrap();
-    ui.check_enabled("take-ownership-submit").await.unwrap();
-    ui.invoke_default_action("take-ownership-submit").unwrap();
+    ui.invoke_when_enabled("take-ownership-submit").await.unwrap();
     ui.check_appearance_toast(TAKE_OWNERSHIP_FAIL).await.unwrap();
 
     // The form stays, and becomes usable again.
@@ -144,8 +143,7 @@ async fn take_ownership_rejected(ui: &Driver<ui::MainWindow>, password: &str) {
 async fn activate_locking_rejected(ui: &Driver<ui::MainWindow>, password: &str) {
     select_activity(ui, "activity-activate").await;
     ui.enter_text("activate-locking-password", password).await.unwrap();
-    ui.check_enabled("activate-locking-submit").await.unwrap();
-    ui.invoke_default_action("activate-locking-submit").unwrap();
+    ui.invoke_when_enabled("activate-locking-submit").await.unwrap();
     ui.check_appearance_toast(ACTIVATE_SECONDARY_SP_FAIL).await.unwrap();
 
     // The form stays, and becomes usable again.
@@ -170,8 +168,6 @@ async fn submit_revert(ui: &Driver<ui::MainWindow>, scope: &str, authority: Opti
             .unwrap();
     }
     ui.enter_text("revert-password", password).await.unwrap();
-    ui.check_enabled("revert-submit").await.unwrap();
-    ui.invoke_default_action("revert-submit").unwrap();
-    ui.check_enabled("confirm-popup-submit").await.unwrap();
-    ui.invoke_default_action("confirm-popup-submit").unwrap();
+    ui.invoke_when_enabled("revert-submit").await.unwrap();
+    ui.invoke_when_enabled("confirm-popup-submit").await.unwrap();
 }

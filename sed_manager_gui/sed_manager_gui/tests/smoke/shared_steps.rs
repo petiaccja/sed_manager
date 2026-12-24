@@ -65,11 +65,8 @@ pub async fn take_ownership(ui: &Driver<ui::MainWindow>) {
     ui.enter_text("new-password", TEST_PASSWORD).await.unwrap();
     ui.enter_text("repeat-password", TEST_PASSWORD).await.unwrap();
 
-    // Submit and wait for the success toast. The submit buttons are disabled while the TPer
-    // or the session is busy, so they are invoked synchronously right after they're found
-    // enabled, as opposed to an asynchronous mouse click, during which they may get disabled.
-    ui.check_enabled("take-ownership-submit").await.unwrap();
-    ui.invoke_default_action("take-ownership-submit").unwrap();
+    // Submit and wait for the success toast.
+    ui.invoke_when_enabled("take-ownership-submit").await.unwrap();
     ui.check_appearance_toast(TAKE_OWNERSHIP_SUCCESS).await.unwrap();
 
     // A successful action triggers a background re-discovery, which navigates the sidebar
@@ -82,8 +79,7 @@ pub async fn activate_locking(ui: &Driver<ui::MainWindow>) {
     // Switch to the "Activate locking" activity and submit the owner password.
     select_activity(ui, "activity-activate").await;
     ui.enter_text("activate-locking-password", TEST_PASSWORD).await.unwrap();
-    ui.check_enabled("activate-locking-submit").await.unwrap();
-    ui.invoke_default_action("activate-locking-submit").unwrap();
+    ui.invoke_when_enabled("activate-locking-submit").await.unwrap();
     ui.check_appearance_toast(ACTIVATE_SECONDARY_SP_SUCCESS).await.unwrap();
     ui.check_disappearance("activate-locking-password").await.unwrap();
 }
@@ -95,11 +91,9 @@ pub async fn revert_admin_sp(ui: &Driver<ui::MainWindow>) {
     ui.single_click("revert-scope", Left).await.unwrap();
     ui.select_combo_box_item("revert-scope", "Entire device").unwrap();
     ui.enter_text("revert-password", TEST_PASSWORD).await.unwrap();
-    ui.check_enabled("revert-submit").await.unwrap();
-    ui.invoke_default_action("revert-submit").unwrap();
+    ui.invoke_when_enabled("revert-submit").await.unwrap();
     // Reverting asks for confirmation in a popup before going ahead.
-    ui.check_enabled("confirm-popup-submit").await.unwrap();
-    ui.invoke_default_action("confirm-popup-submit").unwrap();
+    ui.invoke_when_enabled("confirm-popup-submit").await.unwrap();
     ui.check_appearance_toast(REVERT_DEVICE_SUCCESS).await.unwrap();
     ui.check_disappearance("confirm-popup-submit").await.unwrap();
     // Reverting the whole device restores the factory MSID password, so "Take ownership" reappears.
@@ -112,11 +106,9 @@ pub async fn revert_locking_sp(ui: &Driver<ui::MainWindow>) {
     ui.single_click("revert-scope", Left).await.unwrap();
     ui.select_combo_box_item("revert-scope", "Locking configuration").unwrap();
     ui.enter_text("revert-password", TEST_PASSWORD).await.unwrap();
-    ui.check_enabled("revert-submit").await.unwrap();
-    ui.invoke_default_action("revert-submit").unwrap();
+    ui.invoke_when_enabled("revert-submit").await.unwrap();
     // Reverting asks for confirmation in a popup before going ahead.
-    ui.check_enabled("confirm-popup-submit").await.unwrap();
-    ui.invoke_default_action("confirm-popup-submit").unwrap();
+    ui.invoke_when_enabled("confirm-popup-submit").await.unwrap();
     ui.check_appearance_toast(REVERT_DEVICE_SUCCESS).await.unwrap();
     ui.check_disappearance("confirm-popup-submit").await.unwrap();
     ui.check_disappearance("revert-password").await.unwrap();
@@ -140,8 +132,7 @@ pub async fn login_as(ui: &Driver<ui::MainWindow>, authority: &str, password: &s
         .await
         .unwrap();
     ui.enter_text("login-password", password).await.unwrap();
-    ui.check_enabled("login-submit").await.unwrap();
-    ui.invoke_default_action("login-submit").unwrap();
+    ui.invoke_when_enabled("login-submit").await.unwrap();
 
     if expect_success {
         // The logout button appears when login is successful.
@@ -156,7 +147,6 @@ pub async fn login_as(ui: &Driver<ui::MainWindow>, authority: &str, password: &s
 pub async fn logout(ui: &Driver<ui::MainWindow>) {
     // Log back out and wait for the login panel to reappear. The logout button
     // is disabled while the session is busy, e.g. reloading after a commit.
-    ui.check_enabled("logout-submit").await.unwrap();
-    ui.invoke_default_action("logout-submit").unwrap();
+    ui.invoke_when_enabled("logout-submit").await.unwrap();
     ui.check_appearance("login-submit").await.unwrap();
 }

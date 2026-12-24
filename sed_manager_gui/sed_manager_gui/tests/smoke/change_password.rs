@@ -96,8 +96,7 @@ async fn enter_matching_password(ui: &Driver<ui::MainWindow>, current_password: 
 }
 
 async fn submit_change_password(ui: &Driver<ui::MainWindow>, expect_success: bool) {
-    ui.check_enabled("change-password-submit").await.unwrap();
-    ui.invoke_default_action("change-password-submit").unwrap();
+    ui.invoke_when_enabled("change-password-submit").await.unwrap();
     if expect_success {
         ui.check_appearance_toast(CHANGE_PASSWORD_SUCCESS).await.unwrap();
     } else {

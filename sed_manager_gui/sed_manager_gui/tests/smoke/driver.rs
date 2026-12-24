@@ -252,6 +252,18 @@ impl<Root: ElementRoot + ComponentHandle> Driver<Root> {
             },
         }
     }
+
+    /// Wait for the element given by its `accessible-id` to get enabled, then invoke its default action.
+    ///
+    /// Buttons that start commands are disabled while the TPer or the session is busy, e.g. loading
+    /// data in the background. An asynchronous mouse click could find the button enabled, but by the
+    /// time the click lands, the button may have been disabled, and the click is silently ignored.
+    /// The default action is invoked synchronously right after the button is found enabled instead,
+    /// so the UI can't change in between.
+    pub async fn invoke_when_enabled(&self, element_id: &str) -> Result<(), Error> {
+        self.check_enabled(element_id).await?;
+        self.invoke_default_action(element_id)
+    }
 }
 
 /// Clipped UI elements cannot be found by the testing backend, which can lead to
