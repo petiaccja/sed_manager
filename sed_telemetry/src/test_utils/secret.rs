@@ -248,8 +248,12 @@ impl SecretLeakProcessor for mpsc::Sender<SecretLeak> {
 #[cfg(test)]
 mod tests {
     use std::marker::PhantomData;
+    use std::time::SystemTime;
 
     use googletest::{assert_that, matchers::*};
+    use opentelemetry::trace::{SpanContext, SpanKind};
+    use opentelemetry::{Array, InstrumentationScope, StringValue, Value};
+    use opentelemetry_sdk::trace::{SpanEvents, SpanLinks};
     use rstest::rstest;
     use sed_packet::{
         packet::{ComPacket, Packet, SubPacket, SubPacketKind},
@@ -382,6 +386,74 @@ mod tests {
         }
 
         assert!(rx.try_recv().is_err());
+    }
+
+    /// Creates a span with all the scanned components filled in, but without secrets.
+    fn create_span_data() -> SpanData {
+        let create_attributes = || {
+            vec![
+                KeyValue::new("key_0", "value_0"),
+                KeyValue::new("key_1", "value_1"),
+            ]
+        };
+        let create_event = |name: &'static str| Event::new(name, SystemTime::UNIX_EPOCH, create_attributes(), 0);
+        let mut events = SpanEvents::default();
+        events.events = vec![create_event("event_0"), create_event("event_1")];
+
+        SpanData {
+            span_context: SpanContext::NONE,
+            parent_span_id: SpanId::INVALID,
+            parent_span_is_remote: false,
+            span_kind: SpanKind::Internal,
+            name: "span".into(),
+            start_time: SystemTime::UNIX_EPOCH,
+            end_time: SystemTime::UNIX_EPOCH,
+            attributes: create_attributes(),
+            dropped_attributes_count: 0,
+            events,
+            links: SpanLinks::default(),
+            status: Status::error("description"),
+            instrumentation_scope: InstrumentationScope::default(),
+        }
+    }
+
+    /// Runs the detector on the span and returns the field of each reported leak.
+    fn find_leaked_fields(span: SpanData) -> Vec<String> {
+        let (tx, rx) = mpsc::channel();
+        SecretLeakDetector::new(vec![Secret::from(SECRET)], tx).on_end(span);
+        rx.try_iter().map(|leak| leak.field).collect()
+    }
+
+    fn secret_string_array() -> Value {
+        Value::Array(Array::String(vec![StringValue::from("other"), StringValue::from(SECRET)]))
+    }
+
+    fn secret_integer_array() -> Value {
+        Value::Array(Array::I64(SECRET.bytes().map(i64::from).collect()))
+    }
+
+    #[rstest]
+    #[case::name(|span: &mut SpanData| span.name = SECRET.into(), "name")]
+    #[case::status(|span: &mut SpanData| span.status = Status::error(SECRET), "status")]
+    #[case::attribute_key(|span: &mut SpanData| span.attributes[0].key = SECRET.into(), &format!("attributes[{SECRET}]"))]
+    #[case::attribute_value(|span: &mut SpanData| span.attributes[0].value = SECRET.into(), "attributes[key_0]")]
+    #[case::attribute_value_last(|span: &mut SpanData| span.attributes[1].value = SECRET.into(), "attributes[key_1]")]
+    #[case::attribute_string_array(|span: &mut SpanData| span.attributes[0].value = secret_string_array(), "attributes[key_0]")]
+    #[case::attribute_integer_array(|span: &mut SpanData| span.attributes[0].value = secret_integer_array(), "attributes[key_0]")]
+    #[case::event_name(|span: &mut SpanData| span.events.events[0].name = SECRET.into(), "event[0].name")]
+    #[case::event_name_last(|span: &mut SpanData| span.events.events[1].name = SECRET.into(), "event[1].name")]
+    #[case::event_attribute_key(|span: &mut SpanData| span.events.events[0].attributes[0].key = SECRET.into(), &format!("event[0].attributes[{SECRET}]"))]
+    #[case::event_attribute_value(|span: &mut SpanData| span.events.events[0].attributes[0].value = SECRET.into(), "event[0].attributes[key_0]")]
+    #[case::event_attribute_value_last(|span: &mut SpanData| span.events.events[1].attributes[1].value = SECRET.into(), "event[1].attributes[key_1]")]
+    fn detect_leak_in_span_data(#[case] insert_secret: fn(&mut SpanData), #[case] expected_field: &str) {
+        let mut span = create_span_data();
+        insert_secret(&mut span);
+        assert_that!(find_leaked_fields(span), elements_are![eq(expected_field)]);
+    }
+
+    #[test]
+    fn detect_no_leak_in_span_data() {
+        assert_that!(find_leaked_fields(create_span_data()), is_empty());
     }
 
     #[rstest]
