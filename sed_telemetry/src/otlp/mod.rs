@@ -12,7 +12,7 @@ use opentelemetry::trace::TracerProvider as _;
 use opentelemetry_otlp::ExporterBuildError;
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::error::OTelSdkError;
-use opentelemetry_sdk::trace::{SdkTracerProvider, SpanExporter, TracerProviderBuilder};
+use opentelemetry_sdk::trace::{SdkTracerProvider, SpanExporter, SpanProcessor, TracerProviderBuilder};
 use opentelemetry_semantic_conventions::attribute::{
     HOST_ARCH, OS_BUILD_ID, OS_NAME, OS_TYPE, OS_VERSION, SERVICE_NAME, SERVICE_VERSION,
 };
@@ -65,6 +65,10 @@ impl LayerBuilder {
     pub fn with_service_version(mut self, version: impl Into<String>) -> Self {
         self.attributes.insert(SERVICE_VERSION.into(), version.into());
         self
+    }
+
+    pub fn with_span_processor(self, processor: impl SpanProcessor + 'static) -> Self {
+        Self { trace_provider_builder: self.trace_provider_builder.with_span_processor(processor), ..self }
     }
 
     pub fn build(self) -> (impl Layer<Registry>, SdkTracerProvider) {

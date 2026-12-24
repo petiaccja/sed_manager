@@ -1,0 +1,296 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+use std::fmt::{Debug, Display};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use opentelemetry::{SpanId, TraceId, trace::Status};
+use opentelemetry_sdk::{
+    error::OTelSdkResult,
+    trace::{Span, SpanData, SpanProcessor},
+};
+
+pub struct SecretLeakDetector {
+    known_secrets: Vec<Secret>,
+    leak_processor: Box<dyn SecretLeakProcessor + Send + Sync>,
+}
+
+impl SecretLeakDetector {
+    pub fn new(known_secrets: Vec<Secret>, leak_processor: impl SecretLeakProcessor + Send + Sync + 'static) -> Self {
+        Self { known_secrets, leak_processor: Box::new(leak_processor) }
+    }
+}
+
+impl SpanProcessor for SecretLeakDetector {
+    fn on_start(&self, _span: &mut Span, _cx: &opentelemetry::Context) {}
+
+    fn on_end(&self, span: SpanData) {
+        let SpanData { name, attributes, events, status, .. } = &span;
+        let leak_processor = &*self.leak_processor;
+
+        for secret in &self.known_secrets {
+            // Check the span name.
+            secret
+                .contains_match(name)
+                .then(|| leak_processor.on_leak(SecretLeak::new(&span, secret, "name".to_owned())));
+
+            // Check the span attributes.
+            for attribute in attributes {
+                let key = attribute.key.as_str();
+                let value = attribute.value.as_str();
+
+                secret.contains_match(key).then(|| {
+                    leak_processor.on_leak(SecretLeak::new(&span, secret, format!("attributes[\"{key}\"].key")))
+                });
+
+                secret.contains_match(&value).then(|| {
+                    leak_processor.on_leak(SecretLeak::new(&span, secret, format!("attributes[\"{key}\"].value")))
+                });
+            }
+
+            // Check the span events.
+            for (event_idx, event) in events.iter().enumerate() {
+                // Check the event name.
+
+                secret.contains_match(&event.name).then(|| {
+                    leak_processor.on_leak(SecretLeak::new(&span, secret, format!("events[{event_idx}].name")))
+                });
+
+                // Check the event attributes.
+                for attribute in &event.attributes {
+                    let key = attribute.key.as_str();
+                    let value = attribute.value.as_str();
+                    secret.contains_match(key).then(|| {
+                        leak_processor.on_leak(SecretLeak::new(
+                            &span,
+                            secret,
+                            format!("events[{event_idx}].attributes[\"{key}\"].key"),
+                        ))
+                    });
+                    secret.contains_match(&value).then(|| {
+                        leak_processor.on_leak(SecretLeak::new(
+                            &span,
+                            secret,
+                            format!("events[{event_idx}].attributes[\"{key}\"].value"),
+                        ))
+                    });
+                }
+            }
+
+            // Check the span status.
+            match &status {
+                Status::Unset => (),
+                Status::Error { description } => {
+                    secret
+                        .contains_match(description)
+                        .then(|| leak_processor.on_leak(SecretLeak::new(&span, secret, "status")));
+                }
+                Status::Ok => (),
+            };
+        }
+    }
+
+    fn force_flush(&self) -> OTelSdkResult {
+        OTelSdkResult::Ok(())
+    }
+
+    fn shutdown_with_timeout(&self, _timeout: Duration) -> OTelSdkResult {
+        OTelSdkResult::Ok(())
+    }
+}
+
+impl Debug for SecretLeakDetector {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SecretLeakDetector")
+            .field("known_secrets", &self.known_secrets)
+            .field("leak_processor", &"<?>")
+            .finish()
+    }
+}
+
+pub struct SecretLeak {
+    trace_id: TraceId,
+    span_id: SpanId,
+    span_name: String,
+    source_file: Option<String>,
+    source_line: Option<u64>,
+    content: String,
+    field: String,
+}
+
+impl SecretLeak {
+    pub fn new(span: &SpanData, content: &Secret, field: impl Into<String>) -> Self {
+        let trace_id = span.span_context.trace_id();
+        let span_id = span.span_context.span_id();
+        let span_name = span.name.to_string();
+        let source_file =
+            span.attributes.iter().find(|kv| kv.key.as_str() == "code.file.path").map(|kv| kv.value.to_string());
+        let source_line =
+            span.attributes
+                .iter()
+                .find(|kv| kv.key.as_str() == "code.line.number")
+                .and_then(|kv| match kv.value {
+                    opentelemetry::Value::I64(line_number) => Some(line_number as u64),
+                    _ => None,
+                });
+        Self {
+            trace_id,
+            span_id,
+            span_name,
+            source_file,
+            source_line,
+            content: content.to_string(),
+            field: field.into(),
+        }
+    }
+}
+
+impl Display for SecretLeak {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let file = self.source_file.as_deref().unwrap_or("<file_unknown>");
+        let line = self.source_line.unwrap_or_default();
+        let trace_id = &self.trace_id;
+        let id = &self.span_id;
+        let name = &self.span_name;
+        let field = &self.field;
+        let content = &self.content;
+        write!(
+            f,
+            "error: secret `{content}` leaked in `{field}`\n --> {file}:{line}\n trace {trace_id}\n span {name} ({id})"
+        )
+    }
+}
+
+#[derive(Debug)]
+pub struct Secret {
+    bytes: Vec<u8>,
+}
+
+impl Secret {
+    #[must_use]
+    pub fn contains_match(&self, _value: &str) -> bool {
+        todo!()
+    }
+}
+
+impl From<&str> for Secret {
+    fn from(value: &str) -> Self {
+        Self { bytes: value.as_bytes().to_owned() }
+    }
+}
+
+impl Display for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&String::from_utf8_lossy(&self.bytes))
+    }
+}
+
+pub trait SecretLeakProcessor {
+    fn on_leak(&self, leak: SecretLeak);
+}
+
+impl SecretLeakProcessor for mpsc::Sender<SecretLeak> {
+    fn on_leak(&self, leak: SecretLeak) {
+        let _: Result<_, _> = self.send(leak);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::marker::PhantomData;
+
+    use googletest::{assert_that, matchers::*};
+    use rstest::rstest;
+    use sed_packet::{
+        packet::{ComPacket, Packet, SubPacket, SubPacketKind},
+        token_stream::ToTokens,
+    };
+    use sorbit::ser_de::ToBytes;
+    use tracing::{info, instrument};
+
+    use crate::test_utils::init_telemetry;
+
+    use super::*;
+
+    const SECRET: &str = "secret:bce0e4ff-5543-423e-8fce-72f2762e152f";
+
+    #[instrument]
+    fn leak_string() {
+        info!(secret = %SECRET);
+    }
+
+    #[instrument]
+    fn leak_decimal_bytes() {
+        info!(secret = ?SECRET.as_bytes());
+    }
+
+    #[instrument]
+    fn leak_hex_bytes() {
+        let hex = SECRET.as_bytes().iter().map(|byte| format!("{byte:X}")).collect::<Vec<_>>().join(", ");
+        info!(secret = %hex);
+    }
+
+    #[instrument]
+    fn leak_tokens() {
+        let tokens = SECRET.to_tokens().unwrap();
+        info!(secret = ?tokens);
+    }
+
+    #[instrument]
+    fn leak_sub_packet() {
+        let tokens = SECRET.to_tokens().unwrap();
+        let sub_packet = SubPacket { kind: SubPacketKind::Data, length: PhantomData, payload: tokens };
+        info!(secret = ?sub_packet);
+    }
+
+    #[instrument]
+    fn leak_packet() {
+        let tokens = SECRET.to_tokens().unwrap();
+        let sub_packet = SubPacket { kind: SubPacketKind::Data, length: PhantomData, payload: tokens };
+        let packet = Packet { payload: vec![sub_packet], ..Default::default() };
+        info!(secret = ?packet);
+    }
+
+    #[instrument]
+    fn leak_com_packet() {
+        let tokens = SECRET.to_tokens().unwrap();
+        let sub_packet = SubPacket { kind: SubPacketKind::Data, length: PhantomData, payload: tokens };
+        let packet = Packet { payload: vec![sub_packet], ..Default::default() };
+        let com_packet = ComPacket { payload: vec![packet], ..Default::default() };
+        info!(secret = ?com_packet);
+    }
+
+    #[instrument]
+    fn leak_ioctl() {
+        let tokens = SECRET.to_tokens().unwrap();
+        let sub_packet = SubPacket { kind: SubPacketKind::Data, length: PhantomData, payload: tokens };
+        let packet = Packet { payload: vec![sub_packet], ..Default::default() };
+        let com_packet = ComPacket { payload: vec![packet], ..Default::default() };
+        let data = com_packet.to_bytes().unwrap();
+        info!(secret = ?data);
+    }
+
+    #[rstest]
+    #[case::string(leak_string)]
+    #[case::decimal_bytes(leak_decimal_bytes)]
+    #[case::hex_bytes(leak_hex_bytes)]
+    #[case::tokens(leak_tokens)]
+    #[case::sub_packet(leak_sub_packet)]
+    #[case::packet(leak_packet)]
+    #[case::com_packet(leak_com_packet)]
+    #[case::ioctl(leak_ioctl)]
+    fn detect_leak(#[case] leak_fn: impl FnOnce()) {
+        let (tx, rx) = mpsc::channel();
+        {
+            let leak_detector = SecretLeakDetector::new(vec![Secret::from(SECRET)], tx);
+            let _guard = init_telemetry(Some(leak_detector)).unwrap();
+            leak_fn();
+        }
+
+        let leak = rx.try_recv().expect("a secret leak is expected");
+        assert_that!(leak.content, eq(SECRET));
+    }
+}
