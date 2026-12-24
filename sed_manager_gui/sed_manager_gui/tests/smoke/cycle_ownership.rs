@@ -14,8 +14,8 @@ use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
 use crate::shared_steps::{
-    TOO_LONG_PASSWORD, activate_locking, revert_admin_sp, revert_locking_sp, scan_devices, select_virtual_device,
-    take_ownership,
+    TOO_LONG_PASSWORD, activate_locking, revert_admin_sp, revert_locking_sp, scan_devices, select_activity,
+    select_virtual_device, take_ownership,
 };
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
@@ -128,7 +128,7 @@ fn revert_with_psid(#[case] ssc: Ssc) {
 
 /// Tries to take ownership with the password, and expects it to fail.
 async fn take_ownership_rejected(ui: &Driver<ui::MainWindow>, password: &str) {
-    ui.single_click("activity-take-ownership", Left).await.unwrap();
+    select_activity(ui, "activity-take-ownership").await;
     ui.enter_text("new-password", password).await.unwrap();
     ui.enter_text("repeat-password", password).await.unwrap();
     ui.check_enabled("take-ownership-submit").await.unwrap();
@@ -142,7 +142,7 @@ async fn take_ownership_rejected(ui: &Driver<ui::MainWindow>, password: &str) {
 
 /// Tries to activate locking with the password, and expects it to fail.
 async fn activate_locking_rejected(ui: &Driver<ui::MainWindow>, password: &str) {
-    ui.single_click("activity-activate", Left).await.unwrap();
+    select_activity(ui, "activity-activate").await;
     ui.enter_text("activate-locking-password", password).await.unwrap();
     ui.check_enabled("activate-locking-submit").await.unwrap();
     ui.invoke_default_action("activate-locking-submit").unwrap();
@@ -156,7 +156,7 @@ async fn activate_locking_rejected(ui: &Driver<ui::MainWindow>, password: &str) 
 /// Fills in the "Revert device" form and confirms the revert in the popup. The authority is
 /// left at its default if not given.
 async fn submit_revert(ui: &Driver<ui::MainWindow>, scope: &str, authority: Option<&str>, password: &str) {
-    ui.single_click("activity-revert-device", Left).await.unwrap();
+    select_activity(ui, "activity-revert-device").await;
     ui.single_click("revert-scope", Left).await.unwrap();
     ui.select_combo_box_item("revert-scope", scope).unwrap();
     ui.check_condition("revert-scope", |element| element.accessible_value().as_deref() == Some(scope))

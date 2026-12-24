@@ -11,7 +11,7 @@ use sed_virtual_device::INITIAL_SID_PASSWORD;
 use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
-use crate::shared_steps::{TOO_LONG_PASSWORD, scan_devices, select_virtual_device};
+use crate::shared_steps::{TOO_LONG_PASSWORD, scan_devices, select_activity, select_virtual_device};
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
@@ -76,8 +76,7 @@ fn change_password_too_long(#[case] ssc: Ssc) {
 }
 
 async fn select_action_change_password(ui: &Driver<ui::MainWindow>) {
-    ui.check_appearance("activity-change-password").await.unwrap();
-    ui.invoke_default_action("activity-change-password").unwrap();
+    select_activity(ui, "activity-change-password").await;
 }
 
 async fn select_authority(ui: &Driver<ui::MainWindow>, authority: &str) {

@@ -21,6 +21,16 @@ pub const USER1_PASSWORD: &str = "user1-password-1234";
 /// Longer than the 32 bytes that fit into a password.
 pub const TOO_LONG_PASSWORD: &str = "736458734587345872648238256846587345782426348265";
 
+/// Switches to the activity given by the `accessible-id` of its button in the activity bar.
+///
+/// Some of the activity buttons only appear once the device's features and configuration have
+/// loaded, which moves the buttons below them. An asynchronous mouse click could land on another
+/// button that moved under the cursor mid-click, so the button is activated synchronously instead.
+pub async fn select_activity(ui: &Driver<ui::MainWindow>, activity_id: &str) {
+    ui.check_appearance(activity_id).await.unwrap();
+    ui.invoke_default_action(activity_id).unwrap();
+}
+
 pub async fn scan_devices(ui: &Driver<ui::MainWindow>) {
     ui.single_click("scan-button", Left).await.unwrap();
     ui.check_condition("scan-button", |handle| handle.accessible_enabled().unwrap_or(true))
@@ -51,7 +61,7 @@ pub async fn select_virtual_device(ui: &Driver<ui::MainWindow>, ssc: Ssc) {
 
 pub async fn take_ownership(ui: &Driver<ui::MainWindow>) {
     // Switch to the "Take ownership" activity and fill in the password form.
-    ui.single_click("activity-take-ownership", Left).await.unwrap();
+    select_activity(ui, "activity-take-ownership").await;
     ui.enter_text("new-password", TEST_PASSWORD).await.unwrap();
     ui.enter_text("repeat-password", TEST_PASSWORD).await.unwrap();
 
@@ -70,7 +80,7 @@ pub async fn take_ownership(ui: &Driver<ui::MainWindow>) {
 
 pub async fn activate_locking(ui: &Driver<ui::MainWindow>) {
     // Switch to the "Activate locking" activity and submit the owner password.
-    ui.single_click("activity-activate", Left).await.unwrap();
+    select_activity(ui, "activity-activate").await;
     ui.enter_text("activate-locking-password", TEST_PASSWORD).await.unwrap();
     ui.check_enabled("activate-locking-submit").await.unwrap();
     ui.invoke_default_action("activate-locking-submit").unwrap();
@@ -81,7 +91,7 @@ pub async fn activate_locking(ui: &Driver<ui::MainWindow>) {
 pub async fn revert_admin_sp(ui: &Driver<ui::MainWindow>) {
     // Switch to the "Revert device" activity again, select "Everything" as the scope, and
     // revert the whole device back to its factory state.
-    ui.single_click("activity-revert-device", Left).await.unwrap();
+    select_activity(ui, "activity-revert-device").await;
     ui.single_click("revert-scope", Left).await.unwrap();
     ui.select_combo_box_item("revert-scope", "Entire device").unwrap();
     ui.enter_text("revert-password", TEST_PASSWORD).await.unwrap();
@@ -98,7 +108,7 @@ pub async fn revert_admin_sp(ui: &Driver<ui::MainWindow>) {
 
 pub async fn revert_locking_sp(ui: &Driver<ui::MainWindow>) {
     // Switch to the "Revert device" activity and revert just the locking SP.
-    ui.single_click("activity-revert-device", Left).await.unwrap();
+    select_activity(ui, "activity-revert-device").await;
     ui.single_click("revert-scope", Left).await.unwrap();
     ui.select_combo_box_item("revert-scope", "Locking configuration").unwrap();
     ui.enter_text("revert-password", TEST_PASSWORD).await.unwrap();
@@ -118,8 +128,7 @@ pub async fn revert_locking_sp(ui: &Driver<ui::MainWindow>) {
 /// the login panel must stay and become usable again.
 pub async fn login_as(ui: &Driver<ui::MainWindow>, authority: &str, password: &str, expect_success: bool) {
     // Switch to the "Configure locking" activity and wait for the authorities to load.
-    ui.check_appearance("activity-configure-locking").await.unwrap();
-    ui.single_click("activity-configure-locking", Left).await.unwrap();
+    select_activity(ui, "activity-configure-locking").await;
     ui.check_condition("login-authority", |element| element.accessible_value().is_some_and(|value| !value.is_empty()))
         .await
         .unwrap();
