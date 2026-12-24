@@ -11,7 +11,7 @@ use sed_virtual_device::INITIAL_SID_PASSWORD;
 use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
-use crate::shared_steps::{scan_devices, select_virtual_device};
+use crate::shared_steps::{TOO_LONG_PASSWORD, scan_devices, select_virtual_device};
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
@@ -68,7 +68,7 @@ fn change_password_too_long(#[case] ssc: Ssc) {
         select_authority(ui, "SID").await;
         let initial_sid_password = INITIAL_SID_PASSWORD;
         let initial_sid_password = str::from_utf8(&initial_sid_password).unwrap();
-        enter_matching_password(ui, initial_sid_password, "736458734587345872648238256846587345782426348265").await;
+        enter_matching_password(ui, initial_sid_password, TOO_LONG_PASSWORD).await;
         submit_change_password(ui, false).await;
 
         app.close().await;

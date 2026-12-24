@@ -14,7 +14,8 @@ use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
 use crate::shared_steps::{
-    activate_locking, revert_admin_sp, revert_locking_sp, scan_devices, select_virtual_device, take_ownership,
+    TOO_LONG_PASSWORD, activate_locking, revert_admin_sp, revert_locking_sp, scan_devices, select_virtual_device,
+    take_ownership,
 };
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
@@ -46,7 +47,7 @@ fn take_ownership_password_too_long(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership_rejected(ui, "736458734587345872648238256846587345782426348265").await;
+        take_ownership_rejected(ui, TOO_LONG_PASSWORD).await;
 
         // The device is still not owned, so ownership can be taken.
         take_ownership(ui).await;

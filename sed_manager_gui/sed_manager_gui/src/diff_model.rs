@@ -103,11 +103,11 @@ where
     type Data = T;
 
     fn row_count(&self) -> usize {
-        self.0.committed.borrow().len()
+        self.0.committed().len()
     }
 
     fn row_data(&self, row: usize) -> Option<Self::Data> {
-        self.0.committed.borrow().get(row).cloned()
+        self.0.committed().get(row).cloned()
     }
 
     fn model_tracker(&self) -> &dyn slint::ModelTracker {

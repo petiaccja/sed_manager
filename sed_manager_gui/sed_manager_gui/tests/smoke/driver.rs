@@ -188,15 +188,9 @@ impl<Root: ElementRoot + ComponentHandle> Driver<Root> {
 
     /// Check if the element has appeared within the timeout.
     pub async fn check_appearance_toast(&self, title: &str) -> Result<(), Error> {
-        let result = sleep_until_condition(
-            || ElementHandle::find_by_accessible_label(&self.root, title).next().is_some(),
-            self.timeout,
-        )
-        .await;
-        match result {
-            Ok(_) => Ok(()),
-            Err(_) => Err(Error::ToastNotFound { title: title.into() }),
-        }
+        self.check_appearance_by_label(title)
+            .await
+            .map_err(|_| Error::ToastNotFound { title: title.into() })
     }
 
     /// Check if all toasts with the title have disappeared within the timeout.
