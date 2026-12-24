@@ -3,51 +3,63 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-use std::rc::Rc;
-use std::time::Duration;
-
-use PointerEventButton::Left;
-use sed_async::{LocalRuntimeExt as _, SlintRuntime};
-use sed_manager::Host;
-use sed_manager_gui::application::create_application;
-use sed_manager_gui::command::Command;
+use rstest::rstest;
+use sed_manager_gui::application::tper_commands::RESET_STACK_SUCCESS;
 use sed_manager_gui_slint as ui;
-use slint::ComponentHandle as _;
-use slint::platform::PointerEventButton;
-use tracing::Span;
+use sed_spec::ssc::Ssc;
 
-pub use crate::driver::Driver;
+use crate::driver::Driver;
+use crate::shared_steps::{
+    TEST_PASSWORD, activate_locking, login_as, logout, scan_devices, select_virtual_device, take_ownership,
+};
+use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
-/// This test exercises the following functionality:
-/// - Reset stack
-#[test]
-fn reset_stack() {
-    run_test(|| async {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn reset_stack(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        reset_stack_(ui).await;
 
-        // Scan for devices. The virtual device is sorted first because the
-        // others are blocked by file OS access control.
-        ui.single_click("scan-button", Left).await.unwrap();
-        ui.check_appearance("device-side-bar-/dev/virtual_device/opal_2").await.unwrap();
-
-        // Select the virtual device.
-        ui.single_click("device-side-bar-/dev/virtual_device/opal_2", Left).await.unwrap();
-
-        // Click "Reset stack" and wait for the success toast. The button is disabled
-        // while the commands issued when the device was opened are still running. The
-        // click is invoked synchronously, so the button can't get disabled mid-click.
-        ui.check_enabled("activity-reset-stack").await.unwrap();
-        ui.invoke_default_action("activity-reset-stack").unwrap();
-        ui.check_appearance_toast("Stack has been reset").await.unwrap();
-
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn reset_stack_while_logged_in(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        // The stack reset aborts the locking session, which takes the user
+        // back to the login panel. The reset is deliberately not waiting for the
+        // locking SP's tables to load, so the loading is likely interrupted.
+        // The failed loads must not clear the authorities needed to log in.
+        reset_stack_(ui).await;
+        ui.check_appearance("login-submit").await.unwrap();
+        ui.check_disappearance("logout-submit").await.unwrap();
+
+        // Logging in again works as usual.
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        logout(ui).await;
+
+        app.close().await;
+    });
+}
+
+async fn reset_stack_(ui: &Driver<ui::MainWindow>) {
+    ui.invoke_when_enabled("activity-reset-stack").await.unwrap();
+    ui.check_appearance_toast(RESET_STACK_SUCCESS).await.unwrap();
 }

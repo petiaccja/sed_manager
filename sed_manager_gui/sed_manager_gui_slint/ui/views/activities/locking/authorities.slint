@@ -131,6 +131,7 @@ component AuthorityTable {
 
                         Cell {
                             TextInput {
+                                accessible-id: "authority-common-name-" + authority.name;
                                 text <=> authority.common-name;
                                 vertical-alignment: center;
                             }

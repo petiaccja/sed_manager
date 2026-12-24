@@ -64,6 +64,12 @@ cargo test
 
 The commands may be adjusted to build or run only a particular crate or its tests.
 
+For testing, prefer `nextest` due to its faster runs. It's installed in the devcontainer.
+
+```sh
+cargo nextest run # Optionally --no-fail-fast
+```
+
 ### Linting
 
 Formatting is enforced by the CI pipeline. Use `rustfmt` to ensure the code is formatted properly:

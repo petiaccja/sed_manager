@@ -173,17 +173,24 @@ impl<Root: ElementRoot + ComponentHandle> Driver<Root> {
         }
     }
 
-    /// Check if the element has appeared within the timeout.
-    pub async fn check_appearance_toast(&self, title: &str) -> Result<(), Error> {
+    /// Check if an element with the `accessible-label` has appeared within the timeout.
+    pub async fn check_appearance_by_label(&self, label: &str) -> Result<(), Error> {
         let result = sleep_until_condition(
-            || ElementHandle::find_by_accessible_label(&self.root, title).next().is_some(),
+            || ElementHandle::find_by_accessible_label(&self.root, label).next().is_some(),
             self.timeout,
         )
         .await;
         match result {
             Ok(_) => Ok(()),
-            Err(_) => Err(Error::ToastNotFound { title: title.into() }),
+            Err(_) => Err(Error::LabelNotFound { label: label.into() }),
         }
+    }
+
+    /// Check if the element has appeared within the timeout.
+    pub async fn check_appearance_toast(&self, title: &str) -> Result<(), Error> {
+        self.check_appearance_by_label(title)
+            .await
+            .map_err(|_| Error::ToastNotFound { title: title.into() })
     }
 
     /// Check if all toasts with the title have disappeared within the timeout.
@@ -244,6 +251,18 @@ impl<Root: ElementRoot + ComponentHandle> Driver<Root> {
                 Ok(_) => Err(Error::ElementNotEnabled { id: element_id.into() }),
             },
         }
+    }
+
+    /// Wait for the element given by its `accessible-id` to get enabled, then invoke its default action.
+    ///
+    /// Buttons that start commands are disabled while the TPer or the session is busy, e.g. loading
+    /// data in the background. An asynchronous mouse click could find the button enabled, but by the
+    /// time the click lands, the button may have been disabled, and the click is silently ignored.
+    /// The default action is invoked synchronously right after the button is found enabled instead,
+    /// so the UI can't change in between.
+    pub async fn invoke_when_enabled(&self, element_id: &str) -> Result<(), Error> {
+        self.check_enabled(element_id).await?;
+        self.invoke_default_action(element_id)
     }
 }
 

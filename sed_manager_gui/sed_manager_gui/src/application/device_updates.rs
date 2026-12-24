@@ -18,7 +18,7 @@ use slint::{Model, ModelExt as _, SharedString, ToSharedString, VecModel};
 use tracing::instrument;
 
 use crate::command::DeviceUpdateContext;
-use crate::diff_model::DiffModel;
+use crate::diff_model::{CommittedModel, DiffModel};
 use crate::ui_conv::{CombinedProperties, IntoUi as _, IntoUiName as _, MbrDesc};
 
 //------------------------------------------------------------------------------
@@ -179,10 +179,12 @@ fn display_authorities(
     let authorities: Vec<ui::Authority> = authorities.iter().map(|auth| auth.into_ui_name(&features, sp_ref)).collect();
     let authorities = Rc::from(DiffModel::from(authorities));
 
-    // Map and filter user names and UIDs for the password change
-    // activity. TODO: move this into Slint when feature is available.
-    let individual_authorities =
-        Rc::from(authorities.clone().filter(|authority| authority.has_password && authority.enabled));
+    // Map and filter user names and UIDs for the login and password change
+    // panels. These reflect the state on the device, so the uncommitted edits
+    // are not visible. TODO: move this into Slint when feature is available.
+    let individual_authorities = Rc::from(
+        CommittedModel::new(authorities.clone()).filter(|authority| authority.has_password && authority.enabled),
+    );
     let individual_authority_names = individual_authorities.clone().map(|auth| auth.name);
     let individual_authority_uids = individual_authorities.clone().map(|auth| auth.uid);
     (authorities, individual_authority_names, individual_authority_uids)

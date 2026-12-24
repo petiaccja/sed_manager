@@ -4,286 +4,529 @@
 //L-----------------------------------------------------------------------------
 
 use std::io::Write as _;
-use std::rc::Rc;
-use std::time::Duration;
 
-use sed_async::{LocalRuntimeExt as _, SlintRuntime};
-use sed_manager::Host;
-use sed_manager_gui::application::create_application;
-use sed_manager_gui::command::Command;
+use rstest::rstest;
+#[cfg(target_os = "linux")]
+use sed_manager_gui::application::locking_session_commands::WRITE_MBR_CANCELLED;
+use sed_manager_gui::application::locking_session_commands::{
+    CHANGE_LOCKING_PASSWORD_FAIL, CHANGE_LOCKING_PASSWORD_SUCCESS, COMMIT_AUTHORITIES_FAIL, COMMIT_AUTHORITIES_SUCCESS,
+    COMMIT_LOCKING_RANGES_FAIL, COMMIT_LOCKING_RANGES_SUCCESS, COMMIT_MBR_CONTROL_SUCCESS, ERASE_LOCKING_RANGE_SUCCESS,
+    WRITE_MBR_FAIL, WRITE_MBR_SUCCESS,
+};
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
-use slint::ComponentHandle as _;
 use slint::platform::PointerEventButton::Left;
-use tracing::Span;
 
 use crate::driver::Driver;
 use crate::shared_steps::{
-    TEST_PASSWORD, USER1_PASSWORD, activate_locking, scan_devices, select_virtual_device, take_ownership,
+    TEST_PASSWORD, TOO_LONG_PASSWORD, USER1_PASSWORD, activate_locking, login_as, logout, scan_devices,
+    select_virtual_device, take_ownership,
 };
+use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
-/// This test takes ownership, activates locking, logs into the locking SP as "Admin1" to reach
-/// the "Configure locking" page, changes, saves, and erases a locking range, then logs back out.
-///
-/// This test exercises the following functionality:
-/// - Take ownership
-/// - Activate locking
-/// - Login (to the locking SP)
-/// - Listing and writing locking ranges
-/// - Erasing locking ranges
-/// - Logout
-#[test]
-fn configure_locking_ranges() {
-    run_test(|| async {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+/// The size of the shadow MBR table in the Opal 2 preconfiguration of the virtual device.
+const MBR_SIZE: u64 = 128 * 1024 * 1024;
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
+//------------------------------------------------------------------------------
+// Login
+//------------------------------------------------------------------------------
 
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, Ssc::OpalV2).await;
-        take_ownership(&ui).await;
-        activate_locking(&ui).await;
-        login_admin1(&ui).await;
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn login_wrong_password(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        // Toggle "Read locking enabled" of the first non-global range (index 0
-        // is the Global Range) and save the ranges.
-        let checkbox_id = "locking-range-read-lock-enabled-1";
-        ui.check_appearance(checkbox_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(false));
-        ui.invoke_default_action(checkbox_id).unwrap();
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
 
-        // Also move the range to an unaligned span. The UI should round the
-        // span down to the alignment granularity (8 on the virtual device),
-        // otherwise the device rejects the update.
-        // The sectors are 512 bytes, so 1000 and 2000 LBAs are displayed as
-        // 500 and 1000 KiB, whereas the unaligned values would be displayed as
-        // 500.5 and 1001.5 KiB.
-        ui.enter_text("locking-range-start-1", "1001").await.unwrap();
-        ui.enter_text("locking-range-end-1", "2003").await.unwrap();
-        assert_eq!(ui.accessible_value("locking-range-start-1").unwrap().as_deref(), Some("500 KiB"));
-        assert_eq!(ui.accessible_value("locking-range-end-1").unwrap().as_deref(), Some("1000 KiB"));
+        login_as(ui, "Admin1", "wrong-password", false).await;
 
-        // Background commands started by the login may briefly make the session
-        // busy, which disables the button. The click is therefore invoked
-        // synchronously right after it's found enabled, as opposed to an
-        // asynchronous mouse click, during which it may get disabled again.
-        ui.check_enabled("save-ranges-submit").await.unwrap();
-        ui.invoke_default_action("save-ranges-submit").unwrap();
-        ui.check_appearance_toast("Locking ranges written to device").await.unwrap();
+        // The failed attempt must not prevent logging in with the right password.
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        logout(ui).await;
 
-        // The ranges are reloaded from the device after saving, so once there
-        // are no unsaved changes, the UI reflects the state of the device.
-        ui.check_condition("save-ranges-submit", |element| element.accessible_enabled() == Some(false))
-            .await
-            .unwrap();
-
-        // Reloading replaces the model, and the rows are recreated lazily.
-        ui.check_appearance(checkbox_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(true));
-        assert_eq!(ui.accessible_value("locking-range-start-1").unwrap().as_deref(), Some("500 KiB"));
-        assert_eq!(ui.accessible_value("locking-range-end-1").unwrap().as_deref(), Some("1000 KiB"));
-
-        // Erase the same range, and confirm it in the popup. Erasing is only
-        // possible when the range has no unsaved changes, which is the case
-        // after the reload.
-        ui.check_enabled("locking-range-erase-1").await.unwrap();
-        ui.invoke_default_action("locking-range-erase-1").unwrap();
-        ui.check_enabled("confirm-popup-submit").await.unwrap();
-        ui.invoke_default_action("confirm-popup-submit").unwrap();
-        ui.check_appearance_toast("Locking range erased").await.unwrap();
-        ui.check_disappearance("confirm-popup-submit").await.unwrap();
-
-        // Erasing only replaces the range's media encryption key, the range's
-        // settings must stay the same.
-        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(true));
-        assert_eq!(ui.accessible_value("locking-range-start-1").unwrap().as_deref(), Some("500 KiB"));
-        assert_eq!(ui.accessible_value("locking-range-end-1").unwrap().as_deref(), Some("1000 KiB"));
-
-        logout(&ui).await;
-
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
 }
 
-/// This test takes ownership, activates locking, logs into the locking SP as "Admin1" to reach
-/// the "Configure locking" page, enables an authority and changes its password, then logs back
-/// out and logs in as the newly enabled authority with its new password.
-///
-/// This test exercises the following functionality:
-/// - Take ownership
-/// - Activate locking
-/// - Login (to the locking SP)
-/// - Listing and writing authorities
-/// - Changing the password of authorities
-/// - Logout
-#[test]
-fn configure_authorities() {
-    run_test(|| async {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+//------------------------------------------------------------------------------
+// Locking ranges
+//------------------------------------------------------------------------------
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn set_locking_range_parameters(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, Ssc::OpalV2).await;
-        take_ownership(&ui).await;
-        activate_locking(&ui).await;
-        login_admin1(&ui).await;
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
 
-        // Switch to the "Authorities" tab and enable "User1", which is
-        // disabled by default on a freshly-activated locking SP.
+        set_locking_range_parameters_(
+            ui,
+            1,
+            Some(true),
+            Some(true),
+            Some(true),
+            Some(true),
+            Some("1001"),
+            Some("2003"),
+        )
+        .await;
+
+        commit_locking_ranges(ui, true).await;
+
+        check_locking_range_parameters(
+            ui,
+            1,
+            Some(true),
+            Some(true),
+            Some(true),
+            Some(true),
+            Some("500 KiB"),
+            Some("1000 KiB"),
+        )
+        .await;
+
+        // Log out and back in, so that the locking ranges are read from the
+        // device in a fresh session.
+        logout(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        check_locking_range_parameters(
+            ui,
+            1,
+            Some(true),
+            Some(true),
+            Some(true),
+            Some(true),
+            Some("500 KiB"),
+            Some("1000 KiB"),
+        )
+        .await;
+
+        logout(ui).await;
+
+        app.close().await;
+    });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn set_locking_range_parameters_invalid(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        set_locking_range_parameters_(ui, 1, None, None, None, None, Some("200 KiB"), Some("100 KiB")).await;
+        commit_locking_ranges(ui, false).await;
+
+        // The commit button should stay enabled.
+        ui.check_condition("save-ranges-submit", |element| element.accessible_enabled() == Some(true))
+            .await
+            .unwrap();
+
+        check_locking_range_parameters(ui, 1, None, None, None, None, Some("200 KiB"), Some("100 KiB")).await;
+        logout(ui).await;
+
+        app.close().await;
+    });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn overlapping_locking_ranges(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        // The ranges are [1000, 2000) and [1536, 2560) in LBAs.
+        set_locking_range_parameters_(ui, 1, None, None, None, None, Some("1000"), Some("2000")).await;
+        set_locking_range_parameters_(ui, 2, None, None, None, None, Some("1536"), Some("2560")).await;
+        commit_locking_ranges(ui, false).await;
+
+        // The user's edits are kept so that they can be corrected, so the
+        // commit button should stay enabled.
+        ui.check_condition("save-ranges-submit", |element| element.accessible_enabled() == Some(true))
+            .await
+            .unwrap();
+
+        check_locking_range_parameters(ui, 1, None, None, None, None, Some("500 KiB"), Some("1000 KiB")).await;
+        check_locking_range_parameters(ui, 2, None, None, None, None, Some("768 KiB"), Some("1.25 MiB")).await;
+        logout(ui).await;
+
+        app.close().await;
+    });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn locking_range_beyond_capacity(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        // The virtual device has 4 TiB of capacity, so the end is clamped to
+        // that as soon as it's entered.
+        set_locking_range_parameters_(ui, 1, None, None, None, None, Some("1000"), Some("100 TiB")).await;
+        check_locking_range_parameters(ui, 1, None, None, None, None, Some("500 KiB"), Some("4 TiB")).await;
+
+        commit_locking_ranges(ui, true).await;
+
+        // Log out and back in, so that the locking ranges are read from the
+        // device in a fresh session.
+        logout(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        check_locking_range_parameters(ui, 1, None, None, None, None, Some("500 KiB"), Some("4 TiB")).await;
+
+        logout(ui).await;
+
+        app.close().await;
+    });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn erase_locking_range(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        // Erase the global range.
+        erase_locking_range_(ui, 0).await;
+
+        logout(ui).await;
+
+        app.close().await;
+    });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn erase_non_global_range(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        set_locking_range_parameters_(ui, 1, None, None, None, None, Some("1000"), Some("2000")).await;
+        commit_locking_ranges(ui, true).await;
+
+        erase_locking_range_(ui, 1).await;
+
+        logout(ui).await;
+
+        app.close().await;
+    });
+}
+
+//------------------------------------------------------------------------------
+// Authorities
+//------------------------------------------------------------------------------
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn set_authority_parameters(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        // Switch to the "Authorities" tab.
         ui.single_click_by_label("Authorities", Left).await.unwrap();
-        let checkbox_id = "authority-enabled-User1";
-        ui.check_appearance(checkbox_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(false));
+
+        // User1 is disabled by default, and there are no pending changes.
+        check_authority_parameters(ui, "User1", Some(""), Some(false)).await;
         assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
-        assert_eq!(ui.accessible_enabled("discard-authorities-submit").unwrap(), Some(false));
 
-        // Changing an authority makes the changes discardable, and discarding
-        // them restores the original state.
-        ui.invoke_default_action(checkbox_id).unwrap();
-        ui.check_enabled("discard-authorities-submit").await.unwrap();
-        ui.invoke_default_action("discard-authorities-submit").unwrap();
-        ui.check_appearance(checkbox_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(false));
-        assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
-        assert_eq!(ui.accessible_enabled("discard-authorities-submit").unwrap(), Some(false));
+        set_authority_parameters_(ui, "User1", Some("Alice"), Some(true)).await;
+        commit_authorities(ui, true).await;
 
-        // Change it again, this time for real.
-        ui.invoke_default_action(checkbox_id).unwrap();
+        // Check if the parameters of the authorities are as we set them after they were reloaded.
+        check_authority_parameters(ui, "User1", Some("Alice"), Some(true)).await;
 
-        // Background commands started by the login may briefly make the session
-        // busy, which disables the button. The click is therefore invoked
-        // synchronously right after it's found enabled, so the button can't get
-        // disabled by background commands mid-click.
-        ui.check_enabled("save-authorities-submit").await.unwrap();
-        ui.invoke_default_action("save-authorities-submit").unwrap();
-        ui.check_appearance_toast("Authorities written to device").await.unwrap();
+        // Log out and back in, so that the authorities are read from the
+        // device in a fresh session.
+        logout(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        check_authority_parameters(ui, "User1", Some("Alice"), Some(true)).await;
 
-        // The authorities are reloaded from the device after saving, so once
-        // there are no unsaved changes, the UI reflects the state of the
-        // device. The reload must not end the session, so the user must stay
-        // logged in.
-        ui.check_condition("save-authorities-submit", |element| element.accessible_enabled() == Some(false))
-            .await
-            .unwrap();
-        ui.check_appearance("logout-submit").await.unwrap();
-        ui.check_appearance(checkbox_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(checkbox_id).unwrap(), Some(true));
+        logout(ui).await;
 
-        // Change the password of "User1" via the password popup.
-        ui.invoke_default_action("authority-change-password-User1").unwrap();
-        ui.check_appearance("password-popup-submit").await.unwrap();
-        ui.enter_text("new-password", USER1_PASSWORD).await.unwrap();
-        ui.enter_text("repeat-password", USER1_PASSWORD).await.unwrap();
-        ui.check_enabled("password-popup-submit").await.unwrap();
-        ui.invoke_default_action("password-popup-submit").unwrap();
-        ui.check_appearance_toast("Password changed").await.unwrap();
-        ui.check_disappearance("password-popup-submit").await.unwrap();
-
-        logout(&ui).await;
-
-        // Only enabled authorities are listed in the login panel, so "User1"
-        // is now available to log in with.
-        ui.single_click("login-authority", Left).await.unwrap();
-        ui.select_combo_box_item("login-authority", "User1").unwrap();
-        assert_eq!(ui.accessible_value("login-authority").unwrap().as_deref(), Some("User1"));
-
-        // Logging in as "User1" with the new password confirms that the
-        // password change went through.
-        ui.enter_text("login-password", USER1_PASSWORD).await.unwrap();
-        ui.check_enabled("login-submit").await.unwrap();
-        ui.invoke_default_action("login-submit").unwrap();
-        ui.check_appearance("logout-submit").await.unwrap();
-
-        logout(&ui).await;
-
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
 }
 
-/// This test takes ownership, activates locking, logs into the locking SP as "Admin1" to reach
-/// the "Configure locking" page, and enables the shadow MBR. It then logs out and back in to
-/// check that the change was written to the device.
-///
-/// This test exercises the following functionality:
-/// - Take ownership
-/// - Activate locking
-/// - Login (to the locking SP)
-/// - Reading and writing the MBR control
-/// - Logout
-#[test]
-fn configure_mbr_control() {
-    run_test(|| async {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn discard_authority_parameters(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
 
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, Ssc::OpalV2).await;
-        take_ownership(&ui).await;
-        activate_locking(&ui).await;
-        login_admin1(&ui).await;
+        // Switch to the "Authorities" tab.
+        ui.single_click_by_label("Authorities", Left).await.unwrap();
 
-        // Switch to the "Shadow MBR" tab. The shadow MBR is disabled by
-        // default on a freshly-activated locking SP. The switches are only
-        // enabled once the MBR status has been loaded and the session is idle.
-        ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
-        let switch_id = "mbr-enabled";
-        ui.check_enabled(switch_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(switch_id).unwrap(), Some(false));
+        // User1 is disabled by default, and there are no pending changes.
+        check_authority_parameters(ui, "User1", Some(""), Some(false)).await;
+        assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
+        assert_eq!(ui.accessible_enabled("discard-authorities-submit").unwrap(), Some(false));
 
-        // Flipping the switch writes the change to the device immediately.
-        // Same as for the save buttons, the toggle is invoked synchronously so
-        // that the switch can't get disabled by background commands mid-click.
-        ui.invoke_default_action(switch_id).unwrap();
-        ui.check_appearance_toast("MBR control updated").await.unwrap();
+        // Discard the changes and see if they were restored.
+        set_authority_parameters_(ui, "User1", Some("Discarded"), Some(true)).await;
+        discard_authorities(ui).await;
+        check_authority_parameters(ui, "User1", Some(""), Some(false)).await;
+        assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
+        assert_eq!(ui.accessible_enabled("discard-authorities-submit").unwrap(), Some(false));
 
-        // The MBR status is reloaded from the device after writing, so once
-        // the switch is enabled again, the UI reflects the state of the device.
-        ui.check_enabled(switch_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(switch_id).unwrap(), Some(true));
+        logout(ui).await;
+
+        app.close().await;
+    });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn change_password(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        // Switch to the "Authorities" tab
+        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        change_authority_password(ui, "Admin1", USER1_PASSWORD, true).await;
+
+        logout(ui).await;
+
+        // Logging in as "Admin1" with the new password confirms that the
+        // password change went through.
+        login_as(ui, "Admin1", USER1_PASSWORD, true).await;
+        logout(ui).await;
+
+        app.close().await;
+    });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn change_password_too_long(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        // Switch to the "Authorities" tab
+        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        change_authority_password(ui, "Admin1", TOO_LONG_PASSWORD, false).await;
+
+        logout(ui).await;
+
+        // The password must not have changed.
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        logout(ui).await;
+
+        app.close().await;
+    });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn login_as_user1(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        // Enable "User1" and give it a password.
+        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        set_authority_parameters_(ui, "User1", None, Some(true)).await;
+        commit_authorities(ui, true).await;
+        change_authority_password(ui, "User1", USER1_PASSWORD, true).await;
+
+        logout(ui).await;
+
+        login_as(ui, "User1", USER1_PASSWORD, true).await;
+        logout(ui).await;
+
+        app.close().await;
+    });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn uncommitted_authority_not_in_login(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        // Enable "User1", but don't commit it.
+        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        set_authority_parameters_(ui, "User1", None, Some(true)).await;
+        logout(ui).await;
+
+        // The login authorities reflect the device, so "User1" is not offered.
+        // The dropdown is closed again by selecting "Admin1".
+        ui.single_click("login-authority", Left).await.unwrap();
+        ui.check_appearance_by_label("Admin1").await.unwrap();
+        assert!(ui.find_unique_by_label("User1").is_err());
+        ui.select_combo_box_item("login-authority", "Admin1").unwrap();
+
+        app.close().await;
+    });
+}
+
+//------------------------------------------------------------------------------
+// Shadow MBR
+//------------------------------------------------------------------------------
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn configure_mbr_control(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        open_mbr_tab(ui).await;
+        check_mbr_switch(ui, "mbr-enabled", false).await;
+        check_mbr_switch(ui, "mbr-done", false).await;
+
+        // Flip the switches one by one. Each of them writes to the device
+        // immediately, and the values are reloaded from the device right after.
+        set_mbr_switch(ui, "mbr-enabled", true).await;
+        check_mbr_switch(ui, "mbr-enabled", true).await;
+        check_mbr_switch(ui, "mbr-done", false).await;
+
+        set_mbr_switch(ui, "mbr-done", true).await;
+        check_mbr_switch(ui, "mbr-enabled", true).await;
+        check_mbr_switch(ui, "mbr-done", true).await;
 
         // Log out and back in, so that the MBR status is read from the device
         // in a fresh session.
-        logout(&ui).await;
-        login_admin1(&ui).await;
-        ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
-        ui.check_enabled(switch_id).await.unwrap();
-        assert_eq!(ui.accessible_checked(switch_id).unwrap(), Some(true));
+        logout(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        open_mbr_tab(ui).await;
+        check_mbr_switch(ui, "mbr-enabled", true).await;
+        check_mbr_switch(ui, "mbr-done", true).await;
 
-        logout(&ui).await;
+        logout(ui).await;
 
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
 }
 
-/// This test takes ownership, activates locking, logs into the locking SP as "Admin1" to reach
-/// the "Configure locking" page, and uploads an image to the shadow MBR by typing in its path.
-///
-/// This test exercises the following functionality:
-/// - Take ownership
-/// - Activate locking
-/// - Login (to the locking SP)
-/// - Writing the shadow MBR
-/// - Logout
-#[test]
-fn upload_mbr() {
+#[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+fn mbr_not_supported(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        login_as(ui, "BandMaster0", TEST_PASSWORD, true).await;
+
+        // The MBR status is loaded right after the locking ranges in the same
+        // queue, so the session can only become idle after the MBR status is
+        // loaded once the ranges have shown up.
+        ui.check_appearance("locking-range-read-lock-enabled-0").await.unwrap();
+        ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
+        ui.check_enabled("logout-submit").await.unwrap();
+
+        // The controls stay disabled, and it's not treated as an error.
+        ui.find_unique_by_label("Not supported").unwrap();
+        assert_eq!(ui.accessible_enabled("mbr-enabled").unwrap(), Some(false));
+        assert_eq!(ui.accessible_enabled("mbr-done").unwrap(), Some(false));
+        assert_eq!(ui.accessible_enabled("mbr-toggle-file-picker").unwrap(), Some(false));
+        assert_eq!(ui.accessible_enabled("mbr-upload-submit").unwrap(), Some(false));
+
+        logout(ui).await;
+
+        app.close().await;
+    });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn upload_mbr(#[case] ssc: Ssc) {
     // The image spans multiple of the UI's 1 MiB chunks. Its size is a prime
     // number, so it can't line up with the chunks, or any other power-of-two
     // transfer size, and the last chunk is always a partial one. The contents
@@ -291,75 +534,126 @@ fn upload_mbr() {
     // image.
     let image_len = 2_999_999;
     let image: Vec<u8> = (0..image_len).map(|i: u32| (i % 251) as u8).collect();
-    let mut image_file = tempfile::NamedTempFile::new().unwrap();
-    image_file.write_all(&image).unwrap();
-    image_file.flush().unwrap();
-    let image_path = image_file.path().to_str().unwrap().to_owned();
+    let (image_file, image_path) = write_temp_image(&image);
 
     run_test(move || async move {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
 
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, Ssc::OpalV2).await;
-        take_ownership(&ui).await;
-        activate_locking(&ui).await;
-        login_admin1(&ui).await;
-
-        // Switch to the "Shadow MBR" tab, and switch from the file picker to
-        // the text field. The OS's file picker can't be driven by the test.
-        ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
-        ui.check_enabled("mbr-toggle-file-picker").await.unwrap();
-        ui.invoke_default_action("mbr-toggle-file-picker").unwrap();
-        ui.enter_text("mbr-image-path", &image_path).await.unwrap();
+        open_mbr_tab(ui).await;
+        enter_mbr_image_path(ui, &image_path).await;
         assert_eq!(ui.accessible_value("mbr-image-path").unwrap().as_deref(), Some(image_path.as_str()));
 
-        // Same as for the save buttons, the upload is invoked synchronously so
-        // that the button can't get disabled by background commands mid-click.
-        ui.check_enabled("mbr-upload-submit").await.unwrap();
-        ui.invoke_default_action("mbr-upload-submit").unwrap();
-        ui.check_appearance_toast("MBR image written").await.unwrap();
+        start_mbr_upload(ui).await;
+        check_mbr_upload_finished(ui, WRITE_MBR_SUCCESS).await;
 
-        // Once the upload is finished, the button turns back from "Cancel" to
-        // "Upload", and becomes usable again.
-        ui.check_enabled("mbr-upload-submit").await.unwrap();
-        ui.check_condition("mbr-upload-submit", |element| element.accessible_label().as_deref() == Some("Upload"))
-            .await
-            .unwrap();
+        logout(ui).await;
 
-        logout(&ui).await;
-
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
 
     drop(image_file);
 }
 
-/// This test takes ownership, activates locking, logs into the locking SP as "Admin1" to reach
-/// the "Configure locking" page, and cancels an upload to the shadow MBR. It then cancels an
-/// upload too late, after it has finished, and checks that the late cancellation doesn't
-/// affect the next upload.
-///
-/// The uploads are read from a named pipe, which lets the test control when the upload
-/// proceeds and when it finishes. This makes the cancellation deterministic, as opposed to
-/// racing a large file.
-///
-/// This test exercises the following functionality:
-/// - Take ownership
-/// - Activate locking
-/// - Login (to the locking SP)
-/// - Writing the shadow MBR
-/// - Cancelling the writing of the shadow MBR
-/// - Logout
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn upload_mbr_empty_image(#[case] ssc: Ssc) {
+    let (image_file, image_path) = write_temp_image(&[]);
+
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        open_mbr_tab(ui).await;
+        enter_mbr_image_path(ui, &image_path).await;
+        start_mbr_upload(ui).await;
+        check_mbr_upload_finished(ui, WRITE_MBR_SUCCESS).await;
+
+        logout(ui).await;
+
+        app.close().await;
+    });
+
+    drop(image_file);
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn upload_mbr_missing_file(#[case] ssc: Ssc) {
+    let dir = tempfile::tempdir().unwrap();
+    let image_path = dir.path().join("missing.img").to_str().unwrap().to_owned();
+
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        open_mbr_tab(ui).await;
+        enter_mbr_image_path(ui, &image_path).await;
+        start_mbr_upload(ui).await;
+        check_mbr_upload_finished(ui, WRITE_MBR_FAIL).await;
+
+        logout(ui).await;
+
+        app.close().await;
+    });
+
+    drop(dir);
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn upload_mbr_too_big(#[case] ssc: Ssc) {
+    // The file is sparse, so it takes no space on the disk. The size is checked
+    // before reading anything from the file.
+    let image_file = tempfile::NamedTempFile::new().unwrap();
+    image_file.as_file().set_len(MBR_SIZE + 1).unwrap();
+    let image_path = image_file.path().to_str().unwrap().to_owned();
+
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+
+        open_mbr_tab(ui).await;
+        enter_mbr_image_path(ui, &image_path).await;
+        start_mbr_upload(ui).await;
+        check_mbr_upload_finished(ui, WRITE_MBR_FAIL).await;
+
+        logout(ui).await;
+
+        app.close().await;
+    });
+
+    drop(image_file);
+}
+
 #[cfg(target_os = "linux")]
-#[test]
-fn cancel_mbr_upload() {
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn cancel_mbr_upload(#[case] ssc: Ssc) {
     let dir = tempfile::tempdir().unwrap();
     let fifo_path = dir.path().join("image.fifo");
     rustix::fs::mknodat(
@@ -372,79 +666,219 @@ fn cancel_mbr_upload() {
     .unwrap();
     let fifo_path = fifo_path.to_str().unwrap().to_owned();
 
-    let mut image_file = tempfile::NamedTempFile::new().unwrap();
-    image_file.write_all(&[0xA5; 4099]).unwrap();
-    image_file.flush().unwrap();
-    let image_path = image_file.path().to_str().unwrap().to_owned();
+    let (image_file, image_path) = write_temp_image(&[0xA5; 4099]);
 
     run_test(move || async move {
-        let runtime = Rc::new(SlintRuntime);
-        let ui = ui::MainWindow::new().unwrap();
-        let (command_loop, update_loop, command_tx) = create_application(Host::new(), ui.clone_strong());
-        let command_task = runtime.spawn_local(command_loop.run(runtime.clone()));
-        runtime.spawn_local(update_loop.run());
+        let app = TestApplication::new();
+        let ui = app.driver();
 
-        let ui = Driver::new(ui, Duration::from_secs(5));
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
 
-        scan_devices(&ui).await;
-        select_virtual_device(&ui, Ssc::OpalV2).await;
-        take_ownership(&ui).await;
-        activate_locking(&ui).await;
-        login_admin1(&ui).await;
-
-        ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
-        ui.check_enabled("mbr-toggle-file-picker").await.unwrap();
-        ui.invoke_default_action("mbr-toggle-file-picker").unwrap();
-        ui.enter_text("mbr-image-path", &fifo_path).await.unwrap();
+        open_mbr_tab(ui).await;
+        enter_mbr_image_path(ui, &fifo_path).await;
 
         // Start uploading from the pipe, but don't write anything yet. The
         // button turns into "Cancel" only after the command reports the first
         // progress. The read blocks until the test writes to or closes the pipe,
         // so the upload can't finish while the test cancels it.
         let writer = spawn_fifo_writer(&fifo_path);
-        ui.check_enabled("mbr-upload-submit").await.unwrap();
-        ui.invoke_default_action("mbr-upload-submit").unwrap();
-        check_mbr_upload_button(&ui, "Cancel").await;
-        ui.invoke_default_action("mbr-upload-submit").unwrap();
+        start_mbr_upload(ui).await;
+        request_mbr_upload_cancel(ui).await;
 
         // Writing to the pipe unblocks the read, and the cancel request is
         // picked up before reading the next chunk. The pipe must not be closed
         // before that, or the upload would finish successfully instead.
         writer.send(vec![0x5A; 4099]).unwrap();
-        ui.check_appearance_toast("Cancelled writing MBR image").await.unwrap();
-        check_mbr_upload_button(&ui, "Upload").await;
+        check_mbr_upload_finished(ui, WRITE_MBR_CANCELLED).await;
         drop(writer);
 
         // Start uploading from the pipe again, but this time, close the pipe
         // after cancelling. The upload finishes successfully, since the cancel
         // request comes too late, when there is nothing more to read.
         let writer = spawn_fifo_writer(&fifo_path);
-        ui.check_enabled("mbr-upload-submit").await.unwrap();
-        ui.invoke_default_action("mbr-upload-submit").unwrap();
-        check_mbr_upload_button(&ui, "Cancel").await;
-        ui.invoke_default_action("mbr-upload-submit").unwrap();
+        start_mbr_upload(ui).await;
+        request_mbr_upload_cancel(ui).await;
         drop(writer);
-        ui.check_appearance_toast("MBR image written").await.unwrap();
-        check_mbr_upload_button(&ui, "Upload").await;
+        check_mbr_upload_finished(ui, WRITE_MBR_SUCCESS).await;
 
         // The late cancel request must not cancel the next upload. Wait for the
         // previous toasts to go away, so that they can't be mistaken for the
         // outcome of the next upload.
-        ui.check_disappearance_toast("MBR image written").await.unwrap();
-        ui.check_disappearance_toast("Cancelled writing MBR image").await.unwrap();
-        ui.enter_text("mbr-image-path", &image_path).await.unwrap();
-        ui.check_enabled("mbr-upload-submit").await.unwrap();
-        ui.invoke_default_action("mbr-upload-submit").unwrap();
-        ui.check_appearance_toast("MBR image written").await.unwrap();
-        check_mbr_upload_button(&ui, "Upload").await;
+        ui.check_disappearance_toast(WRITE_MBR_SUCCESS).await.unwrap();
+        ui.check_disappearance_toast(WRITE_MBR_CANCELLED).await.unwrap();
+        enter_mbr_image_path(ui, &image_path).await;
+        start_mbr_upload(ui).await;
+        check_mbr_upload_finished(ui, WRITE_MBR_SUCCESS).await;
 
-        logout(&ui).await;
+        logout(ui).await;
 
-        command_tx.send((Span::none(), Command::Close)).await.unwrap();
-        command_task.await.unwrap();
+        app.close().await;
     });
 
     drop(image_file);
+}
+
+//------------------------------------------------------------------------------
+// Helpers
+//------------------------------------------------------------------------------
+
+async fn commit_locking_ranges(ui: &Driver<ui::MainWindow>, expect_success: bool) {
+    ui.invoke_when_enabled("save-ranges-submit").await.unwrap();
+    if expect_success {
+        ui.check_appearance_toast(COMMIT_LOCKING_RANGES_SUCCESS).await.unwrap();
+        // The save button gets disabled once the ranges are reloaded from the device.
+        ui.check_condition("save-ranges-submit", |element| element.accessible_enabled() == Some(false))
+            .await
+            .unwrap();
+    } else {
+        ui.check_appearance_toast(COMMIT_LOCKING_RANGES_FAIL).await.unwrap();
+    }
+}
+
+#[expect(clippy::too_many_arguments)]
+async fn set_locking_range_parameters_(
+    ui: &Driver<ui::MainWindow>,
+    range_idx: usize,
+    read_lock_enabled: Option<bool>,
+    write_lock_enabled: Option<bool>,
+    read_locked: Option<bool>,
+    write_locked: Option<bool>,
+    start: Option<&str>,
+    end: Option<&str>,
+) {
+    ui.check_appearance(&format!("locking-range-read-lock-enabled-{range_idx}")).await.unwrap();
+    let checkboxes = [
+        read_lock_enabled.map(|value| (format!("locking-range-read-lock-enabled-{range_idx}"), value)),
+        write_lock_enabled.map(|value| (format!("locking-range-write-lock-enabled-{range_idx}"), value)),
+        read_locked.map(|value| (format!("locking-range-read-locked-{range_idx}"), value)),
+        write_locked.map(|value| (format!("locking-range-write-locked-{range_idx}"), value)),
+    ];
+    for (accessible_id, value) in checkboxes.into_iter().flatten() {
+        set_checkbox(ui, &accessible_id, value);
+    }
+
+    let textboxes = [
+        start.map(|value| (format!("locking-range-start-{range_idx}"), value)),
+        end.map(|value| (format!("locking-range-end-{range_idx}"), value)),
+    ];
+    for (accessible_id, value) in textboxes.into_iter().flatten() {
+        ui.enter_text(&accessible_id, value).await.unwrap();
+    }
+}
+
+#[expect(clippy::too_many_arguments)]
+async fn check_locking_range_parameters(
+    ui: &Driver<ui::MainWindow>,
+    range_idx: usize,
+    read_lock_enabled: Option<bool>,
+    write_lock_enabled: Option<bool>,
+    read_locked: Option<bool>,
+    write_locked: Option<bool>,
+    start: Option<&str>,
+    end: Option<&str>,
+) {
+    ui.check_appearance(&format!("locking-range-read-lock-enabled-{range_idx}")).await.unwrap();
+    let checkboxes = [
+        read_lock_enabled.map(|value| (format!("locking-range-read-lock-enabled-{range_idx}"), value)),
+        write_lock_enabled.map(|value| (format!("locking-range-write-lock-enabled-{range_idx}"), value)),
+        read_locked.map(|value| (format!("locking-range-read-locked-{range_idx}"), value)),
+        write_locked.map(|value| (format!("locking-range-write-locked-{range_idx}"), value)),
+    ];
+    for (accessible_id, value) in checkboxes.into_iter().flatten() {
+        assert_eq!(ui.accessible_checked(&accessible_id).unwrap(), Some(value));
+    }
+
+    let textboxes = [
+        start.map(|value| (format!("locking-range-start-{range_idx}"), value)),
+        end.map(|value| (format!("locking-range-end-{range_idx}"), value)),
+    ];
+    for (accessible_id, value) in textboxes.into_iter().flatten() {
+        assert_eq!(ui.accessible_value(&accessible_id).unwrap().as_deref(), Some(value));
+    }
+}
+
+/// Erases the locking range after confirming it in the popup.
+async fn erase_locking_range_(ui: &Driver<ui::MainWindow>, range_idx: usize) {
+    let accessible_id = format!("locking-range-erase-{range_idx}");
+    ui.invoke_when_enabled(&accessible_id).await.unwrap();
+    ui.invoke_when_enabled("confirm-popup-submit").await.unwrap();
+    ui.check_appearance_toast(ERASE_LOCKING_RANGE_SUCCESS).await.unwrap();
+    ui.check_disappearance("confirm-popup-submit").await.unwrap();
+}
+
+async fn commit_authorities(ui: &Driver<ui::MainWindow>, expect_success: bool) {
+    ui.invoke_when_enabled("save-authorities-submit").await.unwrap();
+    if expect_success {
+        ui.check_appearance_toast(COMMIT_AUTHORITIES_SUCCESS).await.unwrap();
+        // The save button gets disabled once the authorities are reloaded from the device.
+        ui.check_condition("save-authorities-submit", |element| element.accessible_enabled() == Some(false))
+            .await
+            .unwrap();
+    } else {
+        ui.check_appearance_toast(COMMIT_AUTHORITIES_FAIL).await.unwrap();
+    }
+}
+
+async fn discard_authorities(ui: &Driver<ui::MainWindow>) {
+    ui.invoke_when_enabled("discard-authorities-submit").await.unwrap();
+}
+
+async fn set_authority_parameters_(
+    ui: &Driver<ui::MainWindow>,
+    authority: &str,
+    common_name: Option<&str>,
+    enabled: Option<bool>,
+) {
+    ui.check_appearance(&format!("authority-enabled-{authority}")).await.unwrap();
+    if let Some(value) = enabled {
+        set_checkbox(ui, &format!("authority-enabled-{authority}"), value);
+    }
+    if let Some(value) = common_name {
+        ui.enter_text(&format!("authority-common-name-{authority}"), value).await.unwrap();
+    }
+}
+
+async fn check_authority_parameters(
+    ui: &Driver<ui::MainWindow>,
+    authority: &str,
+    common_name: Option<&str>,
+    enabled: Option<bool>,
+) {
+    ui.check_appearance(&format!("authority-enabled-{authority}")).await.unwrap();
+    if let Some(value) = enabled {
+        assert_eq!(ui.accessible_checked(&format!("authority-enabled-{authority}")).unwrap(), Some(value));
+    }
+    if let Some(value) = common_name {
+        let accessible_id = format!("authority-common-name-{authority}");
+        assert_eq!(ui.accessible_value(&accessible_id).unwrap().as_deref(), Some(value));
+    }
+}
+
+/// Changes the password of the authority via the password popup on the "Authorities" tab.
+async fn change_authority_password(ui: &Driver<ui::MainWindow>, authority: &str, password: &str, expect_success: bool) {
+    let accessible_id = format!("authority-change-password-{authority}");
+    ui.invoke_when_enabled(&accessible_id).await.unwrap();
+    ui.check_appearance("password-popup-submit").await.unwrap();
+    ui.enter_text("new-password", password).await.unwrap();
+    ui.enter_text("repeat-password", password).await.unwrap();
+    ui.invoke_when_enabled("password-popup-submit").await.unwrap();
+    if expect_success {
+        ui.check_appearance_toast(CHANGE_LOCKING_PASSWORD_SUCCESS).await.unwrap();
+    } else {
+        ui.check_appearance_toast(CHANGE_LOCKING_PASSWORD_FAIL).await.unwrap();
+    }
+    ui.check_disappearance("password-popup-submit").await.unwrap();
+}
+
+fn set_checkbox(ui: &Driver<ui::MainWindow>, accessible_id: &str, value: bool) {
+    let current_value = ui.accessible_checked(accessible_id).unwrap().unwrap();
+    if current_value != value {
+        ui.invoke_default_action(accessible_id).unwrap();
+    }
 }
 
 /// Opens the named pipe for writing on a separate thread, since opening blocks until the
@@ -465,42 +899,72 @@ fn spawn_fifo_writer(path: &str) -> std::sync::mpsc::Sender<Vec<u8>> {
     tx
 }
 
+/// Writes the data into a new temporary file. The file is deleted when the returned handle is
+/// dropped, so it must be kept alive until the test is done with the returned path.
+fn write_temp_image(data: &[u8]) -> (tempfile::NamedTempFile, String) {
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    file.write_all(data).unwrap();
+    file.flush().unwrap();
+    let path = file.path().to_str().unwrap().to_owned();
+    (file, path)
+}
+
+/// Switches to the "Shadow MBR" tab and waits for its controls to become usable.
+async fn open_mbr_tab(ui: &Driver<ui::MainWindow>) {
+    ui.single_click_by_label("Shadow MBR", Left).await.unwrap();
+    ui.check_enabled("mbr-enabled").await.unwrap();
+}
+
+/// Checks one of the "mbr-enabled" or "mbr-done" switches.
+async fn check_mbr_switch(ui: &Driver<ui::MainWindow>, switch_id: &str, expected: bool) {
+    ui.check_enabled(switch_id).await.unwrap();
+    assert_eq!(ui.accessible_checked(switch_id).unwrap(), Some(expected));
+}
+
+/// Flips one of the "mbr-enabled" or "mbr-done" switches to the desired state. The change is
+/// written to the device immediately, without a separate commit.
+async fn set_mbr_switch(ui: &Driver<ui::MainWindow>, switch_id: &str, value: bool) {
+    ui.check_enabled(switch_id).await.unwrap();
+    assert_eq!(ui.accessible_checked(switch_id).unwrap(), Some(!value));
+    ui.invoke_default_action(switch_id).unwrap();
+    ui.check_appearance_toast(COMMIT_MBR_CONTROL_SUCCESS).await.unwrap();
+}
+
+/// Enters the path of the MBR image into the text field. The text field is shown first if the
+/// file picker is selected instead, since the OS's file picker can't be driven by the test.
+async fn enter_mbr_image_path(ui: &Driver<ui::MainWindow>, path: &str) {
+    ui.check_enabled("mbr-toggle-file-picker").await.unwrap();
+    // Hidden elements can't be found, so the text field is missing while the file picker is shown.
+    if ui.find_unique("mbr-image-path").is_err() {
+        ui.invoke_default_action("mbr-toggle-file-picker").unwrap();
+        ui.check_appearance("mbr-image-path").await.unwrap();
+    }
+    ui.enter_text("mbr-image-path", path).await.unwrap();
+}
+
+async fn start_mbr_upload(ui: &Driver<ui::MainWindow>) {
+    ui.invoke_when_enabled("mbr-upload-submit").await.unwrap();
+}
+
+/// Cancels the ongoing upload once the upload button has turned into "Cancel". It does so only
+/// after the upload has reported its first progress.
 #[cfg(target_os = "linux")]
-async fn check_mbr_upload_button(ui: &Driver<sed_manager_gui_slint::MainWindow>, label: &str) {
+async fn request_mbr_upload_cancel(ui: &Driver<ui::MainWindow>) {
+    check_mbr_upload_button(ui, "Cancel").await;
+    ui.invoke_default_action("mbr-upload-submit").unwrap();
+}
+
+/// Waits for the toast reporting the outcome of the upload, and for the button to turn back from
+/// "Cancel" to "Upload" and become usable again.
+async fn check_mbr_upload_finished(ui: &Driver<ui::MainWindow>, toast: &str) {
+    ui.check_appearance_toast(toast).await.unwrap();
+    check_mbr_upload_button(ui, "Upload").await;
+}
+
+async fn check_mbr_upload_button(ui: &Driver<ui::MainWindow>, label: &str) {
     ui.check_condition("mbr-upload-submit", |element| {
         element.accessible_enabled() == Some(true) && element.accessible_label().as_deref() == Some(label)
     })
     .await
     .unwrap();
-}
-
-async fn login_admin1(ui: &Driver<sed_manager_gui_slint::MainWindow>) {
-    // Switch to the "Configure locking" activity. Selecting it triggers a silent, background
-    // listing of the locking SP's authorities; wait for that to populate the login panel's
-    // authority combo box before interacting with it (there's no toast to wait on here, since
-    // the listing is silent).
-    ui.check_appearance("activity-configure-locking").await.unwrap();
-    ui.single_click("activity-configure-locking", Left).await.unwrap();
-    ui.check_condition("login-authority", |element| element.accessible_value().is_some_and(|value| !value.is_empty()))
-        .await
-        .unwrap();
-
-    // Log in as "Admin1". The authority combo box already defaults to it, since it's the only
-    // individual authority enabled by default on a freshly-activated locking SP. Activating
-    // locking copies the current SID password into Admin1's credential, so it's the same
-    // password used to take ownership, not the virtual device's raw factory default.
-    ui.enter_text("login-password", TEST_PASSWORD).await.unwrap();
-    ui.check_enabled("login-submit").await.unwrap();
-    ui.invoke_default_action("login-submit").unwrap();
-
-    // A successful login switches the "Configure locking" page from the login panel to the
-    // locking SP's tabs, landing on "Locking ranges" first, which has its own "Logout" button.
-    // Wait for that before proceeding, so the login is confirmed to actually have gone through.
-    ui.check_appearance("logout-submit").await.unwrap();
-}
-
-async fn logout(ui: &Driver<sed_manager_gui_slint::MainWindow>) {
-    // Log back out and wait for the login panel to reappear.
-    ui.invoke_default_action("logout-submit").unwrap();
-    ui.check_appearance("login-submit").await.unwrap();
 }
