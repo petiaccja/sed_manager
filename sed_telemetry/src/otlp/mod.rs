@@ -57,13 +57,20 @@ impl LayerBuilder {
         Self { trace_provider_builder: self.trace_provider_builder.with_batch_exporter(exporter), ..self }
     }
 
-    pub fn with_service_name(mut self, name: impl Into<String>) -> Self {
-        self.attributes.insert(SERVICE_NAME.into(), name.into());
-        self
+    pub fn with_simple_exporter(self, exporter: impl SpanExporter + 'static) -> Self {
+        Self { trace_provider_builder: self.trace_provider_builder.with_simple_exporter(exporter), ..self }
     }
 
-    pub fn with_service_version(mut self, version: impl Into<String>) -> Self {
-        self.attributes.insert(SERVICE_VERSION.into(), version.into());
+    pub fn with_service_name(self, name: impl Into<String>) -> Self {
+        self.with_attribute(SERVICE_NAME, name)
+    }
+
+    pub fn with_service_version(self, version: impl Into<String>) -> Self {
+        self.with_attribute(SERVICE_VERSION, version)
+    }
+
+    pub fn with_attribute(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+        self.attributes.insert(key.into(), value.into());
         self
     }
 

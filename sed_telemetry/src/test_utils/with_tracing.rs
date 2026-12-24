@@ -5,41 +5,19 @@
 
 use std::sync::OnceLock;
 
-use tracing::{error, warn_span};
-use tracing_subscriber::Registry;
-use tracing_subscriber::layer::SubscriberExt;
-use tracing_subscriber::util::SubscriberInitExt;
+use tracing::subscriber::set_global_default;
 
 use crate::otlp;
+use crate::test_utils::create_subscriber;
 
 static INITIALIZED: OnceLock<Option<otlp::FlushGuard>> = OnceLock::new();
 
 #[must_use]
 pub fn with_tracing() -> Option<otlp::FlushGuard> {
     let maybe_guard = INITIALIZED.get_or_init(|| {
-        let registry = Registry::default();
-
-        // Attempt to set up the network exporter.
-        match otlp::create_network_exporter() {
-            Ok(exporter) => {
-                let (layer, sdk_tracer_provider) = otlp::LayerBuilder::new()
-                    .with_batch_exporter(exporter)
-                    .with_service_name("with_tracing")
-                    .with_service_version(env!("CARGO_PKG_VERSION"))
-                    .build();
-                let registry = registry.with(layer);
-                registry.init();
-                Some(otlp::FlushGuard::new(sdk_tracer_provider))
-            }
-            Err(err) => {
-                // Fall back to an stdout exporter.
-                let registry = registry.with(tracing_subscriber::fmt::layer());
-                registry.init();
-                // Log that setting up the network exporter failed.
-                warn_span!("create_network_exporter").in_scope(|| error!("{err}"));
-                None
-            }
-        }
+        let (subscriber, flush_guard) = create_subscriber(None);
+        set_global_default(subscriber).expect("could not set global subscriber");
+        Some(flush_guard)
     });
 
     maybe_guard.clone()

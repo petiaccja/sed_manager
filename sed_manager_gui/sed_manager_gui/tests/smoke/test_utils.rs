@@ -11,9 +11,13 @@ use std::time::{Duration, Instant};
 
 use futures::FutureExt;
 use sed_async::{Runtime, SlintRuntime};
+use sed_telemetry::otlp;
+use sed_telemetry::test_utils::create_subscriber;
+use tracing::subscriber::set_global_default;
 
 static EVENT_LOOP: OnceLock<std::thread::JoinHandle<()>> = OnceLock::new();
 static TEST_LOCK: Mutex<()> = Mutex::new(());
+static TRACING: OnceLock<otlp::FlushGuard> = OnceLock::new();
 
 pub struct TimeoutError;
 
@@ -29,9 +33,14 @@ where
     // A failed test poisons the lock, but that doesn't affect other tests.
     let _test_guard = TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
 
-    // Shouldn't use `macro_support` items normally, but the crates are in the
-    // same workspace so it's not that bad.
-    let _otlp_flush_guard = sed_telemetry::macro_support::with_tracing();
+    let _otlp_flush_guard = TRACING
+        .get_or_init(|| {
+            let (subscriber, flush_guard) = create_subscriber(None);
+            set_global_default(subscriber).expect("could not set global subscriber");
+            flush_guard
+        })
+        .clone();
+
     init_event_loop();
 
     let (result_tx, result_rx) = oneshot::channel();

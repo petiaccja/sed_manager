@@ -4,9 +4,9 @@
 //L-----------------------------------------------------------------------------
 
 mod secret;
-mod telemetry_registry;
+mod subscriber;
 mod with_tracing;
 
 pub use secret::{Secret, SecretLeak, SecretLeakDetector, SecretLeakProcessor};
-pub use telemetry_registry::create_telemetry_registry;
+pub use subscriber::create_subscriber;
 pub use with_tracing::with_tracing;
