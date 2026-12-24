@@ -7,11 +7,14 @@ use std::fmt::{Debug, Display};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use opentelemetry::trace::Event;
+use opentelemetry::{Key, KeyValue};
 use opentelemetry::{SpanId, TraceId, trace::Status};
 use opentelemetry_sdk::{
     error::OTelSdkResult,
     trace::{Span, SpanData, SpanProcessor},
 };
+use opentelemetry_semantic_conventions::attribute::{CODE_FILE_PATH, CODE_LINE_NUMBER};
 
 pub struct SecretLeakDetector {
     known_secrets: Vec<Secret>,
@@ -22,6 +25,12 @@ impl SecretLeakDetector {
     pub fn new(known_secrets: Vec<Secret>, leak_processor: impl SecretLeakProcessor + Send + Sync + 'static) -> Self {
         Self { known_secrets, leak_processor: Box::new(leak_processor) }
     }
+
+    fn check(&self, secret: &Secret, value: &str, create_leak: impl FnOnce() -> SecretLeak) {
+        if secret.contains_match(value) {
+            self.leak_processor.on_leak(create_leak());
+        }
+    }
 }
 
 impl SpanProcessor for SecretLeakDetector {
@@ -29,67 +38,35 @@ impl SpanProcessor for SecretLeakDetector {
 
     fn on_end(&self, span: SpanData) {
         let SpanData { name, attributes, events, status, .. } = &span;
-        let leak_processor = &*self.leak_processor;
 
         for secret in &self.known_secrets {
             // Check the span name.
-            secret
-                .contains_match(name)
-                .then(|| leak_processor.on_leak(SecretLeak::new(&span, secret, "name".to_owned())));
+            self.check(secret, name, || SecretLeak::from_span_name(&span, secret));
 
             // Check the span attributes.
-            for attribute in attributes {
-                let key = attribute.key.as_str();
-                let value = attribute.value.as_str();
-
-                secret.contains_match(key).then(|| {
-                    leak_processor.on_leak(SecretLeak::new(&span, secret, format!("attributes[\"{key}\"].key")))
-                });
-
-                secret.contains_match(&value).then(|| {
-                    leak_processor.on_leak(SecretLeak::new(&span, secret, format!("attributes[\"{key}\"].value")))
-                });
+            for KeyValue { key, value, .. } in attributes {
+                let create_leak = || SecretLeak::from_span_attribute(&span, secret, key);
+                self.check(secret, key.as_str(), create_leak);
+                self.check(secret, &value.as_str(), create_leak);
             }
 
             // Check the span events.
             for (event_idx, event) in events.iter().enumerate() {
                 // Check the event name.
-
-                secret.contains_match(&event.name).then(|| {
-                    leak_processor.on_leak(SecretLeak::new(&span, secret, format!("events[{event_idx}].name")))
-                });
+                self.check(secret, &event.name, || SecretLeak::from_event_name(&span, secret, event_idx));
 
                 // Check the event attributes.
-                for attribute in &event.attributes {
-                    let key = attribute.key.as_str();
-                    let value = attribute.value.as_str();
-                    secret.contains_match(key).then(|| {
-                        leak_processor.on_leak(SecretLeak::new(
-                            &span,
-                            secret,
-                            format!("events[{event_idx}].attributes[\"{key}\"].key"),
-                        ))
-                    });
-                    secret.contains_match(&value).then(|| {
-                        leak_processor.on_leak(SecretLeak::new(
-                            &span,
-                            secret,
-                            format!("events[{event_idx}].attributes[\"{key}\"].value"),
-                        ))
-                    });
+                for KeyValue { key, value, .. } in &event.attributes {
+                    let create_leak = || SecretLeak::from_event_attribute(&span, secret, event_idx, key);
+                    self.check(secret, key.as_str(), create_leak);
+                    self.check(secret, &value.as_str(), create_leak);
                 }
             }
 
             // Check the span status.
-            match &status {
-                Status::Unset => (),
-                Status::Error { description } => {
-                    secret
-                        .contains_match(description)
-                        .then(|| leak_processor.on_leak(SecretLeak::new(&span, secret, "status")));
-                }
-                Status::Ok => (),
-            };
+            if let Status::Error { description } = status {
+                self.check(secret, description, || SecretLeak::from_span_status(&span, secret));
+            }
         }
     }
 
@@ -111,6 +88,17 @@ impl Debug for SecretLeakDetector {
     }
 }
 
+fn get_source_file(attributes: &[KeyValue]) -> Option<String> {
+    attributes.iter().find(|kvp| kvp.key.as_str() == CODE_FILE_PATH).map(|kvp| kvp.value.to_string())
+}
+
+fn get_source_line(attributes: &[KeyValue]) -> Option<u64> {
+    attributes.iter().find(|kvp| kvp.key.as_str() == CODE_LINE_NUMBER).and_then(|kvp| match &kvp.value {
+        opentelemetry::Value::I64(value) => Some(*value as u64),
+        _ => None,
+    })
+}
+
 pub struct SecretLeak {
     trace_id: TraceId,
     span_id: SpanId,
@@ -122,28 +110,49 @@ pub struct SecretLeak {
 }
 
 impl SecretLeak {
-    pub fn new(span: &SpanData, content: &Secret, field: impl Into<String>) -> Self {
-        let trace_id = span.span_context.trace_id();
-        let span_id = span.span_context.span_id();
-        let span_name = span.name.to_string();
-        let source_file =
-            span.attributes.iter().find(|kv| kv.key.as_str() == "code.file.path").map(|kv| kv.value.to_string());
-        let source_line =
-            span.attributes
-                .iter()
-                .find(|kv| kv.key.as_str() == "code.line.number")
-                .and_then(|kv| match kv.value {
-                    opentelemetry::Value::I64(line_number) => Some(line_number as u64),
-                    _ => None,
-                });
+    pub fn from_span_name(span: &SpanData, content: &Secret) -> Self {
+        Self::from_span(span, content, "name".to_owned())
+    }
+
+    pub fn from_span_attribute(span: &SpanData, content: &Secret, attribute: &Key) -> Self {
+        Self::from_span(span, content, format!("attributes[{}]", attribute.as_str()))
+    }
+
+    pub fn from_span_status(span: &SpanData, content: &Secret) -> Self {
+        Self::from_span(span, content, "status".to_owned())
+    }
+
+    fn from_span(span: &SpanData, content: &Secret, field: String) -> Self {
         Self {
-            trace_id,
-            span_id,
-            span_name,
-            source_file,
-            source_line,
+            trace_id: span.span_context.trace_id(),
+            span_id: span.span_context.span_id(),
+            span_name: span.name.to_string(),
+            source_file: get_source_file(&span.attributes),
+            source_line: get_source_line(&span.attributes),
             content: content.to_string(),
-            field: field.into(),
+            field,
+        }
+    }
+
+    pub fn from_event_name(span: &SpanData, content: &Secret, event_idx: usize) -> Self {
+        let event = &span.events[event_idx];
+        Self::from_event(span, content, event, format!("event[{event_idx}].name"))
+    }
+
+    pub fn from_event_attribute(span: &SpanData, content: &Secret, event_idx: usize, attribute: &Key) -> Self {
+        let event = &span.events[event_idx];
+        Self::from_event(span, content, event, format!("event[{event_idx}].attributes[{}]", attribute.as_str()))
+    }
+
+    fn from_event(span: &SpanData, content: &Secret, event: &Event, field: String) -> Self {
+        Self {
+            trace_id: span.span_context.trace_id(),
+            span_id: span.span_context.span_id(),
+            span_name: span.name.to_string(),
+            source_file: get_source_file(&event.attributes).or_else(|| get_source_file(&span.attributes)),
+            source_line: get_source_line(&event.attributes).or_else(|| get_source_line(&span.attributes)),
+            content: content.to_string(),
+            field,
         }
     }
 }
