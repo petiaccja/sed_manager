@@ -10,7 +10,7 @@ use crate::objects::KAes256Ref;
 use crate::types::SymmetricModeMedia;
 use crate::uid_registry::core::shared::table_id;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
+#[derive(Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(default))]
 #[object(table=table_id::K_AES_256)]
 pub struct KAes256 {
