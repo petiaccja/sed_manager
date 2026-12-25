@@ -10,17 +10,16 @@ use tracing::subscriber::set_global_default;
 use crate::otlp;
 use crate::test_utils::create_subscriber;
 
-static INITIALIZED: OnceLock<Option<otlp::FlushGuard>> = OnceLock::new();
+static INITIALIZED: OnceLock<otlp::FlushGuard> = OnceLock::new();
 
-#[must_use]
-pub fn with_tracing() -> Option<otlp::FlushGuard> {
-    let maybe_guard = INITIALIZED.get_or_init(|| {
-        let (subscriber, flush_guard) = create_subscriber(None);
-        set_global_default(subscriber).expect("could not set global subscriber");
-        Some(flush_guard)
-    });
-
-    maybe_guard.clone()
+pub fn with_tracing() -> otlp::FlushGuard {
+    INITIALIZED
+        .get_or_init(|| {
+            let (subscriber, flush_guard) = create_subscriber(None);
+            set_global_default(subscriber).expect("could not set global subscriber");
+            flush_guard
+        })
+        .clone()
 }
 
 #[cfg(test)]
