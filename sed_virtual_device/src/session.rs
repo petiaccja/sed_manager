@@ -151,7 +151,6 @@ impl Session {
                 SetSecurityProvider(p) => make_result(self.set_obj_opt(tper, invoking_id, p, Sp::sp_mut)),
                 SetTableDesc(p) => make_result(self.set_obj(tper, invoking_id, p, Sp::table_mut)),
             };
-            tracing::debug!(method_result = ?result_tokens, "response");
 
             if result_tokens.len() > max_method_len {
                 result_tokens = MethodResult::<SetResult>(Err(MethodStatus::ResponseOverflow))
