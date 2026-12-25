@@ -248,7 +248,7 @@ enum WriteOutcome {
     Cancelled,
 }
 
-#[instrument(skip(ctx, token), fields(file_len))]
+#[instrument(skip(ctx, image_path, token), fields(file_len))]
 pub async fn write_mbr(mut ctx: SessionContext<'_, LockingConfigSession>, image_path: PathBuf, token: CancelToken) {
     const WRITE_MBR_PARTIAL: &str = "The sectors written before the cancellation remain on the shadow MBR.";
 
@@ -257,7 +257,7 @@ pub async fn write_mbr(mut ctx: SessionContext<'_, LockingConfigSession>, image_
         image_path: PathBuf,
         mut token: CancelToken,
     ) -> Result<WriteOutcome, Error> {
-        let io_err = |cause: std::io::Error| FileError::Io { file: image_path.clone(), cause: cause.into() };
+        let io_err = |cause: std::io::Error| FileError::Io { cause: cause.into() };
         let mut file = async_fs::File::open(&image_path).await.map_err(io_err)?;
         let file_len = file.metadata().await.map_err(io_err)?.len();
         let mbr_len = ctx.session()?.get_mbr_size().await? as u64;

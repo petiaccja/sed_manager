@@ -590,8 +590,8 @@ fn upload_mbr_empty_image(#[case] ssc: Ssc) {
 #[rstest]
 #[case::opal_2(Ssc::OpalV2)]
 fn upload_mbr_missing_file(#[case] ssc: Ssc) {
-    let dir = tempfile::tempdir().unwrap();
-    let image_path = dir.path().join("missing.img").to_str().unwrap().to_owned();
+    let dir = tempfile::Builder::new().prefix(FILE_PATH_MARKER).tempdir().unwrap();
+    let image_path = dir.path().join(format!("{FILE_PATH_MARKER}_missing.img")).to_str().unwrap().to_owned();
 
     run_test(move || async move {
         let app = TestApplication::new();
@@ -621,7 +621,7 @@ fn upload_mbr_missing_file(#[case] ssc: Ssc) {
 fn upload_mbr_too_big(#[case] ssc: Ssc) {
     // The file is sparse, so it takes no space on the disk. The size is checked
     // before reading anything from the file.
-    let image_file = tempfile::NamedTempFile::new().unwrap();
+    let image_file = tempfile::Builder::new().prefix(FILE_PATH_MARKER).tempfile().unwrap();
     image_file.as_file().set_len(MBR_SIZE + 1).unwrap();
     let image_path = image_file.path().to_str().unwrap().to_owned();
 
@@ -652,8 +652,8 @@ fn upload_mbr_too_big(#[case] ssc: Ssc) {
 #[rstest]
 #[case::opal_2(Ssc::OpalV2)]
 fn cancel_mbr_upload(#[case] ssc: Ssc) {
-    let dir = tempfile::tempdir().unwrap();
-    let fifo_path = dir.path().join("image.fifo");
+    let dir = tempfile::Builder::new().prefix(FILE_PATH_MARKER).tempdir().unwrap();
+    let fifo_path = dir.path().join(format!("{FILE_PATH_MARKER}_image.fifo"));
     rustix::fs::mknodat(
         rustix::fs::CWD,
         &fifo_path,
@@ -898,9 +898,10 @@ fn spawn_fifo_writer(path: &str) -> std::sync::mpsc::Sender<Vec<u8>> {
 }
 
 /// Writes the data into a new temporary file. The file is deleted when the returned handle is
-/// dropped, so it must be kept alive until the test is done with the returned path.
+/// dropped, so it must be kept alive until the test is done with the returned path. The path
+/// contains [`FILE_PATH_MARKER`], so that the leak detector finds it in the traces.
 fn write_temp_image(data: &[u8]) -> (tempfile::NamedTempFile, String) {
-    let mut file = tempfile::NamedTempFile::new().unwrap();
+    let mut file = tempfile::Builder::new().prefix(FILE_PATH_MARKER).tempfile().unwrap();
     file.write_all(data).unwrap();
     file.flush().unwrap();
     let path = file.path().to_str().unwrap().to_owned();
