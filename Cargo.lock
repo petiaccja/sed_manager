@@ -4567,6 +4567,7 @@ dependencies = [
  "rustix 1.1.4",
  "sed_packet",
  "sed_telemetry_macros",
+ "sed_virtual_device",
  "serde_json",
  "sorbit",
  "thiserror 2.0.18",

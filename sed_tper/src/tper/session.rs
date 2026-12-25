@@ -165,7 +165,7 @@ impl Session {
     /// authority has permission. You may authenticate to multiple authorities,
     /// at any time, but the device may impose limitations on how many
     /// authorities can be authenticated at a time.
-    #[instrument(level = "info", skip(self), ret, err)]
+    #[instrument(level = "info", skip(self, password), ret, err)]
     pub async fn authenticate(&self, authority: AuthorityRef, password: Option<MaxBytes<32>>) -> Result<(), Error> {
         let params = Authenticate { authority, proof: password };
         let call = params.to_call(THIS_SP);
