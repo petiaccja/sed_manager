@@ -6,10 +6,11 @@
 use sed_packet::MaxBytes;
 
 /// The MSID's PIN for the virtual devices. Same as the SID's PIN for factory state devices.
-pub const MSID_PASSWORD: MaxBytes<32> = MaxBytes::from_array(*b"password");
+/// For Enterprise, it's also the initial PIN of the `EraseMaster` and `BandMasterN` authorities.
+pub const MSID_PASSWORD: MaxBytes<32> = MaxBytes::from_array(*b"sneeze-earplugs-buffalo");
 
 /// The PSID's PIN for the virtual devices.
-pub const PSID_PASSWORD: MaxBytes<32> = MaxBytes::from_array(*b"recovery");
+pub const PSID_PASSWORD: MaxBytes<32> = MaxBytes::from_array(*b"monsoon-crank-tightness");
 
 /// A password that can be used to change the default (e.g. MSID) password.
 pub const NEW_PASSWORD: MaxBytes<32> = MaxBytes::from_array(*b"cornstalk-delivery-reawake");
@@ -23,3 +24,23 @@ pub const WRONG_PASSWORD: MaxBytes<32> = MaxBytes::from_array(*b"unwired-mustard
 
 /// A password that does not fit into the device's limit of 32 bytes.
 pub const TOO_LONG_PASSWORD: &str = "lisp-corny-aliens-gradient-scrimmage-angled";
+
+/// The preconfigurations' password for `AdminN` authorities.
+pub const INITIAL_ADMIN_PASSWORD: MaxBytes<32> = MaxBytes::from_array(*b"cushy-subdued-asleep");
+
+/// The preconfigurations' password for `UserN` authorities.
+pub const INITIAL_USER_PASSWORD: MaxBytes<32> = MaxBytes::from_array(*b"divisible-pagan-twisty");
+
+/// All secrets defined in this module as bytes. Can be used for secret leak detection.
+pub fn all_secrets() -> [Vec<u8>; 8] {
+    [
+        MSID_PASSWORD.to_vec(),
+        PSID_PASSWORD.to_vec(),
+        NEW_PASSWORD.to_vec(),
+        SECOND_PASSWORD.to_vec(),
+        WRONG_PASSWORD.to_vec(),
+        TOO_LONG_PASSWORD.as_bytes().to_vec(),
+        INITIAL_ADMIN_PASSWORD.to_vec(),
+        INITIAL_USER_PASSWORD.to_vec(),
+    ]
+}

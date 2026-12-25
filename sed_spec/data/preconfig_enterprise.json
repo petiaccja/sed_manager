@@ -181,7 +181,7 @@
             "$Admin::C_PIN::SID": {
                 "uid": "$Admin::C_PIN::SID",
                 "name": "SID",
-                "pin": [112, 97, 115, 115, 119, 111, 114, 100],
+                "pin": [115, 110, 101, 101, 122, 101, 45, 101, 97, 114, 112, 108, 117, 103, 115, 45, 98, 117, 102, 102, 97, 108, 111],
                 "char_set": "$General::Null",
                 "try_limit": 0,
                 "tries": 0,
@@ -190,7 +190,7 @@
             "$Admin::C_PIN::MSID": {
                 "uid": "$Admin::C_PIN::MSID",
                 "name": "MSID",
-                "pin": [112, 97, 115, 115, 119, 111, 114, 100],
+                "pin": [115, 110, 101, 101, 122, 101, 45, 101, 97, 114, 112, 108, 117, 103, 115, 45, 98, 117, 102, 102, 97, 108, 111],
                 "char_set": "$General::Null",
                 "try_limit": 0,
                 "tries": 0,
@@ -1097,7 +1097,7 @@
             "$Locking::C_PIN::BandMaster0": {
                 "uid": "$Locking::C_PIN::BandMaster0",
                 "name": "BandMaster0",
-                "pin": [112, 97, 115, 115, 119, 111, 114, 100],
+                "pin": [115, 110, 101, 101, 122, 101, 45, 101, 97, 114, 112, 108, 117, 103, 115, 45, 98, 117, 102, 102, 97, 108, 111],
                 "char_set": "$General::Null",
                 "try_limit": 0,
                 "tries": 0,
@@ -1106,7 +1106,7 @@
             "$Locking::C_PIN::BandMaster1": {
                 "uid": "$Locking::C_PIN::BandMaster1",
                 "name": "BandMaster1",
-                "pin": [112, 97, 115, 115, 119, 111, 114, 100],
+                "pin": [115, 110, 101, 101, 122, 101, 45, 101, 97, 114, 112, 108, 117, 103, 115, 45, 98, 117, 102, 102, 97, 108, 111],
                 "char_set": "$General::Null",
                 "try_limit": 0,
                 "tries": 0,
@@ -1115,7 +1115,7 @@
             "$Locking::C_PIN::BandMaster2": {
                 "uid": "$Locking::C_PIN::BandMaster2",
                 "name": "BandMaster2",
-                "pin": [112, 97, 115, 115, 119, 111, 114, 100],
+                "pin": [115, 110, 101, 101, 122, 101, 45, 101, 97, 114, 112, 108, 117, 103, 115, 45, 98, 117, 102, 102, 97, 108, 111],
                 "char_set": "$General::Null",
                 "try_limit": 0,
                 "tries": 0,
@@ -1124,7 +1124,7 @@
             "$Locking::C_PIN::BandMaster3": {
                 "uid": "$Locking::C_PIN::BandMaster3",
                 "name": "BandMaster3",
-                "pin": [112, 97, 115, 115, 119, 111, 114, 100],
+                "pin": [115, 110, 101, 101, 122, 101, 45, 101, 97, 114, 112, 108, 117, 103, 115, 45, 98, 117, 102, 102, 97, 108, 111],
                 "char_set": "$General::Null",
                 "try_limit": 0,
                 "tries": 0,
@@ -1133,7 +1133,7 @@
             "$Locking::C_PIN::BandMaster4": {
                 "uid": "$Locking::C_PIN::BandMaster4",
                 "name": "BandMaster4",
-                "pin": [112, 97, 115, 115, 119, 111, 114, 100],
+                "pin": [115, 110, 101, 101, 122, 101, 45, 101, 97, 114, 112, 108, 117, 103, 115, 45, 98, 117, 102, 102, 97, 108, 111],
                 "char_set": "$General::Null",
                 "try_limit": 0,
                 "tries": 0,
@@ -1142,7 +1142,7 @@
             "$Locking::C_PIN::BandMaster5": {
                 "uid": "$Locking::C_PIN::BandMaster5",
                 "name": "BandMaster5",
-                "pin": [112, 97, 115, 115, 119, 111, 114, 100],
+                "pin": [115, 110, 101, 101, 122, 101, 45, 101, 97, 114, 112, 108, 117, 103, 115, 45, 98, 117, 102, 102, 97, 108, 111],
                 "char_set": "$General::Null",
                 "try_limit": 0,
                 "tries": 0,
@@ -1151,7 +1151,7 @@
             "$Locking::C_PIN::BandMaster6": {
                 "uid": "$Locking::C_PIN::BandMaster6",
                 "name": "BandMaster6",
-                "pin": [112, 97, 115, 115, 119, 111, 114, 100],
+                "pin": [115, 110, 101, 101, 122, 101, 45, 101, 97, 114, 112, 108, 117, 103, 115, 45, 98, 117, 102, 102, 97, 108, 111],
                 "char_set": "$General::Null",
                 "try_limit": 0,
                 "tries": 0,
@@ -1160,7 +1160,7 @@
             "$Locking::C_PIN::BandMaster7": {
                 "uid": "$Locking::C_PIN::BandMaster7",
                 "name": "BandMaster7",
-                "pin": [112, 97, 115, 115, 119, 111, 114, 100],
+                "pin": [115, 110, 101, 101, 122, 101, 45, 101, 97, 114, 112, 108, 117, 103, 115, 45, 98, 117, 102, 102, 97, 108, 111],
                 "char_set": "$General::Null",
                 "try_limit": 0,
                 "tries": 0,
@@ -1169,7 +1169,7 @@
             "$Locking::C_PIN::BandMaster8": {
                 "uid": "$Locking::C_PIN::BandMaster8",
                 "name": "BandMaster8",
-                "pin": [112, 97, 115, 115, 119, 111, 114, 100],
+                "pin": [115, 110, 101, 101, 122, 101, 45, 101, 97, 114, 112, 108, 117, 103, 115, 45, 98, 117, 102, 102, 97, 108, 111],
                 "char_set": "$General::Null",
                 "try_limit": 0,
                 "tries": 0,
@@ -1178,7 +1178,7 @@
             "$Locking::C_PIN::EraseMaster": {
                 "uid": "$Locking::C_PIN::EraseMaster",
                 "name": "EraseMaster",
-                "pin": [112, 97, 115, 115, 119, 111, 114, 100],
+                "pin": [115, 110, 101, 101, 122, 101, 45, 101, 97, 114, 112, 108, 117, 103, 115, 45, 98, 117, 102, 102, 97, 108, 111],
                 "char_set": "$General::Null",
                 "try_limit": 0,
                 "tries": 0,
