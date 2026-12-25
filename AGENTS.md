@@ -52,23 +52,32 @@ The project always uses the latest available Rust toolchain and the 2024 edition
 On Linux: the `libfontconfig-dev` and `libfreetype-dev` packages must be installed. (These packages are for Ubuntu, and
 may have a different name on other distributions.)
 
-### Building and testing
+### Building
 
-The project is a standard Cargo workspace with the usual build and test commands:
+The project is a standard Cargo workspace with the usual build commands:
 
 ```sh
 cargo build
 cargo build --profile release
-cargo test
 ```
 
-The commands may be adjusted to build or run only a particular crate or its tests.
+Additional flags may be added to custimize the command, for example, to build only a single crate.
 
-For testing, prefer `nextest` due to its faster runs. It's installed in the devcontainer.
+### Testing
+
+Testing is done either via `cargo test` or `nextest`:
 
 ```sh
+cargo test
 cargo nextest run # Optionally --no-fail-fast
 ```
+
+`nextest` is installed in the devcontainer. The test suite should run with both, but use `nextest`
+for iterating as it's much faster, especially for UI tests.
+
+To view OpenTelemetry traces emitted by tests, set the `SED_MANAGER_TEST_TRACE_FILE`
+env var to a file of your choosing, typically in `/tmp`. The PID is appended to the file name,
+and the JSONL traces are written into it.
 
 ### Linting
 
