@@ -12,14 +12,10 @@ use sed_manager_gui::application::setup_session_commands::{
 };
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
+use sed_virtual_device::credentials::*;
 use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
-
-pub const TEST_PASSWORD: &str = "test-password-1234";
-pub const USER1_PASSWORD: &str = "user1-password-1234";
-/// Longer than the 32 bytes that fit into a password.
-pub const TOO_LONG_PASSWORD: &str = "736458734587345872648238256846587345782426348265";
 
 /// Switches to the activity given by the `accessible-id` of its button in the activity bar.
 ///
@@ -62,8 +58,8 @@ pub async fn select_virtual_device(ui: &Driver<ui::MainWindow>, ssc: Ssc) {
 pub async fn take_ownership(ui: &Driver<ui::MainWindow>) {
     // Switch to the "Take ownership" activity and fill in the password form.
     select_activity(ui, "activity-take-ownership").await;
-    ui.enter_text("new-password", TEST_PASSWORD).await.unwrap();
-    ui.enter_text("repeat-password", TEST_PASSWORD).await.unwrap();
+    ui.enter_text("new-password", str::from_utf8(&NEW_PASSWORD).unwrap()).await.unwrap();
+    ui.enter_text("repeat-password", str::from_utf8(&NEW_PASSWORD).unwrap()).await.unwrap();
 
     // Submit and wait for the success toast.
     ui.invoke_when_enabled("take-ownership-submit").await.unwrap();
@@ -78,7 +74,7 @@ pub async fn take_ownership(ui: &Driver<ui::MainWindow>) {
 pub async fn activate_locking(ui: &Driver<ui::MainWindow>) {
     // Switch to the "Activate locking" activity and submit the owner password.
     select_activity(ui, "activity-activate").await;
-    ui.enter_text("activate-locking-password", TEST_PASSWORD).await.unwrap();
+    ui.enter_text("activate-locking-password", str::from_utf8(&NEW_PASSWORD).unwrap()).await.unwrap();
     ui.invoke_when_enabled("activate-locking-submit").await.unwrap();
     ui.check_appearance_toast(ACTIVATE_SECONDARY_SP_SUCCESS).await.unwrap();
     ui.check_disappearance("activate-locking-password").await.unwrap();
@@ -90,7 +86,7 @@ pub async fn revert_admin_sp(ui: &Driver<ui::MainWindow>) {
     select_activity(ui, "activity-revert-device").await;
     ui.single_click("revert-scope", Left).await.unwrap();
     ui.select_combo_box_item("revert-scope", "Entire device").unwrap();
-    ui.enter_text("revert-password", TEST_PASSWORD).await.unwrap();
+    ui.enter_text("revert-password", str::from_utf8(&NEW_PASSWORD).unwrap()).await.unwrap();
     ui.invoke_when_enabled("revert-submit").await.unwrap();
     // Reverting asks for confirmation in a popup before going ahead.
     ui.invoke_when_enabled("confirm-popup-submit").await.unwrap();
@@ -105,7 +101,7 @@ pub async fn revert_locking_sp(ui: &Driver<ui::MainWindow>) {
     select_activity(ui, "activity-revert-device").await;
     ui.single_click("revert-scope", Left).await.unwrap();
     ui.select_combo_box_item("revert-scope", "Locking configuration").unwrap();
-    ui.enter_text("revert-password", TEST_PASSWORD).await.unwrap();
+    ui.enter_text("revert-password", str::from_utf8(&NEW_PASSWORD).unwrap()).await.unwrap();
     ui.invoke_when_enabled("revert-submit").await.unwrap();
     // Reverting asks for confirmation in a popup before going ahead.
     ui.invoke_when_enabled("confirm-popup-submit").await.unwrap();

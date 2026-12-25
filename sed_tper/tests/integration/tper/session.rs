@@ -21,7 +21,8 @@ use sed_spec::uid_registry::opal_2::locking;
 use sed_telemetry::with_tracing;
 use sed_tper::protocol::Protocol;
 use sed_tper::{Error, Session, Tper};
-use sed_virtual_device::{BASE_COM_ID, INITIAL_SID_PASSWORD, VirtualDevice};
+use sed_virtual_device::credentials::{MSID_PASSWORD, NEW_PASSWORD};
+use sed_virtual_device::{BASE_COM_ID, VirtualDevice};
 use tokio::task::JoinHandle;
 use tracing::instrument;
 
@@ -89,7 +90,7 @@ async fn authenticate() {
         session.authenticate(admin::authority::SID, None).await,
         err(eq(&Error::MethodCallFailed(MethodStatus::NotAuthorized)))
     );
-    assert_that!(session.authenticate(admin::authority::SID, Some(INITIAL_SID_PASSWORD)).await, ok(eq(&())));
+    assert_that!(session.authenticate(admin::authority::SID, Some(MSID_PASSWORD)).await, ok(eq(&())));
     let _ = session.close().await;
     let _ = protocol.await;
 }
@@ -124,7 +125,7 @@ async fn gen_key() {
 async fn get_field() {
     let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
     let (session, protocol) = spawn_session(&device, sp::ADMIN, None);
-    assert_that!(session.get_field(admin::c_pin::MSID.pin()).await, ok(eq(&INITIAL_SID_PASSWORD)));
+    assert_that!(session.get_field(admin::c_pin::MSID.pin()).await, ok(eq(&MSID_PASSWORD)));
     let _ = session.close().await;
     let _ = protocol.await;
 }
@@ -137,7 +138,7 @@ async fn get_object() {
     let (session, protocol) = spawn_session(&device, sp::ADMIN, None);
     let c_pin_msid = session.get_object::<CPin>(admin::c_pin::MSID, ..).await.unwrap();
     assert_that!(c_pin_msid.uid, some(eq(admin::c_pin::MSID)));
-    assert_that!(c_pin_msid.pin, some(eq(&INITIAL_SID_PASSWORD)));
+    assert_that!(c_pin_msid.pin, some(eq(&MSID_PASSWORD)));
     let _ = session.close().await;
     let _ = protocol.await;
 }
@@ -253,7 +254,7 @@ async fn random() {
 async fn set_field() {
     let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
     let (session, protocol) = spawn_session(&device, sp::ADMIN, Some(admin::authority::SID));
-    assert_that!(session.set_field(admin::c_pin::SID.pin(), (*b"asd").into()).await, ok(anything()));
+    assert_that!(session.set_field(admin::c_pin::SID.pin(), NEW_PASSWORD).await, ok(anything()));
     let _ = session.close().await;
     let _ = protocol.await;
 }
@@ -264,7 +265,7 @@ async fn set_field() {
 async fn set_object() {
     let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
     let (session, protocol) = spawn_session(&device, sp::ADMIN, Some(admin::authority::SID));
-    let values = CPin { pin: Some((*b"asd").into()), ..Default::default() };
+    let values = CPin { pin: Some(NEW_PASSWORD), ..Default::default() };
     assert_that!(session.set_object(admin::c_pin::SID, values).await, ok(anything()));
     let _ = session.close().await;
     let _ = protocol.await;

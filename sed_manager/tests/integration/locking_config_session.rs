@@ -11,7 +11,6 @@ use googletest::matchers::*;
 use rstest::rstest;
 use sed_async::TokioRuntime;
 use sed_manager::{Alignment, DeviceSpec, Error, LockingConfigSession, LockingRangePlanError, SetupSession};
-use sed_packet::MaxBytes;
 use sed_packet::com_id::ComIdExt;
 use sed_spec::ace_expr;
 use sed_spec::objects::{Authority, AuthorityRef, CPinRef, LockingRange, LockingRangeRef, MbrControl, MediaKeyRef};
@@ -24,11 +23,9 @@ use sed_spec::uid_registry::enterprise;
 use sed_spec::uid_registry::opal_2::admin::sp;
 use sed_telemetry::with_tracing;
 use sed_tper::Tper;
+use sed_virtual_device::credentials::*;
 use sed_virtual_device::{BASE_COM_ID, LOGICAL_SECTOR_COUNT, VirtualDevice};
 use tracing::instrument;
-
-const NEW_SID_PASSWORD: MaxBytes<32> = MaxBytes::from_array(*b"new_sid_password");
-const NOT_DEFAULT: MaxBytes<32> = MaxBytes::from_array(*b"not_default");
 
 async fn setup_tper(ssc: Ssc) -> Tper {
     let (tper, _device) = setup(ssc).await;
@@ -42,9 +39,9 @@ async fn setup(ssc: Ssc) -> (Tper, Arc<VirtualDevice>) {
     let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
     let setup_session = SetupSession::new(&tper, spec);
 
-    setup_session.take_owneship(NEW_SID_PASSWORD).await.unwrap();
+    setup_session.take_owneship(NEW_PASSWORD).await.unwrap();
     if ssc.activate_supported() {
-        setup_session.activate_secondary_sp(NEW_SID_PASSWORD).await.unwrap();
+        setup_session.activate_secondary_sp(NEW_PASSWORD).await.unwrap();
     }
 
     (tper, device)
@@ -72,20 +69,20 @@ async fn login_for_editing(tper: &Tper) -> Result<LockingConfigSession, Error> {
     let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
     let ssc = spec.ssc();
     let authority = editing_authority(ssc);
-    LockingConfigSession::login(tper, spec, authority, Some(NEW_SID_PASSWORD)).await
+    LockingConfigSession::login(tper, spec, authority, Some(NEW_PASSWORD)).await
 }
 
 async fn login_for_erase(tper: &Tper) -> Result<LockingConfigSession, Error> {
     let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
     let ssc = spec.ssc();
     let authority = erasing_authority(ssc);
-    LockingConfigSession::login(tper, spec, authority, Some(NEW_SID_PASSWORD)).await
+    LockingConfigSession::login(tper, spec, authority, Some(NEW_PASSWORD)).await
 }
 
 async fn login_as_user1(tper: &Tper) -> Result<LockingConfigSession, Error> {
     let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
     let authority = user_authority();
-    LockingConfigSession::login(tper, spec, authority, Some(NEW_SID_PASSWORD)).await
+    LockingConfigSession::login(tper, spec, authority, Some(NEW_PASSWORD)).await
 }
 
 fn enable_user1(device: &VirtualDevice) {
@@ -96,7 +93,7 @@ fn enable_user1(device: &VirtualDevice) {
             user1.enabled = Some(true);
             let user1_pin_ref = CPinRef::try_from(user1.credential.unwrap()).unwrap();
             let user1_pin = locking.c_pin.get_mut(&user1_pin_ref).unwrap();
-            user1_pin.pin = Some(NEW_SID_PASSWORD);
+            user1_pin.pin = Some(NEW_PASSWORD);
         }
     });
 }
@@ -165,11 +162,10 @@ async fn login_unsupported(#[case] ssc: Ssc) {
 #[case::ruby(Ssc::Ruby)]
 async fn login_wrong_password(#[case] ssc: Ssc) {
     let tper = setup_tper(ssc).await;
-    let wrong_password = MaxBytes::<32>::from_array(*b"wrong_password");
 
     let admin1 = editing_authority(ssc);
     let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
-    let result = LockingConfigSession::login(&tper, spec, admin1, Some(wrong_password)).await;
+    let result = LockingConfigSession::login(&tper, spec, admin1, Some(WRONG_PASSWORD)).await;
     assert_that!(result, err(anything()));
 }
 
@@ -682,10 +678,10 @@ async fn change_password_other_authority(#[case] ssc: Ssc) {
 
     let authority = user_uid(1);
 
-    session.change_password(authority, NOT_DEFAULT).await.unwrap();
+    session.change_password(authority, SECOND_PASSWORD).await.unwrap();
     session.close().await.unwrap();
 
-    assert_that!(tper.start_session(sp::LOCKING, Some(authority), Some(NOT_DEFAULT)).await, ok(anything()));
+    assert_that!(tper.start_session(sp::LOCKING, Some(authority), Some(SECOND_PASSWORD)).await, ok(anything()));
 }
 
 #[instrument]
@@ -709,11 +705,11 @@ async fn change_password_self(#[case] ssc: Ssc) {
     };
 
     let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
-    let session = LockingConfigSession::login(&tper, spec.clone(), authority, Some(NEW_SID_PASSWORD)).await.unwrap();
-    session.change_password(authority, NOT_DEFAULT).await.unwrap();
+    let session = LockingConfigSession::login(&tper, spec.clone(), authority, Some(NEW_PASSWORD)).await.unwrap();
+    session.change_password(authority, SECOND_PASSWORD).await.unwrap();
     session.close().await.unwrap();
 
-    LockingConfigSession::login(&tper, spec, authority, Some(NOT_DEFAULT)).await.unwrap();
+    LockingConfigSession::login(&tper, spec, authority, Some(SECOND_PASSWORD)).await.unwrap();
 }
 
 #[instrument]

@@ -15,7 +15,6 @@ use std::str::FromStr;
 pub use admin_sp::Admin;
 pub use kpio_sp::KeyPerIo;
 pub use locking_sp::Locking;
-pub use preconfig::{INITIAL_SID_PASSWORD, PSID_PASSWORD};
 pub use security_provider::{SecurityProvider, Table};
 use sed_packet::discovery::{
     BlockSIDAuthDescriptor, Discovery, EnterpriseDescriptor, FeatureDescriptor, GeometryDescriptor, KeyPerIODescriptor,

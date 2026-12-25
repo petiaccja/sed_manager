@@ -7,11 +7,10 @@ use rstest::rstest;
 use sed_manager_gui::application::tper_commands::RESET_STACK_SUCCESS;
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
+use sed_virtual_device::credentials::*;
 
 use crate::driver::Driver;
-use crate::shared_steps::{
-    TEST_PASSWORD, activate_locking, login_as, logout, scan_devices, select_virtual_device, take_ownership,
-};
+use crate::shared_steps::{activate_locking, login_as, logout, scan_devices, select_virtual_device, take_ownership};
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
@@ -41,7 +40,7 @@ fn reset_stack_while_logged_in(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // The stack reset aborts the locking session, which takes the user
         // back to the login panel. The reset is deliberately not waiting for the
@@ -52,7 +51,7 @@ fn reset_stack_while_logged_in(#[case] ssc: Ssc) {
         ui.check_disappearance("logout-submit").await.unwrap();
 
         // Logging in again works as usual.
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
         logout(ui).await;
 
         app.close().await;

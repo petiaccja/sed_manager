@@ -7,15 +7,13 @@ use rstest::rstest;
 use sed_manager_gui::application::setup_session_commands::{CHANGE_PASSWORD_FAIL, CHANGE_PASSWORD_SUCCESS};
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
-use sed_virtual_device::INITIAL_SID_PASSWORD;
+use sed_virtual_device::credentials::*;
 use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
-use crate::shared_steps::{TOO_LONG_PASSWORD, scan_devices, select_activity, select_virtual_device};
+use crate::shared_steps::{scan_devices, select_activity, select_virtual_device};
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
-
-const NEW_PASSWORD: &str = "test-password-1234";
 
 #[rstest]
 #[case::opal_2(Ssc::OpalV2)]
@@ -28,9 +26,9 @@ fn change_password(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         select_action_change_password(ui).await;
         select_authority(ui, "SID").await;
-        let initial_sid_password = INITIAL_SID_PASSWORD;
+        let initial_sid_password = MSID_PASSWORD;
         let initial_sid_password = str::from_utf8(&initial_sid_password).unwrap();
-        enter_matching_password(ui, initial_sid_password, NEW_PASSWORD).await;
+        enter_matching_password(ui, initial_sid_password, str::from_utf8(&NEW_PASSWORD).unwrap()).await;
         submit_change_password(ui, true).await;
 
         app.close().await;
@@ -48,7 +46,8 @@ fn change_password_wrong_password(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         select_action_change_password(ui).await;
         select_authority(ui, "SID").await;
-        enter_matching_password(ui, "mhdsfgbesrhjgv", NEW_PASSWORD).await;
+        enter_matching_password(ui, str::from_utf8(&WRONG_PASSWORD).unwrap(), str::from_utf8(&NEW_PASSWORD).unwrap())
+            .await;
         submit_change_password(ui, false).await;
 
         app.close().await;
@@ -66,7 +65,7 @@ fn change_password_too_long(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         select_action_change_password(ui).await;
         select_authority(ui, "SID").await;
-        let initial_sid_password = INITIAL_SID_PASSWORD;
+        let initial_sid_password = MSID_PASSWORD;
         let initial_sid_password = str::from_utf8(&initial_sid_password).unwrap();
         enter_matching_password(ui, initial_sid_password, TOO_LONG_PASSWORD).await;
         submit_change_password(ui, false).await;
