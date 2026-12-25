@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use crate::error::Error;
+use crate::shared::redact::redact_serial_number;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Interface {
@@ -58,12 +59,10 @@ impl core::fmt::Display for Interface {
 
 impl<'a> core::fmt::Debug for dyn StorageDevice + 'a {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Partially redact the serial number as it might be personally identifiable information.
-        let serial = format!("{}...", String::from_iter(self.serial_number().chars().take(2)));
         f.debug_struct("dyn Device")
             .field("interface", &self.interface())
             .field("model_number", &self.model_number())
-            .field("serial_number", &serial)
+            .field("serial_number", &redact_serial_number(&self.serial_number()))
             .field("firmware_revision", &self.firmware_revision())
             .field("is_security_supported", &self.is_security_supported())
             .finish()
