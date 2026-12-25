@@ -3,6 +3,7 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
+use std::collections::HashSet;
 use std::fmt::{Debug, Display};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -173,6 +174,22 @@ impl Display for SecretLeak {
     }
 }
 
+/// Creates a human-readable report of the leaks, or returns `None` if there are none.
+///
+/// The same line of code may leak many times, but it's reported only once for
+/// each field of the span.
+#[must_use]
+pub fn create_leak_report(leaks: impl IntoIterator<Item = SecretLeak>) -> Option<String> {
+    let mut seen = HashSet::new();
+    let unique_leaks: Vec<_> = leaks
+        .into_iter()
+        .filter(|leak| seen.insert((leak.source_file.clone(), leak.source_line, leak.field.clone())))
+        .map(|leak| leak.to_string())
+        .collect();
+    (!unique_leaks.is_empty())
+        .then(|| format!("found {} secret leak(s) in the traces:\n\n{}", unique_leaks.len(), unique_leaks.join("\n\n")))
+}
+
 #[derive(Debug)]
 pub struct Secret {
     bytes: Vec<u8>,
@@ -190,7 +207,11 @@ impl Secret {
     /// An empty secret never matches.
     #[must_use]
     pub fn contains_match(&self, value: &str) -> bool {
+        // The detector runs on the thread that ends the span, so it must be fast to
+        // not disturb the timing of the tests. Each byte takes up at least one
+        // character in every format, so most values are too short to match.
         !self.bytes.is_empty()
+            && value.len() >= self.bytes.len()
             && (self.matches_text(value) || self.matches_byte_sequence(value) || self.matches_continuous_hex(value))
     }
 
@@ -201,14 +222,21 @@ impl Secret {
     /// Compares whole numbers instead of their text, so that `15, 101` is not
     /// found in `115, 101`. Words that are not bytes interrupt the sequence.
     fn matches_byte_sequence(&self, value: &str) -> bool {
-        let words = || value.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
-        let decimal: Vec<_> = words().map(|word| word.parse::<u8>().ok()).collect();
-        let hex: Vec<_> = words().map(parse_hex_byte).collect();
-        [decimal, hex].iter().any(|sequence| {
-            sequence
-                .windows(self.bytes.len())
-                .any(|window| window.iter().zip(&self.bytes).all(|(actual, expected)| *actual == Some(*expected)))
-        })
+        self.matches_words(value, |word| word.parse().ok()) || self.matches_words(value, parse_hex_byte)
+    }
+
+    /// Checks if the words, starting from any of them, are equal to the secret's bytes.
+    fn matches_words(&self, value: &str, parse_byte: impl Fn(&str) -> Option<u8>) -> bool {
+        let mut words = value.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
+        loop {
+            let mut candidate = words.clone();
+            if self.bytes.iter().all(|byte| candidate.next().and_then(&parse_byte) == Some(*byte)) {
+                return true;
+            }
+            if words.next().is_none() {
+                return false;
+            }
+        }
     }
 
     fn matches_continuous_hex(&self, value: &str) -> bool {
@@ -226,6 +254,12 @@ fn parse_hex_byte(word: &str) -> Option<u8> {
 impl From<&str> for Secret {
     fn from(value: &str) -> Self {
         Self { bytes: value.as_bytes().to_owned() }
+    }
+}
+
+impl From<Vec<u8>> for Secret {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self { bytes }
     }
 }
 
@@ -386,6 +420,37 @@ mod tests {
         }
 
         assert!(rx.try_recv().is_err());
+    }
+
+    fn create_leak(source_line: u64, field: &str) -> SecretLeak {
+        SecretLeak {
+            trace_id: TraceId::INVALID,
+            span_id: SpanId::INVALID,
+            span_name: "span".into(),
+            source_file: Some("src/lib.rs".into()),
+            source_line: Some(source_line),
+            content: SECRET.into(),
+            field: field.into(),
+        }
+    }
+
+    #[test]
+    fn leak_report_empty() {
+        assert_that!(create_leak_report([]), none());
+    }
+
+    #[test]
+    fn leak_report_lists_each_source_once() {
+        let leaks = [
+            create_leak(1, "field_a"),
+            create_leak(1, "field_a"),
+            create_leak(1, "field_b"),
+            create_leak(2, "field_a"),
+        ];
+        let report = create_leak_report(leaks).unwrap();
+        assert_that!(report, starts_with("found 3 secret leak(s)"));
+        assert_that!(report.matches("src/lib.rs:1\n").count(), eq(2));
+        assert_that!(report.matches("src/lib.rs:2\n").count(), eq(1));
     }
 
     /// Creates a span with all the scanned components filled in, but without secrets.

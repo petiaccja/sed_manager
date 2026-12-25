@@ -6,22 +6,28 @@
 //! Utilities for UI testing.
 
 use std::panic::{AssertUnwindSafe, resume_unwind};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use futures::FutureExt;
 use sed_async::{Runtime, SlintRuntime};
 use sed_telemetry::otlp;
-use sed_telemetry::test_utils::create_subscriber;
+use sed_telemetry::test_utils::{Secret, SecretLeak, SecretLeakDetector, create_leak_report, create_subscriber};
+use sed_virtual_device::credentials::all_secrets;
 use tracing::subscriber::set_global_default;
 
 static EVENT_LOOP: OnceLock<std::thread::JoinHandle<()>> = OnceLock::new();
 static TEST_LOCK: Mutex<()> = Mutex::new(());
-static TRACING: OnceLock<otlp::FlushGuard> = OnceLock::new();
+static TRACING: OnceLock<Tracing> = OnceLock::new();
+
+struct Tracing {
+    flush_guard: otlp::FlushGuard,
+    leaks: Mutex<mpsc::Receiver<SecretLeak>>,
+}
 
 pub struct TimeoutError;
 
-/// Run a GUI test and panic if the test fails.
+/// Run a GUI test and panic if the test fails, or if it leaks secrets into the traces.
 pub fn run_test<T, F>(test: T)
 where
     T: FnOnce() -> F + Send + 'static,
@@ -33,13 +39,8 @@ where
     // A failed test poisons the lock, but that doesn't affect other tests.
     let _test_guard = TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
 
-    let _otlp_flush_guard = TRACING
-        .get_or_init(|| {
-            let (subscriber, flush_guard) = create_subscriber(None);
-            set_global_default(subscriber).expect("could not set global subscriber");
-            flush_guard
-        })
-        .clone();
+    let tracing = init_tracing();
+    let _otlp_flush_guard = tracing.flush_guard.clone();
 
     init_event_loop();
 
@@ -58,14 +59,40 @@ where
     let handle = handle_rx.recv_timeout(Duration::from_secs(15)).unwrap();
     let result = result_rx.recv_timeout(Duration::from_secs(120));
 
+    let leaks = tracing.leaks.lock().unwrap_or_else(PoisonError::into_inner);
+    let leak_report = create_leak_report(leaks.try_iter());
+
+    // If the test itself failed, only print the leaks, so that they don't hide
+    // the original error.
+    if !matches!(result, Ok(Ok(_)))
+        && let Some(leak_report) = &leak_report
+    {
+        eprintln!("{leak_report}");
+    }
+
     match result {
-        Ok(Ok(_)) => (),
+        Ok(Ok(_)) => {
+            if let Some(leak_report) = leak_report {
+                panic!("{leak_report}");
+            }
+        }
         Ok(Err(panic)) => resume_unwind(panic),
         Err(_) => {
             handle.abort();
             panic!("the test timed out");
         }
     }
+}
+
+/// Initializes tracing with secret leak detection once per process using the [`TRACING`] static.
+fn init_tracing() -> &'static Tracing {
+    TRACING.get_or_init(|| {
+        let (leak_tx, leak_rx) = mpsc::channel();
+        let leak_detector = SecretLeakDetector::new(all_secrets().into_iter().map(Secret::from).collect(), leak_tx);
+        let (subscriber, flush_guard) = create_subscriber(Some(leak_detector));
+        set_global_default(subscriber).expect("could not set global subscriber");
+        Tracing { flush_guard, leaks: Mutex::new(leak_rx) }
+    })
 }
 
 /// Initializes the event loop once per process using the [`EVENT_LOOP`] static.

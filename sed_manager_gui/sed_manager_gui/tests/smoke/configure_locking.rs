@@ -274,7 +274,7 @@ fn set_authority_parameters(#[case] ssc: Ssc) {
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab.
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        open_authorities_tab(ui).await;
 
         // User1 is disabled by default, and there are no pending changes.
         check_authority_parameters(ui, "User1", Some(""), Some(false)).await;
@@ -290,7 +290,7 @@ fn set_authority_parameters(#[case] ssc: Ssc) {
         // device in a fresh session.
         logout(ui).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        open_authorities_tab(ui).await;
         check_authority_parameters(ui, "User1", Some("Alice"), Some(true)).await;
 
         logout(ui).await;
@@ -313,7 +313,7 @@ fn discard_authority_parameters(#[case] ssc: Ssc) {
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab.
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        open_authorities_tab(ui).await;
 
         // User1 is disabled by default, and there are no pending changes.
         check_authority_parameters(ui, "User1", Some(""), Some(false)).await;
@@ -347,7 +347,7 @@ fn change_password(#[case] ssc: Ssc) {
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        open_authorities_tab(ui).await;
         change_authority_password(ui, "Admin1", str::from_utf8(&SECOND_PASSWORD).unwrap(), true).await;
 
         logout(ui).await;
@@ -375,7 +375,7 @@ fn change_password_too_long(#[case] ssc: Ssc) {
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        open_authorities_tab(ui).await;
         change_authority_password(ui, "Admin1", TOO_LONG_PASSWORD, false).await;
 
         logout(ui).await;
@@ -402,7 +402,7 @@ fn login_as_user1(#[case] ssc: Ssc) {
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Enable "User1" and give it a password.
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        open_authorities_tab(ui).await;
         set_authority_parameters_(ui, "User1", None, Some(true)).await;
         commit_authorities(ui, true).await;
         change_authority_password(ui, "User1", str::from_utf8(&SECOND_PASSWORD).unwrap(), true).await;
@@ -430,7 +430,7 @@ fn uncommitted_authority_not_in_login(#[case] ssc: Ssc) {
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Enable "User1", but don't commit it.
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        open_authorities_tab(ui).await;
         set_authority_parameters_(ui, "User1", None, Some(true)).await;
         logout(ui).await;
 
@@ -905,6 +905,18 @@ fn write_temp_image(data: &[u8]) -> (tempfile::NamedTempFile, String) {
     file.flush().unwrap();
     let path = file.path().to_str().unwrap().to_owned();
     (file, path)
+}
+
+/// Switches to the "Authorities" tab after the authorities have been loaded from the device.
+///
+/// Until then, the tab shows the authorities as they were seen before logging in, when their
+/// columns are not readable, so e.g. "User1" appears to be enabled. The locking ranges are
+/// loaded after the authorities in the same queue, so once they show up and the session is
+/// idle, the authorities are up to date.
+async fn open_authorities_tab(ui: &Driver<ui::MainWindow>) {
+    ui.check_appearance("locking-range-read-lock-enabled-0").await.unwrap();
+    ui.check_enabled("logout-submit").await.unwrap();
+    ui.single_click_by_label("Authorities", Left).await.unwrap();
 }
 
 /// Switches to the "Shadow MBR" tab and waits for its controls to become usable.

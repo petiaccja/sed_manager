@@ -7,6 +7,6 @@ mod secret;
 mod subscriber;
 mod with_tracing;
 
-pub use secret::{Secret, SecretLeak, SecretLeakDetector, SecretLeakProcessor};
+pub use secret::{Secret, SecretLeak, SecretLeakDetector, SecretLeakProcessor, create_leak_report};
 pub use subscriber::create_subscriber;
 pub use with_tracing::with_tracing;
