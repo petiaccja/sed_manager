@@ -1,3 +1,8 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use syn::{Data, DeriveInput, Error, Ident, Member, spanned::Spanned as _};
@@ -40,7 +45,7 @@ impl ToTokens for Debug {
             #[automatically_derived]
             impl ::core::fmt::Debug for #name {
                 fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    let mut output = f.debug_struct("Authority");
+                    let mut output = f.debug_struct(::core::stringify!(#name));
                     #(
                         if let ::core::option::Option::Some(value) = &self.#members {
                             if ::sed_spec::secrets::is_sensitive_data(

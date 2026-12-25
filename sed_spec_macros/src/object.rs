@@ -171,3 +171,55 @@ fn parse_table_expr(attrs: &[Attribute], span: Span) -> Result<Expr, Error> {
     }
     Ok(nvp.value.clone())
 }
+
+#[cfg(test)]
+mod tests {
+    use syn::parse_quote;
+
+    use super::*;
+
+    fn example() -> Object {
+        let input = parse_quote! {
+            #[object(table = TEST)]
+            struct Test {
+                foo: Option<TestRef>,
+                bar: Option<String>,
+            }
+        };
+        Object::parse(input).unwrap()
+    }
+
+    #[test]
+    fn impl_object_trait_active_fields() {
+        let result = example().active_fields_method.to_token_stream();
+        let expected = quote! {
+            fn active_fields(&self) -> ::std::vec::Vec<u16> {
+                let mut result = Vec::new();
+                if self.foo.is_some() {
+                    result.push(0u16);
+                }
+                if self.bar.is_some() {
+                    result.push(1u16);
+                }
+                result
+            }
+        };
+        assert_eq!(result.to_string(), expected.to_string());
+    }
+
+    #[test]
+    fn impl_object_trait_update() {
+        let result = example().update_method.to_token_stream();
+        let expected = quote! {
+            fn update(&mut self, other: Self) {
+                if other.foo.is_some() {
+                    self.foo = other.foo;
+                }
+                if other.bar.is_some() {
+                    self.bar = other.bar;
+                }
+            }
+        };
+        assert_eq!(result.to_string(), expected.to_string());
+    }
+}
