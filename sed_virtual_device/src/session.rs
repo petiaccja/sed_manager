@@ -115,7 +115,10 @@ impl Session {
                 ExtractResult::Ok { value, .. } => self.call(tper, value),
                 ExtractResult::EndOfSession => self.close().map(|packet| (packet, vec![])),
                 ExtractResult::NeedMoreTokens => None,
-                ExtractResult::InvalidTokens(_) => self.abort().map(|packet| (packet, vec![])),
+                ExtractResult::InvalidTokens(err) => {
+                    tracing::error!(%err, "invalid tokens");
+                    self.abort().map(|packet| (packet, vec![]))
+                }
             })
             .collect()
     }

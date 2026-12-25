@@ -43,8 +43,12 @@ pub const COMMON_NAME_ALICE: &str = "Alice Althea Adams Adison";
 /// sensitive information. This way secret leaks can be detected.
 pub const FILE_PATH_MARKER: &str = "c5m1tcwyx04v";
 
+/// A unique string that can be used in temporary files where the file path is
+/// sensitive information. This way secret leaks can be detected.
+pub const BYTE_TABLE_SECRET: &[u8] = b"ckB*muZBPH6%+g+Rd8Zv%]A6";
+
 /// All secrets defined in this module as bytes. Can be used for secret leak detection.
-pub fn all_secrets() -> [Vec<u8>; 11] {
+pub fn all_secrets() -> [Vec<u8>; 12] {
     [
         MSID_PASSWORD.to_vec(),
         PSID_PASSWORD.to_vec(),
@@ -57,5 +61,6 @@ pub fn all_secrets() -> [Vec<u8>; 11] {
         SERIAL_NUMBER.as_bytes().to_vec(),
         COMMON_NAME_ALICE.as_bytes().to_vec(),
         FILE_PATH_MARKER.as_bytes().to_vec(),
+        BYTE_TABLE_SECRET.to_vec(),
     ]
 }
