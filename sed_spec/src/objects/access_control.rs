@@ -9,6 +9,9 @@ use crate::objects::{AccessControlRef, AceRef, LogListRef};
 use crate::types::LogSelect;
 use crate::uid_registry::core::shared::table_id;
 
+// The `AccessControl` is a meta-table, and its objects are never read whole.
+// Furthermore, there is no way to change the `CommonName` field. Consequently,
+// we don't have to worry about sensitive data in this table.
 #[derive(Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(default))]
 pub struct AccessControl {
