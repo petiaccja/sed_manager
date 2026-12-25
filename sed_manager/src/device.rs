@@ -104,7 +104,7 @@ impl Device {
 
     /// Start a locking configuration session on the device's Tper.
     /// See [`LockingConfigSession`].
-    #[instrument(level = "info", skip(self), ret, err)]
+    #[instrument(level = "info", skip(self, password), ret, err)]
     pub async fn start_locking_config_session(
         &self,
         authority: AuthorityRef,

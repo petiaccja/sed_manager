@@ -31,8 +31,16 @@ pub const INITIAL_ADMIN_PASSWORD: MaxBytes<32> = MaxBytes::from_array(*b"cushy-s
 /// The preconfigurations' password for `UserN` authorities.
 pub const INITIAL_USER_PASSWORD: MaxBytes<32> = MaxBytes::from_array(*b"divisible-pagan-twisty");
 
+/// The serial number of the virtual devices. It's not a credential, but it can identify
+/// the owner of the device, so it must not appear in the logs either.
+pub const SERIAL_NUMBER: &str = "QWXHP3G5ZUP6";
+
+/// A unique user name that can be used for the `CommonName` fields and identified by
+/// the secret leak detector.
+pub const COMMON_NAME_ALICE: &str = "Alice Althea Adams Adison";
+
 /// All secrets defined in this module as bytes. Can be used for secret leak detection.
-pub fn all_secrets() -> [Vec<u8>; 8] {
+pub fn all_secrets() -> [Vec<u8>; 10] {
     [
         MSID_PASSWORD.to_vec(),
         PSID_PASSWORD.to_vec(),
@@ -42,5 +50,7 @@ pub fn all_secrets() -> [Vec<u8>; 8] {
         TOO_LONG_PASSWORD.as_bytes().to_vec(),
         INITIAL_ADMIN_PASSWORD.to_vec(),
         INITIAL_USER_PASSWORD.to_vec(),
+        SERIAL_NUMBER.as_bytes().to_vec(),
+        COMMON_NAME_ALICE.as_bytes().to_vec(),
     ]
 }

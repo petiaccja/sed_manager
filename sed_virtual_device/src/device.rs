@@ -22,6 +22,7 @@ use sorbit::ser_de::{FromBytes, ToBytes as _};
 use tracing::instrument;
 
 use crate::com_session::ComSession;
+use crate::credentials::SERIAL_NUMBER;
 use crate::internal_error::Expect;
 use crate::packet_session::PacketSession;
 use crate::tper::Tper;
@@ -130,7 +131,7 @@ impl StorageDevice for VirtualDevice {
     }
 
     fn serial_number(&self) -> String {
-        "SERIAL01".into()
+        SERIAL_NUMBER.into()
     }
 
     fn firmware_revision(&self) -> String {

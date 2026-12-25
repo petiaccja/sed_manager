@@ -280,18 +280,18 @@ fn set_authority_parameters(#[case] ssc: Ssc) {
         check_authority_parameters(ui, "User1", Some(""), Some(false)).await;
         assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
 
-        set_authority_parameters_(ui, "User1", Some("Alice"), Some(true)).await;
+        set_authority_parameters_(ui, "User1", Some(COMMON_NAME_ALICE), Some(true)).await;
         commit_authorities(ui, true).await;
 
         // Check if the parameters of the authorities are as we set them after they were reloaded.
-        check_authority_parameters(ui, "User1", Some("Alice"), Some(true)).await;
+        check_authority_parameters(ui, "User1", Some(COMMON_NAME_ALICE), Some(true)).await;
 
         // Log out and back in, so that the authorities are read from the
         // device in a fresh session.
         logout(ui).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
         open_authorities_tab(ui).await;
-        check_authority_parameters(ui, "User1", Some("Alice"), Some(true)).await;
+        check_authority_parameters(ui, "User1", Some(COMMON_NAME_ALICE), Some(true)).await;
 
         logout(ui).await;
 
