@@ -50,7 +50,7 @@ macro_rules! ace_expr {
 pub use ace_expr;
 pub use ace_operand;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
+#[derive(Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(default))]
 #[object(table = table_id::ACE)]
 pub struct Ace {

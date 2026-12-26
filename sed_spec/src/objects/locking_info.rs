@@ -10,7 +10,7 @@ use crate::objects::LockingInfoRef;
 use crate::types::{EncryptionSupport, KeysAvailableCondition};
 use crate::uid_registry::core::shared::table_id;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
+#[derive(Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[object(table=table_id::LOCKING_INFO)]
 pub struct LockingInfo {
@@ -33,7 +33,7 @@ impl ObjectUid for LockingInfo {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
+#[derive(Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(default))]
 #[object(table=table_id::LOCKING_INFO)]
 pub struct LockingInfoExt {

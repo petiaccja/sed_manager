@@ -4,6 +4,7 @@
 //L-----------------------------------------------------------------------------
 
 mod com_session;
+pub mod credentials;
 mod device;
 mod internal_error;
 mod management_session;
@@ -12,4 +13,4 @@ mod session;
 mod tper;
 
 pub use device::{BASE_COM_ID, LOGICAL_SECTOR_COUNT, NUM_COM_IDS, VirtualDevice, VirtualDeviceBuilder};
-pub use tper::{Admin, INITIAL_SID_PASSWORD, Locking, PSID_PASSWORD, SecurityProvider, Table, Tper};
+pub use tper::{Admin, Locking, SecurityProvider, Table, Tper};

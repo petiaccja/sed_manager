@@ -37,6 +37,7 @@ sed_manager_gui = { path = ".", features = ["virtual_device"] }
 rstest.workspace = true
 googletest.workspace = true
 tempfile.workspace = true
+sed_telemetry = { workspace = true, features = ["test-utils"]}
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 rustix = { workspace = true, features = ["fs"] }

@@ -15,10 +15,11 @@ use sed_spec::methods::{
     SetObject, SetResult, StartSession,
 };
 use sed_spec::objects::{AceRef, AuthorityRef, CredentialRef, LockingRangeRef, MethodRef, SecurityProviderRef};
+use sed_spec::secrets::is_sensitive_data;
 use sed_spec::uid_registry::core::shared::invoking_id::THIS_SP;
 use sed_spec::uid_registry::core::shared::{method_id, table_id};
 use sed_spec_macros::DetokenizeStruct;
-use tracing::instrument;
+use tracing::{Span, instrument};
 
 use crate::error::Error;
 use crate::protocol::{Controller, StartedSession};
@@ -164,7 +165,7 @@ impl Session {
     /// authority has permission. You may authenticate to multiple authorities,
     /// at any time, but the device may impose limitations on how many
     /// authorities can be authenticated at a time.
-    #[instrument(level = "info", skip(self), ret, err)]
+    #[instrument(level = "info", skip(self, password), ret, err)]
     pub async fn authenticate(&self, authority: AuthorityRef, password: Option<MaxBytes<32>>) -> Result<(), Error> {
         let params = Authenticate { authority, proof: password };
         let call = params.to_call(THIS_SP);
@@ -251,7 +252,7 @@ impl Session {
     /// Note that the TPer may not return the requested field, even if you have
     /// access to them. This is because the SSC specification does not always
     /// require the field to have a value assigned.
-    #[instrument(level = "info", skip(self), ret, err)]
+    #[instrument(level = "info", skip(self), fields(return), err)]
     pub async fn get_field<O, const TABLE: u64, const FIELD: u16>(
         &self,
         field: FieldRef<O, TABLE, FIELD>,
@@ -272,7 +273,14 @@ impl Session {
         let result =
             MethodResult::<SingleFieldParamList<FieldType<O, TABLE, FIELD>, FIELD>>::from_tokens(&result_tokens)?.0?;
         match result.field {
-            Some(value) => Ok(value),
+            Some(value) => {
+                if !is_sensitive_data(field.object().containing_table(), field.field()) {
+                    Span::current().record("return", format!("{value:?}"));
+                } else {
+                    Span::current().record("return", "<REDACTED>");
+                }
+                Ok(value)
+            }
             None => Err(Error::MethodCallFailed(MethodStatus::NotAuthorized)),
         }
     }
@@ -437,7 +445,7 @@ impl Session {
     }
 
     /// Set a field of an object.
-    #[instrument(level = "info", skip(self), ret, err)]
+    #[instrument(level = "info", skip(self, value), fields(value), ret, err)]
     pub async fn set_field<O, const TABLE: u64, const FIELD: u16>(
         &self,
         field: FieldRef<O, TABLE, FIELD>,
@@ -447,6 +455,12 @@ impl Session {
         FieldRef<O, TABLE, FIELD>: Field<FIELD>,
         <FieldRef<O, TABLE, FIELD> as Field<FIELD>>::Type: Tokenize + core::fmt::Debug,
     {
+        if !is_sensitive_data(field.object().containing_table(), field.field()) {
+            Span::current().record("value", format!("{value:?}"));
+        } else {
+            Span::current().record("value", "<REDACTED>");
+        }
+
         let parameters = vec![Named { name: 1u16, value: vec![Named { name: FIELD, value }] }];
         let call = MethodCall {
             invoking_id: field.object().into(),

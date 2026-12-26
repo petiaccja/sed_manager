@@ -52,23 +52,32 @@ The project always uses the latest available Rust toolchain and the 2024 edition
 On Linux: the `libfontconfig-dev` and `libfreetype-dev` packages must be installed. (These packages are for Ubuntu, and
 may have a different name on other distributions.)
 
-### Building and testing
+### Building
 
-The project is a standard Cargo workspace with the usual build and test commands:
+The project is a standard Cargo workspace with the usual build commands:
 
 ```sh
 cargo build
 cargo build --profile release
-cargo test
 ```
 
-The commands may be adjusted to build or run only a particular crate or its tests.
+Additional flags may be added to custimize the command, for example, to build only a single crate.
 
-For testing, prefer `nextest` due to its faster runs. It's installed in the devcontainer.
+### Testing
+
+Testing is done either via `cargo test` or `nextest`:
 
 ```sh
+cargo test
 cargo nextest run # Optionally --no-fail-fast
 ```
+
+`nextest` is installed in the devcontainer. The test suite should run with both, but use `nextest`
+for iterating as it's much faster, especially for UI tests.
+
+To view OpenTelemetry traces emitted by tests, set the `SED_MANAGER_TEST_TRACE_FILE`
+env var to a file of your choosing, typically in `/tmp`. The PID is appended to the file name,
+and the JSONL traces are written into it.
 
 ### Linting
 
@@ -172,10 +181,18 @@ list of commands.
 - The application uses the `tracing` crate to record structured logs. The traces are very important to
   debug problems that occurred on a user's device, and they are difficult to reproduce locally without
   having the exact same device at hand. This means the traces have to be extensive and good quality.
-- **DANGER:** The traces must not contain sensitive data, meaning passwords and private binary data
-  (i.e. for the `DataStore` table). The sensitive data must be excluded from the traces throughout
-  its entire path from the UI to IOCTLs, in all possible forms (strings, bytes, token stream, IOCTL
-  buffer, etc.).
+- **DANGER:** The traces must not contain sensitive data, including secrets and personally identifiable
+  information.
+  - Examples: passwords, private keys, symmetric keys, serial numbers
+  - Sensitive data can be in many forms: strings, bytes, token streams, IOCTL buffers, etc.
+  - The sensitive data must be excluded throughout the whole stack, from the UI to the IOCTLs
+  - Sensitive data should be checked by the leak detector in `sed_telemetry`
+    - Create a constant in the `sed_virtual_device`'s `credentials.rs`.
+    - Add the constant to `all_secrets`.
+    - Use the constant throughout automated tests.
+    - The leak detector watches the tests' traces for anything in `all_secrets` and reports leaks.
+  - Hide sensitive data by excluding it from `#[instrument]` and `event!` macros of `tracing`.
+    For partially sensitive structures, override their `Debug` implementation.
 
 ## Domain knowledge
 

@@ -7,10 +7,11 @@ edition = "2024"
 workspace = true
 
 [features]
-test-utils = []
+test-utils = ["dep:sed_telemetry_macros", "dep:sed_virtual_device"]
 
 [dependencies]
-sed_telemetry_macros.workspace = true
+sed_telemetry_macros = { workspace = true, optional = true }
+sed_virtual_device = { workspace = true, optional = true }
 tracing.workspace = true
 opentelemetry.workspace = true
 opentelemetry_sdk.workspace = true
@@ -32,3 +33,6 @@ rustix = { workspace = true, features = ["system"] }
 [dev-dependencies]
 googletest.workspace = true
 rstest.workspace = true
+sed_packet.workspace = true
+sorbit.workspace = true
+sed_telemetry_macros.workspace = true

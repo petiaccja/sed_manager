@@ -9,13 +9,13 @@ use sed_manager_gui::application::setup_session_commands::{
 };
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
-use sed_virtual_device::PSID_PASSWORD;
+use sed_virtual_device::credentials::*;
 use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
 use crate::shared_steps::{
-    TOO_LONG_PASSWORD, activate_locking, revert_admin_sp, revert_locking_sp, scan_devices, select_activity,
-    select_virtual_device, take_ownership,
+    activate_locking, revert_admin_sp, revert_locking_sp, scan_devices, select_activity, select_virtual_device,
+    take_ownership,
 };
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
@@ -66,7 +66,7 @@ fn activate_locking_wrong_password(#[case] ssc: Ssc) {
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
-        activate_locking_rejected(ui, "wrong-password").await;
+        activate_locking_rejected(ui, str::from_utf8(&WRONG_PASSWORD).unwrap()).await;
 
         // The locking SP is still inactive, so it can be activated.
         activate_locking(ui).await;
@@ -88,7 +88,7 @@ fn revert_wrong_password(#[case] ssc: Ssc, #[case] scope: &'static str) {
         take_ownership(ui).await;
         activate_locking(ui).await;
 
-        submit_revert(ui, scope, None, "wrong-password").await;
+        submit_revert(ui, scope, None, str::from_utf8(&WRONG_PASSWORD).unwrap()).await;
         ui.check_appearance_toast(REVERT_DEVICE_FAIL).await.unwrap();
         ui.check_disappearance("confirm-popup-submit").await.unwrap();
 

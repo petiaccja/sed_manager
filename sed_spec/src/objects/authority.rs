@@ -11,7 +11,7 @@ use crate::types::{AuthMethod, Date, HashProtocol, LogSelect, MessagingType};
 use crate::uid_registry::core::shared::table_id;
 use crate::uid_registry::{common, core, enterprise, psid};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
+#[derive(Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(default))]
 #[object(table=table_id::AUTHORITY)]
 pub struct Authority {

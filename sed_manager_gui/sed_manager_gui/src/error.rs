@@ -4,7 +4,6 @@
 //L-----------------------------------------------------------------------------
 
 use std::io;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use sed_manager::Error as SedError;
@@ -27,9 +26,10 @@ pub enum Error {
 
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum FileError {
-    #[error("{file}: {cause}")]
+    // The errors get into the logs, but the path must not, as it may contain
+    // the name of the user.
+    #[error("Could not access the file: {cause}")]
     Io {
-        file: PathBuf,
         #[source]
         cause: Arc<io::Error>,
     },

@@ -15,13 +15,11 @@ use sed_manager_gui::application::locking_session_commands::{
 };
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
+use sed_virtual_device::credentials::*;
 use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
-use crate::shared_steps::{
-    TEST_PASSWORD, TOO_LONG_PASSWORD, USER1_PASSWORD, activate_locking, login_as, logout, scan_devices,
-    select_virtual_device, take_ownership,
-};
+use crate::shared_steps::{activate_locking, login_as, logout, scan_devices, select_virtual_device, take_ownership};
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
@@ -44,10 +42,10 @@ fn login_wrong_password(#[case] ssc: Ssc) {
         take_ownership(ui).await;
         activate_locking(ui).await;
 
-        login_as(ui, "Admin1", "wrong-password", false).await;
+        login_as(ui, "Admin1", str::from_utf8(&WRONG_PASSWORD).unwrap(), false).await;
 
         // The failed attempt must not prevent logging in with the right password.
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
         logout(ui).await;
 
         app.close().await;
@@ -69,7 +67,7 @@ fn set_locking_range_parameters(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         set_locking_range_parameters_(
             ui,
@@ -78,6 +76,7 @@ fn set_locking_range_parameters(#[case] ssc: Ssc) {
             Some(true),
             Some(true),
             Some(true),
+            Some(COMMON_NAME_ALICE_RANGE),
             Some("1001"),
             Some("2003"),
         )
@@ -92,6 +91,7 @@ fn set_locking_range_parameters(#[case] ssc: Ssc) {
             Some(true),
             Some(true),
             Some(true),
+            Some(COMMON_NAME_ALICE_RANGE),
             Some("500 KiB"),
             Some("1000 KiB"),
         )
@@ -100,7 +100,7 @@ fn set_locking_range_parameters(#[case] ssc: Ssc) {
         // Log out and back in, so that the locking ranges are read from the
         // device in a fresh session.
         logout(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         check_locking_range_parameters(
             ui,
@@ -109,6 +109,7 @@ fn set_locking_range_parameters(#[case] ssc: Ssc) {
             Some(true),
             Some(true),
             Some(true),
+            Some(COMMON_NAME_ALICE_RANGE),
             Some("500 KiB"),
             Some("1000 KiB"),
         )
@@ -131,9 +132,9 @@ fn set_locking_range_parameters_invalid(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
-        set_locking_range_parameters_(ui, 1, None, None, None, None, Some("200 KiB"), Some("100 KiB")).await;
+        set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("200 KiB"), Some("100 KiB")).await;
         commit_locking_ranges(ui, false).await;
 
         // The commit button should stay enabled.
@@ -141,7 +142,7 @@ fn set_locking_range_parameters_invalid(#[case] ssc: Ssc) {
             .await
             .unwrap();
 
-        check_locking_range_parameters(ui, 1, None, None, None, None, Some("200 KiB"), Some("100 KiB")).await;
+        check_locking_range_parameters(ui, 1, None, None, None, None, None, Some("200 KiB"), Some("100 KiB")).await;
         logout(ui).await;
 
         app.close().await;
@@ -159,11 +160,11 @@ fn overlapping_locking_ranges(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // The ranges are [1000, 2000) and [1536, 2560) in LBAs.
-        set_locking_range_parameters_(ui, 1, None, None, None, None, Some("1000"), Some("2000")).await;
-        set_locking_range_parameters_(ui, 2, None, None, None, None, Some("1536"), Some("2560")).await;
+        set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("1000"), Some("2000")).await;
+        set_locking_range_parameters_(ui, 2, None, None, None, None, None, Some("1536"), Some("2560")).await;
         commit_locking_ranges(ui, false).await;
 
         // The user's edits are kept so that they can be corrected, so the
@@ -172,8 +173,8 @@ fn overlapping_locking_ranges(#[case] ssc: Ssc) {
             .await
             .unwrap();
 
-        check_locking_range_parameters(ui, 1, None, None, None, None, Some("500 KiB"), Some("1000 KiB")).await;
-        check_locking_range_parameters(ui, 2, None, None, None, None, Some("768 KiB"), Some("1.25 MiB")).await;
+        check_locking_range_parameters(ui, 1, None, None, None, None, None, Some("500 KiB"), Some("1000 KiB")).await;
+        check_locking_range_parameters(ui, 2, None, None, None, None, None, Some("768 KiB"), Some("1.25 MiB")).await;
         logout(ui).await;
 
         app.close().await;
@@ -191,20 +192,20 @@ fn locking_range_beyond_capacity(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // The virtual device has 4 TiB of capacity, so the end is clamped to
         // that as soon as it's entered.
-        set_locking_range_parameters_(ui, 1, None, None, None, None, Some("1000"), Some("100 TiB")).await;
-        check_locking_range_parameters(ui, 1, None, None, None, None, Some("500 KiB"), Some("4 TiB")).await;
+        set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("1000"), Some("100 TiB")).await;
+        check_locking_range_parameters(ui, 1, None, None, None, None, None, Some("500 KiB"), Some("4 TiB")).await;
 
         commit_locking_ranges(ui, true).await;
 
         // Log out and back in, so that the locking ranges are read from the
         // device in a fresh session.
         logout(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
-        check_locking_range_parameters(ui, 1, None, None, None, None, Some("500 KiB"), Some("4 TiB")).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        check_locking_range_parameters(ui, 1, None, None, None, None, None, Some("500 KiB"), Some("4 TiB")).await;
 
         logout(ui).await;
 
@@ -223,7 +224,7 @@ fn erase_locking_range(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Erase the global range.
         erase_locking_range_(ui, 0).await;
@@ -245,9 +246,9 @@ fn erase_non_global_range(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
-        set_locking_range_parameters_(ui, 1, None, None, None, None, Some("1000"), Some("2000")).await;
+        set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("1000"), Some("2000")).await;
         commit_locking_ranges(ui, true).await;
 
         erase_locking_range_(ui, 1).await;
@@ -273,27 +274,27 @@ fn set_authority_parameters(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab.
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        open_authorities_tab(ui).await;
 
         // User1 is disabled by default, and there are no pending changes.
         check_authority_parameters(ui, "User1", Some(""), Some(false)).await;
         assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
 
-        set_authority_parameters_(ui, "User1", Some("Alice"), Some(true)).await;
+        set_authority_parameters_(ui, "User1", Some(COMMON_NAME_ALICE), Some(true)).await;
         commit_authorities(ui, true).await;
 
         // Check if the parameters of the authorities are as we set them after they were reloaded.
-        check_authority_parameters(ui, "User1", Some("Alice"), Some(true)).await;
+        check_authority_parameters(ui, "User1", Some(COMMON_NAME_ALICE), Some(true)).await;
 
         // Log out and back in, so that the authorities are read from the
         // device in a fresh session.
         logout(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
-        check_authority_parameters(ui, "User1", Some("Alice"), Some(true)).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        open_authorities_tab(ui).await;
+        check_authority_parameters(ui, "User1", Some(COMMON_NAME_ALICE), Some(true)).await;
 
         logout(ui).await;
 
@@ -312,10 +313,10 @@ fn discard_authority_parameters(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab.
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        open_authorities_tab(ui).await;
 
         // User1 is disabled by default, and there are no pending changes.
         check_authority_parameters(ui, "User1", Some(""), Some(false)).await;
@@ -346,17 +347,17 @@ fn change_password(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
-        change_authority_password(ui, "Admin1", USER1_PASSWORD, true).await;
+        open_authorities_tab(ui).await;
+        change_authority_password(ui, "Admin1", str::from_utf8(&SECOND_PASSWORD).unwrap(), true).await;
 
         logout(ui).await;
 
         // Logging in as "Admin1" with the new password confirms that the
         // password change went through.
-        login_as(ui, "Admin1", USER1_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&SECOND_PASSWORD).unwrap(), true).await;
         logout(ui).await;
 
         app.close().await;
@@ -374,16 +375,16 @@ fn change_password_too_long(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        open_authorities_tab(ui).await;
         change_authority_password(ui, "Admin1", TOO_LONG_PASSWORD, false).await;
 
         logout(ui).await;
 
         // The password must not have changed.
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
         logout(ui).await;
 
         app.close().await;
@@ -401,17 +402,17 @@ fn login_as_user1(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Enable "User1" and give it a password.
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        open_authorities_tab(ui).await;
         set_authority_parameters_(ui, "User1", None, Some(true)).await;
         commit_authorities(ui, true).await;
-        change_authority_password(ui, "User1", USER1_PASSWORD, true).await;
+        change_authority_password(ui, "User1", str::from_utf8(&SECOND_PASSWORD).unwrap(), true).await;
 
         logout(ui).await;
 
-        login_as(ui, "User1", USER1_PASSWORD, true).await;
+        login_as(ui, "User1", str::from_utf8(&SECOND_PASSWORD).unwrap(), true).await;
         logout(ui).await;
 
         app.close().await;
@@ -429,10 +430,10 @@ fn uncommitted_authority_not_in_login(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Enable "User1", but don't commit it.
-        ui.single_click_by_label("Authorities", Left).await.unwrap();
+        open_authorities_tab(ui).await;
         set_authority_parameters_(ui, "User1", None, Some(true)).await;
         logout(ui).await;
 
@@ -462,7 +463,7 @@ fn configure_mbr_control(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
         check_mbr_switch(ui, "mbr-enabled", false).await;
@@ -481,7 +482,7 @@ fn configure_mbr_control(#[case] ssc: Ssc) {
         // Log out and back in, so that the MBR status is read from the device
         // in a fresh session.
         logout(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
         open_mbr_tab(ui).await;
         check_mbr_switch(ui, "mbr-enabled", true).await;
         check_mbr_switch(ui, "mbr-done", true).await;
@@ -502,7 +503,7 @@ fn mbr_not_supported(#[case] ssc: Ssc) {
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
-        login_as(ui, "BandMaster0", TEST_PASSWORD, true).await;
+        login_as(ui, "BandMaster0", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // The MBR status is loaded right after the locking ranges in the same
         // queue, so the session can only become idle after the MBR status is
@@ -544,7 +545,7 @@ fn upload_mbr(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
         enter_mbr_image_path(ui, &image_path).await;
@@ -574,7 +575,7 @@ fn upload_mbr_empty_image(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
         enter_mbr_image_path(ui, &image_path).await;
@@ -592,8 +593,8 @@ fn upload_mbr_empty_image(#[case] ssc: Ssc) {
 #[rstest]
 #[case::opal_2(Ssc::OpalV2)]
 fn upload_mbr_missing_file(#[case] ssc: Ssc) {
-    let dir = tempfile::tempdir().unwrap();
-    let image_path = dir.path().join("missing.img").to_str().unwrap().to_owned();
+    let dir = tempfile::Builder::new().prefix(FILE_PATH_MARKER).tempdir().unwrap();
+    let image_path = dir.path().join(format!("{FILE_PATH_MARKER}_missing.img")).to_str().unwrap().to_owned();
 
     run_test(move || async move {
         let app = TestApplication::new();
@@ -603,7 +604,7 @@ fn upload_mbr_missing_file(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
         enter_mbr_image_path(ui, &image_path).await;
@@ -623,7 +624,7 @@ fn upload_mbr_missing_file(#[case] ssc: Ssc) {
 fn upload_mbr_too_big(#[case] ssc: Ssc) {
     // The file is sparse, so it takes no space on the disk. The size is checked
     // before reading anything from the file.
-    let image_file = tempfile::NamedTempFile::new().unwrap();
+    let image_file = tempfile::Builder::new().prefix(FILE_PATH_MARKER).tempfile().unwrap();
     image_file.as_file().set_len(MBR_SIZE + 1).unwrap();
     let image_path = image_file.path().to_str().unwrap().to_owned();
 
@@ -635,7 +636,7 @@ fn upload_mbr_too_big(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
         enter_mbr_image_path(ui, &image_path).await;
@@ -654,8 +655,8 @@ fn upload_mbr_too_big(#[case] ssc: Ssc) {
 #[rstest]
 #[case::opal_2(Ssc::OpalV2)]
 fn cancel_mbr_upload(#[case] ssc: Ssc) {
-    let dir = tempfile::tempdir().unwrap();
-    let fifo_path = dir.path().join("image.fifo");
+    let dir = tempfile::Builder::new().prefix(FILE_PATH_MARKER).tempdir().unwrap();
+    let fifo_path = dir.path().join(format!("{FILE_PATH_MARKER}_image.fifo"));
     rustix::fs::mknodat(
         rustix::fs::CWD,
         &fifo_path,
@@ -676,7 +677,7 @@ fn cancel_mbr_upload(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        login_as(ui, "Admin1", TEST_PASSWORD, true).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
         enter_mbr_image_path(ui, &fifo_path).await;
@@ -747,6 +748,7 @@ async fn set_locking_range_parameters_(
     write_lock_enabled: Option<bool>,
     read_locked: Option<bool>,
     write_locked: Option<bool>,
+    common_name: Option<&str>,
     start: Option<&str>,
     end: Option<&str>,
 ) {
@@ -762,6 +764,7 @@ async fn set_locking_range_parameters_(
     }
 
     let textboxes = [
+        common_name.map(|value| (format!("locking-range-common-name-{range_idx}"), value)),
         start.map(|value| (format!("locking-range-start-{range_idx}"), value)),
         end.map(|value| (format!("locking-range-end-{range_idx}"), value)),
     ];
@@ -778,6 +781,7 @@ async fn check_locking_range_parameters(
     write_lock_enabled: Option<bool>,
     read_locked: Option<bool>,
     write_locked: Option<bool>,
+    common_name: Option<&str>,
     start: Option<&str>,
     end: Option<&str>,
 ) {
@@ -793,6 +797,7 @@ async fn check_locking_range_parameters(
     }
 
     let textboxes = [
+        common_name.map(|value| (format!("locking-range-common-name-{range_idx}"), value)),
         start.map(|value| (format!("locking-range-start-{range_idx}"), value)),
         end.map(|value| (format!("locking-range-end-{range_idx}"), value)),
     ];
@@ -900,13 +905,26 @@ fn spawn_fifo_writer(path: &str) -> std::sync::mpsc::Sender<Vec<u8>> {
 }
 
 /// Writes the data into a new temporary file. The file is deleted when the returned handle is
-/// dropped, so it must be kept alive until the test is done with the returned path.
+/// dropped, so it must be kept alive until the test is done with the returned path. The path
+/// contains [`FILE_PATH_MARKER`], so that the leak detector finds it in the traces.
 fn write_temp_image(data: &[u8]) -> (tempfile::NamedTempFile, String) {
-    let mut file = tempfile::NamedTempFile::new().unwrap();
+    let mut file = tempfile::Builder::new().prefix(FILE_PATH_MARKER).tempfile().unwrap();
     file.write_all(data).unwrap();
     file.flush().unwrap();
     let path = file.path().to_str().unwrap().to_owned();
     (file, path)
+}
+
+/// Switches to the "Authorities" tab after the authorities have been loaded from the device.
+///
+/// Until then, the tab shows the authorities as they were seen before logging in, when their
+/// columns are not readable, so e.g. "User1" appears to be enabled. The locking ranges are
+/// loaded after the authorities in the same queue, so once they show up and the session is
+/// idle, the authorities are up to date.
+async fn open_authorities_tab(ui: &Driver<ui::MainWindow>) {
+    ui.check_appearance("locking-range-read-lock-enabled-0").await.unwrap();
+    ui.check_enabled("logout-submit").await.unwrap();
+    ui.single_click_by_label("Authorities", Left).await.unwrap();
 }
 
 /// Switches to the "Shadow MBR" tab and waits for its controls to become usable.

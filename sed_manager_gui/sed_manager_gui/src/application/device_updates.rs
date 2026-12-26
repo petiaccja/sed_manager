@@ -30,7 +30,7 @@ pub fn set_status(mut ctx: DeviceUpdateContext<'_>, status: ui::Status) {
     ctx.device().identity.status = status;
 }
 
-#[instrument(skip(ctx))]
+#[instrument(skip(ctx, identity))]
 pub fn set_identity(mut ctx: DeviceUpdateContext<'_>, identity: ui::Identity) {
     ctx.device().identity = identity;
 }

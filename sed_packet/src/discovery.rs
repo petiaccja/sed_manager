@@ -841,12 +841,25 @@ impl_convert!(PyriteV2Descriptor, PyriteV2);
 impl_convert!(RubyDescriptor, Ruby);
 impl_convert!(KeyPerIODescriptor, KeyPerIO);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Discovery {
     pub major_version: u16,
     pub minor_version: u16,
     pub vendor_unique: [u8; 32],
     pub feature_descriptors: Vec<FeatureDescriptor>,
+}
+
+// The vendor-unique bytes are opaque and may contain identifying data (e.g. a
+// serial number), so they must not get into the logs.
+impl core::fmt::Debug for Discovery {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Discovery")
+            .field("major_version", &self.major_version)
+            .field("minor_version", &self.minor_version)
+            .field("vendor_unique", &"<REDACTED>")
+            .field("feature_descriptors", &self.feature_descriptors)
+            .finish()
+    }
 }
 
 impl Discovery {
@@ -991,6 +1004,17 @@ mod tests {
     use sorbit::ser_de::{FromBytes, ToBytes};
 
     use super::*;
+
+    #[test]
+    fn debug_redacts_vendor_unique() {
+        let discovery = Discovery { vendor_unique: [b'S'; 32], ..Default::default() };
+        let debug = format!("{discovery:?}");
+        assert!(!debug.contains('S') && !debug.contains("83"), "{debug}");
+        assert_eq!(
+            debug,
+            "Discovery { major_version: 0, minor_version: 1, vendor_unique: \"<REDACTED>\", feature_descriptors: [] }"
+        );
+    }
 
     #[rustfmt::skip]
     const TPER_DESC_BYTES : [u8; 16] = [

@@ -15,6 +15,7 @@ use windows::Win32::System::Ioctl::{
     StorageDeviceProperty,
 };
 
+use crate::shared::redact::redact_serial_number;
 use crate::windows::ioctl_device::IoctlDevice;
 use crate::{Error, Interface, StorageDevice};
 
@@ -103,13 +104,25 @@ impl StorageDevice for GenericDevice {
     }
 }
 
-#[derive(Debug)]
 pub struct DeviceDesc {
     pub interface: Interface,
     pub model_number: Option<String>,
     pub serial_number: Option<String>,
     pub firmware_revision: Option<String>,
     pub is_removable: bool,
+}
+
+// The serial number must not get into the logs, see `redact_serial_number`.
+impl core::fmt::Debug for DeviceDesc {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("DeviceDesc")
+            .field("interface", &self.interface)
+            .field("model_number", &self.model_number)
+            .field("serial_number", &self.serial_number.as_deref().map(redact_serial_number))
+            .field("firmware_revision", &self.firmware_revision)
+            .field("is_removable", &self.is_removable)
+            .finish()
+    }
 }
 
 #[derive(Debug)]
@@ -219,5 +232,24 @@ mod ioctl {
         };
         let is_removable = descriptor.RemovableMedia;
         DeviceDesc { interface, model_number, serial_number, firmware_revision, is_removable }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn device_desc_debug_redacts_serial_number() {
+        let desc = DeviceDesc {
+            interface: Interface::USB,
+            model_number: Some("Model".into()),
+            serial_number: Some("QWXHP3G5ZUP6".into()),
+            firmware_revision: None,
+            is_removable: true,
+        };
+        let expected = "DeviceDesc { interface: USB, model_number: Some(\"Model\"), serial_number: Some(\"QW...\"), \
+            firmware_revision: None, is_removable: true }";
+        assert_eq!(format!("{desc:?}"), expected);
     }
 }

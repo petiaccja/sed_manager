@@ -115,7 +115,10 @@ impl Session {
                 ExtractResult::Ok { value, .. } => self.call(tper, value),
                 ExtractResult::EndOfSession => self.close().map(|packet| (packet, vec![])),
                 ExtractResult::NeedMoreTokens => None,
-                ExtractResult::InvalidTokens(_) => self.abort().map(|packet| (packet, vec![])),
+                ExtractResult::InvalidTokens(err) => {
+                    tracing::error!(%err, "invalid tokens");
+                    self.abort().map(|packet| (packet, vec![]))
+                }
             })
             .collect()
     }
@@ -151,7 +154,6 @@ impl Session {
                 SetSecurityProvider(p) => make_result(self.set_obj_opt(tper, invoking_id, p, Sp::sp_mut)),
                 SetTableDesc(p) => make_result(self.set_obj(tper, invoking_id, p, Sp::table_mut)),
             };
-            tracing::debug!(method_result = ?result_tokens, "response");
 
             if result_tokens.len() > max_method_len {
                 result_tokens = MethodResult::<SetResult>(Err(MethodStatus::ResponseOverflow))

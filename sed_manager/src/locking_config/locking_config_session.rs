@@ -258,7 +258,7 @@ impl LockingConfigSession {
     ///
     /// You need to be authenticated as an authority who has the permission to
     /// change the given `authority's` password, or else this call will fail.
-    #[instrument(skip(self), err)]
+    #[instrument(skip(self, password), err)]
     pub async fn change_password(&self, authority: AuthorityRef, password: MaxBytes<32>) -> Result<(), Error> {
         use MethodStatus::{InvalidParameter, NotAuthorized};
         use common::locking::authority::USER;
