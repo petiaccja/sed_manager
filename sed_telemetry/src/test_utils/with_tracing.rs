@@ -35,7 +35,11 @@ impl Drop for LeakReporter {
         let leak_rx = self.leak_rx.lock().unwrap_or_else(PoisonError::into_inner);
         let leak_report = create_leak_report(leak_rx.try_iter());
         if let Some(leak_report) = leak_report {
-            panic!("{leak_report}");
+            if std::thread::panicking() {
+                eprintln!("{leak_report}");
+            } else {
+                panic!("{leak_report}");
+            }
         }
     }
 }
