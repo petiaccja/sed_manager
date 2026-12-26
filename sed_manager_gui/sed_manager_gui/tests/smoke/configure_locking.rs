@@ -76,6 +76,7 @@ fn set_locking_range_parameters(#[case] ssc: Ssc) {
             Some(true),
             Some(true),
             Some(true),
+            Some(COMMON_NAME_ALICE_RANGE),
             Some("1001"),
             Some("2003"),
         )
@@ -90,6 +91,7 @@ fn set_locking_range_parameters(#[case] ssc: Ssc) {
             Some(true),
             Some(true),
             Some(true),
+            Some(COMMON_NAME_ALICE_RANGE),
             Some("500 KiB"),
             Some("1000 KiB"),
         )
@@ -107,6 +109,7 @@ fn set_locking_range_parameters(#[case] ssc: Ssc) {
             Some(true),
             Some(true),
             Some(true),
+            Some(COMMON_NAME_ALICE_RANGE),
             Some("500 KiB"),
             Some("1000 KiB"),
         )
@@ -131,7 +134,7 @@ fn set_locking_range_parameters_invalid(#[case] ssc: Ssc) {
         activate_locking(ui).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
-        set_locking_range_parameters_(ui, 1, None, None, None, None, Some("200 KiB"), Some("100 KiB")).await;
+        set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("200 KiB"), Some("100 KiB")).await;
         commit_locking_ranges(ui, false).await;
 
         // The commit button should stay enabled.
@@ -139,7 +142,7 @@ fn set_locking_range_parameters_invalid(#[case] ssc: Ssc) {
             .await
             .unwrap();
 
-        check_locking_range_parameters(ui, 1, None, None, None, None, Some("200 KiB"), Some("100 KiB")).await;
+        check_locking_range_parameters(ui, 1, None, None, None, None, None, Some("200 KiB"), Some("100 KiB")).await;
         logout(ui).await;
 
         app.close().await;
@@ -160,8 +163,8 @@ fn overlapping_locking_ranges(#[case] ssc: Ssc) {
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // The ranges are [1000, 2000) and [1536, 2560) in LBAs.
-        set_locking_range_parameters_(ui, 1, None, None, None, None, Some("1000"), Some("2000")).await;
-        set_locking_range_parameters_(ui, 2, None, None, None, None, Some("1536"), Some("2560")).await;
+        set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("1000"), Some("2000")).await;
+        set_locking_range_parameters_(ui, 2, None, None, None, None, None, Some("1536"), Some("2560")).await;
         commit_locking_ranges(ui, false).await;
 
         // The user's edits are kept so that they can be corrected, so the
@@ -170,8 +173,8 @@ fn overlapping_locking_ranges(#[case] ssc: Ssc) {
             .await
             .unwrap();
 
-        check_locking_range_parameters(ui, 1, None, None, None, None, Some("500 KiB"), Some("1000 KiB")).await;
-        check_locking_range_parameters(ui, 2, None, None, None, None, Some("768 KiB"), Some("1.25 MiB")).await;
+        check_locking_range_parameters(ui, 1, None, None, None, None, None, Some("500 KiB"), Some("1000 KiB")).await;
+        check_locking_range_parameters(ui, 2, None, None, None, None, None, Some("768 KiB"), Some("1.25 MiB")).await;
         logout(ui).await;
 
         app.close().await;
@@ -193,8 +196,8 @@ fn locking_range_beyond_capacity(#[case] ssc: Ssc) {
 
         // The virtual device has 4 TiB of capacity, so the end is clamped to
         // that as soon as it's entered.
-        set_locking_range_parameters_(ui, 1, None, None, None, None, Some("1000"), Some("100 TiB")).await;
-        check_locking_range_parameters(ui, 1, None, None, None, None, Some("500 KiB"), Some("4 TiB")).await;
+        set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("1000"), Some("100 TiB")).await;
+        check_locking_range_parameters(ui, 1, None, None, None, None, None, Some("500 KiB"), Some("4 TiB")).await;
 
         commit_locking_ranges(ui, true).await;
 
@@ -202,7 +205,7 @@ fn locking_range_beyond_capacity(#[case] ssc: Ssc) {
         // device in a fresh session.
         logout(ui).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
-        check_locking_range_parameters(ui, 1, None, None, None, None, Some("500 KiB"), Some("4 TiB")).await;
+        check_locking_range_parameters(ui, 1, None, None, None, None, None, Some("500 KiB"), Some("4 TiB")).await;
 
         logout(ui).await;
 
@@ -245,7 +248,7 @@ fn erase_non_global_range(#[case] ssc: Ssc) {
         activate_locking(ui).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
-        set_locking_range_parameters_(ui, 1, None, None, None, None, Some("1000"), Some("2000")).await;
+        set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("1000"), Some("2000")).await;
         commit_locking_ranges(ui, true).await;
 
         erase_locking_range_(ui, 1).await;
@@ -745,6 +748,7 @@ async fn set_locking_range_parameters_(
     write_lock_enabled: Option<bool>,
     read_locked: Option<bool>,
     write_locked: Option<bool>,
+    common_name: Option<&str>,
     start: Option<&str>,
     end: Option<&str>,
 ) {
@@ -760,6 +764,7 @@ async fn set_locking_range_parameters_(
     }
 
     let textboxes = [
+        common_name.map(|value| (format!("locking-range-common-name-{range_idx}"), value)),
         start.map(|value| (format!("locking-range-start-{range_idx}"), value)),
         end.map(|value| (format!("locking-range-end-{range_idx}"), value)),
     ];
@@ -776,6 +781,7 @@ async fn check_locking_range_parameters(
     write_lock_enabled: Option<bool>,
     read_locked: Option<bool>,
     write_locked: Option<bool>,
+    common_name: Option<&str>,
     start: Option<&str>,
     end: Option<&str>,
 ) {
@@ -791,6 +797,7 @@ async fn check_locking_range_parameters(
     }
 
     let textboxes = [
+        common_name.map(|value| (format!("locking-range-common-name-{range_idx}"), value)),
         start.map(|value| (format!("locking-range-start-{range_idx}"), value)),
         end.map(|value| (format!("locking-range-end-{range_idx}"), value)),
     ];

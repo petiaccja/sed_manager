@@ -30,6 +30,7 @@ use sed_spec::uid_registry::common::admin::c_pin;
 use sed_spec::uid_registry::{common, kpio};
 use sorbit::ser_de::ToBytes;
 
+use crate::credentials::DISCOVERY_VENDOR_UNIQUE;
 use crate::device::{BASE_COM_ID, NUM_COM_IDS};
 use crate::internal_error::Expect;
 use crate::tper::preconfig::resolve_paths;
@@ -132,7 +133,11 @@ impl Tper {
             self.block_sid_authentication_desc(),
         ];
         let locking = self.locking_feature_desc();
-        Discovery { feature_descriptors: fixed.into_iter().chain(locking).collect(), ..Default::default() }
+        Discovery {
+            vendor_unique: DISCOVERY_VENDOR_UNIQUE,
+            feature_descriptors: fixed.into_iter().chain(locking).collect(),
+            ..Default::default()
+        }
     }
 
     pub fn pop_discovery(&self, capabilities: &Properties) -> Vec<u8> {

@@ -39,6 +39,14 @@ pub const SERIAL_NUMBER: &str = "QWXHP3G5ZUP6";
 /// the secret leak detector.
 pub const COMMON_NAME_ALICE: &str = "Alice Althea Adams Adison";
 
+/// A unique name for a locking range that can be used for the `CommonName` field of
+/// the `Locking` table and identified by the secret leak detector.
+pub const COMMON_NAME_ALICE_RANGE: &str = "Alice's locking range q7v3";
+
+/// The vendor-unique bytes of the Level 0 discovery header of the virtual devices. Vendors
+/// may put identifying data (e.g. a serial number) there, so it must not appear in the logs.
+pub const DISCOVERY_VENDOR_UNIQUE: [u8; 32] = *b"kestrel-plinth-azure-moxie-4417!";
+
 /// A unique string that can be used in temporary files where the file path is
 /// sensitive information. This way secret leaks can be detected.
 pub const FILE_PATH_MARKER: &str = "c5m1tcwyx04v";
@@ -48,7 +56,7 @@ pub const FILE_PATH_MARKER: &str = "c5m1tcwyx04v";
 pub const BYTE_TABLE_SECRET: &[u8] = b"ckB*muZBPH6%+g+Rd8Zv%]A6";
 
 /// All secrets defined in this module as bytes. Can be used for secret leak detection.
-pub fn all_secrets() -> [Vec<u8>; 12] {
+pub fn all_secrets() -> [Vec<u8>; 14] {
     [
         MSID_PASSWORD.to_vec(),
         PSID_PASSWORD.to_vec(),
@@ -60,6 +68,8 @@ pub fn all_secrets() -> [Vec<u8>; 12] {
         INITIAL_USER_PASSWORD.to_vec(),
         SERIAL_NUMBER.as_bytes().to_vec(),
         COMMON_NAME_ALICE.as_bytes().to_vec(),
+        COMMON_NAME_ALICE_RANGE.as_bytes().to_vec(),
+        DISCOVERY_VENDOR_UNIQUE.to_vec(),
         FILE_PATH_MARKER.as_bytes().to_vec(),
         BYTE_TABLE_SECRET.to_vec(),
     ]
