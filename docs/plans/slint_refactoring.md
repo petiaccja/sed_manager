@@ -1,6 +1,6 @@
 # Slint refactoring plan
 
-Status: awaiting final review. No steps have been started.
+Status: ready for execution.
 
 ## Goals
 
