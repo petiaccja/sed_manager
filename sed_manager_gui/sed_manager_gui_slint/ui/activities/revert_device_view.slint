@@ -9,7 +9,7 @@ import {
     RevertScope,
     RevertAuthority,
     CommandStatus,
-    DeviceFeatures,
+    FeatureSupport,
 } from "@model";
 
 global RevertScopeLib {
@@ -33,16 +33,16 @@ global RevertAuthorityLib {
 }
 
 export component RevertDeviceView {
-    in property <DeviceFeatures> features;
+    in property <FeatureSupport> feature-support;
     in property <CommandStatus> command-status;
 
     callback revert-device(scope: RevertScope, authority: RevertAuthority, password: string);
 
     private property <[RevertScope]> no-revert-scopes: [];
     private property <[RevertScope]> revert-scopes: {
-        if features.revert-by-sid-supported {
+        if feature-support.revert-by-sid-supported {
             [secondary, everything]
-        } else if features.psid-supported {
+        } else if feature-support.psid-supported {
             [everything]
         } else {
             no-revert-scopes
@@ -50,11 +50,11 @@ export component RevertDeviceView {
     };
     private property <[RevertAuthority]> no-revert-authorities: [];
     private property <[RevertAuthority]> revert-authorities: {
-        if revert-scope == everything && features.psid-supported && features.revert-by-sid-supported {
+        if revert-scope == everything && feature-support.psid-supported && feature-support.revert-by-sid-supported {
             [sid, psid]
-        } else if revert-scope == everything && features.psid-supported {
+        } else if revert-scope == everything && feature-support.psid-supported {
             [psid]
-        } else if features.revert-by-sid-supported {
+        } else if feature-support.revert-by-sid-supported {
             [sid]
         } else {
             no-revert-authorities
@@ -77,11 +77,11 @@ export component RevertDeviceView {
                 if revert-scopes.length == 0 {
                     ["Not supported"]
                 } else if revert-scopes.length == 1 {
-                    [RevertScopeLib.to-string(revert-scopes[0], features.secondary-sp-name)]
+                    [RevertScopeLib.to-string(revert-scopes[0], feature-support.secondary-sp-name)]
                 } else {
                     [
-                        RevertScopeLib.to-string(revert-scopes[0], features.secondary-sp-name),
-                        RevertScopeLib.to-string(revert-scopes[1], features.secondary-sp-name)
+                        RevertScopeLib.to-string(revert-scopes[0], feature-support.secondary-sp-name),
+                        RevertScopeLib.to-string(revert-scopes[1], feature-support.secondary-sp-name)
                     ]
                 }
             };
@@ -125,7 +125,7 @@ export component RevertDeviceView {
             y: -root.absolute-position.y;
             width: MainWindowGeometry.width;
             height: MainWindowGeometry.height;
-            title: revert-scope == secondary ? @tr("Revert {} configuration?", features.secondary-sp-name) : @tr("Revert everything?");
+            title: revert-scope == secondary ? @tr("Revert {} configuration?", feature-support.secondary-sp-name) : @tr("Revert everything?");
             message: "Your configuration will be lost. If your drive is currently encrypted, your data will be crypto-shredded and cannot be restored in any way.";
 
             confirmed => {

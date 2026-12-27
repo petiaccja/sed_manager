@@ -4,7 +4,7 @@
 //L-----------------------------------------------------------------------------
 
 import { Logo } from "@theme";
-import { Device, Outcome, TestData } from "@model";
+import { Device, Outcome, PreviewData } from "@model";
 import { Palette, Spinner, StyleMetrics } from "std-widgets.slint";
 import { DeviceSideBar } from "device_side_bar.slint";
 import { DeviceSwitchView } from "device_switch_view.slint";
@@ -26,7 +26,7 @@ export component MainWindow inherits Window {
     preferred-width: 1154px;
     preferred-height: 720px;
 
-    in-out property <[Device]> devices: TestData.devices;
+    in-out property <[Device]> devices: PreviewData.devices;
     in property <Outcome> scan-outcome: Outcome.success;
     in property <bool> is-quitting: false;
 

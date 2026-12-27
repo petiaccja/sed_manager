@@ -8,27 +8,27 @@ import {
     Geometry,
     Alignment,
     Discovery,
-    StackStatus,
+    StackState,
     SecurityProvider,
 } from "device.slint";
 import { Outcome } from "status.slint";
 
-export global TestData {
+export global PreviewData {
     private property <Geometry> geometry: {
-        logical_sector_size: 512,
-        logical_sector_count: { value: 1000ms },
+        logical-sector-size: 512,
+        logical-sector-count: { value: 1000ms },
     };
 
     private property <Alignment> alignment: {
-        alignment_required: true,
-        alignment_granularity: { value: 8ms },
-        lowest_aligned_lba: { value: 0ms },
+        alignment-required: true,
+        alignment-granularity: { value: 8ms },
+        lowest-aligned-lba: { value: 0ms },
     };
 
     private property <Discovery> discovery-opal-1:
         {
         status: { outcome: Outcome.success },
-        common-features: [
+        common-descriptors: [
             {
                 name: "TPer",
                 properties: [
@@ -44,7 +44,7 @@ export global TestData {
                 ],
             },
         ],
-        ssc-features: [
+        ssc-descriptors: [
             {
                 name: "Opal 1.0",
                 properties: [
@@ -56,7 +56,7 @@ export global TestData {
         ],
     };
 
-    private property <StackStatus> stack-status-normal: {
+    private property <StackState> stack-state-normal: {
         com-id: {
             connected: true,
             com-id: 3072,
@@ -81,18 +81,18 @@ export global TestData {
     private property <SecurityProvider> admin-sp-opal-2: {
         uid: { value: 0ms },
         name: "Admin",
-        locking_ranges: [],
+        locking-ranges: [],
         authorities: [
             {
                 uid: { value: 0ms },
                 name: "SID",
-                common_name: "",
+                common-name: "",
                 enabled: true,
             },
             {
                 uid: { value: 0ms },
                 name: "PSID",
-                common_name: "",
+                common-name: "",
                 enabled: true,
             }
         ],
@@ -105,11 +105,11 @@ export global TestData {
     private property <SecurityProvider> locking-sp-opal-2: {
         uid: { value: 0ms },
         name: "Locking",
-        locking_ranges: [
+        locking-ranges: [
             {
                 uid: { value: 0ms },
                 name: "GlobalRange",
-                common_name: "",
+                common-name: "",
                 start: { value: 0ms },
                 end: { value: 0ms },
                 read-lock-enabled: false,
@@ -121,7 +121,7 @@ export global TestData {
             {
                 uid: { value: 0ms },
                 name: "Range1",
-                common_name: "",
+                common-name: "",
                 start: { value: 100ms },
                 end: { value: 200ms },
                 read-lock-enabled: true,
@@ -133,7 +133,7 @@ export global TestData {
             {
                 uid: { value: 0ms },
                 name: "Range2",
-                common_name: "",
+                common-name: "",
                 start: { value: 200ms },
                 end: { value: 700ms },
                 read-lock-enabled: true,
@@ -147,7 +147,7 @@ export global TestData {
             {
                 uid: { value: 0ms },
                 name: "Anybody",
-                common_name: "",
+                common-name: "",
                 enabled: true,
                 is-class: false,
                 has-password: false,
@@ -156,7 +156,7 @@ export global TestData {
             {
                 uid: { value: 0ms },
                 name: "Admins",
-                common_name: "",
+                common-name: "",
                 enabled: true,
                 is-class: true,
                 has-password: false,
@@ -165,7 +165,7 @@ export global TestData {
             {
                 uid: { value: 0ms },
                 name: "Admin1",
-                common_name: "",
+                common-name: "",
                 enabled: true,
                 is-class: false,
                 has-password: true,
@@ -174,7 +174,7 @@ export global TestData {
             {
                 uid: { value: 0ms },
                 name: "User1",
-                common_name: "",
+                common-name: "",
                 enabled: false,
                 is-class: false,
                 has-password: true,
@@ -247,11 +247,11 @@ export global TestData {
                 path: "/dev/nvme0",
                 firmware: "FIRMWARE#4543",
                 interface: "NVMe",
-                security_commands: true,
-                is_removable: false,
+                security-commands: true,
+                is-removable: false,
             },
-            features: {
-                ssc: opal-2,
+            feature-support: {
+                ssc: opal-v2,
                 secondary-sp-name: "Locking",
                 locking-supported: true,
                 kpio-supported: false,
@@ -263,15 +263,15 @@ export global TestData {
             geometry: geometry,
             alignment: alignment,
             discovery: discovery-opal-1,
-            config: { sid_msid_pin_differ: true, secondary-sp-enabled: true },
-            stack-status: stack-status-normal,
+            setup-state: { sid-msid-pin-differ: true, secondary-sp-enabled: true },
+            stack-state: stack-state-normal,
             command-status: {
                 tper-busy: false,
                 session-busy: false,
                 secondary-session-active: true,
             },
             admin-sp: admin-sp-opal-2,
-            locking-sp: locking-sp-opal-2,
+            secondary-sp: locking-sp-opal-2,
         },
         {
             identity: {
@@ -280,11 +280,11 @@ export global TestData {
                 path: "/dev/nvme8",
                 firmware: "FIRMWARE#4543",
                 interface: "NVMe",
-                security_commands: true,
-                is_removable: false,
+                security-commands: true,
+                is-removable: false,
             },
-            features: {
-                ssc: pyrite-2,
+            feature-support: {
+                ssc: pyrite-v2,
                 secondary-sp-name: "Locking",
                 locking-supported: true,
                 kpio-supported: false,
@@ -296,15 +296,15 @@ export global TestData {
             geometry: geometry,
             alignment: alignment,
             discovery: discovery-opal-1,
-            config: { sid_msid_pin_differ: true, secondary-sp-enabled: true },
-            stack-status: stack-status-normal,
+            setup-state: { sid-msid-pin-differ: true, secondary-sp-enabled: true },
+            stack-state: stack-state-normal,
             command-status: {
                 tper-busy: false,
                 session-busy: false,
                 secondary-session-active: true,
             },
             admin-sp: admin-sp-opal-2,
-            locking-sp: locking-sp-opal-2,
+            secondary-sp: locking-sp-opal-2,
         },
         {
             identity: {
@@ -313,10 +313,10 @@ export global TestData {
                 path: "/dev/nvme1",
                 firmware: "FIRMWARE#4543",
                 interface: "NVMe",
-                security_commands: true,
-                is_removable: false,
+                security-commands: true,
+                is-removable: false,
             },
-            features: {
+            feature-support: {
                 ssc: enterprise,
                 secondary-sp-name: "Locking",
                 locking-supported: true,
@@ -329,10 +329,10 @@ export global TestData {
             geometry: geometry,
             alignment: alignment,
             discovery: discovery-opal-1,
-            config: { sid_msid_pin_differ: true, secondary-sp-enabled: true },
-            stack-status: stack-status-normal,
+            setup-state: { sid-msid-pin-differ: true, secondary-sp-enabled: true },
+            stack-state: stack-state-normal,
             admin-sp: admin-sp-opal-2,
-            locking-sp: locking-sp-opal-2,
+            secondary-sp: locking-sp-opal-2,
         },
         {
             identity: {
@@ -341,10 +341,10 @@ export global TestData {
                 path: "/dev/nvme2",
                 firmware: "FIRMWARE#4543",
                 interface: "NVMe",
-                security_commands: true,
-                is_removable: false,
+                security-commands: true,
+                is-removable: false,
             },
-            features: {
+            feature-support: {
                 ssc: ruby,
                 secondary-sp-name: "Locking",
                 locking-supported: true,
@@ -357,14 +357,14 @@ export global TestData {
             geometry: geometry,
             alignment: alignment,
             discovery: discovery-opal-1,
-            config: { sid_msid_pin_differ: false, secondary-sp-enabled: false },
-            stack-status: stack-status-normal,
+            setup-state: { sid-msid-pin-differ: false, secondary-sp-enabled: false },
+            stack-state: stack-state-normal,
             command-status: {
                 tper-busy: true,
                 session-busy: true,
             },
             admin-sp: admin-sp-opal-2,
-            locking-sp: locking-sp-opal-2,
+            secondary-sp: locking-sp-opal-2,
         },
         {
             identity: {
@@ -373,8 +373,8 @@ export global TestData {
                 path: "/dev/sda/success/very/long/device/path",
                 firmware: "FIRMWARE#9912",
                 interface: "SATA",
-                security_commands: false,
-                is_removable: true,
+                security-commands: false,
+                is-removable: true,
             },
             geometry: geometry,
             discovery: {
@@ -388,8 +388,8 @@ export global TestData {
                 path: "/dev/sde",
                 firmware: "FIRMWARE#3422",
                 interface: "USB",
-                security_commands: false,
-                is_removable: true,
+                security-commands: false,
+                is-removable: true,
             },
             geometry: geometry,
             discovery: {
@@ -407,8 +407,8 @@ export global TestData {
                 path: "/dev/sdb/error/very/long/device/path",
                 firmware: "",
                 interface: "",
-                security_commands: false,
-                is_removable: false,
+                security-commands: false,
+                is-removable: false,
             },
         },
         {
@@ -419,8 +419,8 @@ export global TestData {
                 path: "/dev/sdc",
                 firmware: "",
                 interface: "",
-                security_commands: false,
-                is_removable: false,
+                security-commands: false,
+                is-removable: false,
             },
         },
     ];

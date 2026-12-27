@@ -33,16 +33,16 @@ export global ToastQueue {
 }
 
 export component ToastCard inherits Rectangle {
-    background: background_brush;
+    background: background-brush;
     border-radius: 1rem;
     border-width: 0.1rem;
-    border-color: foreground_brush.mix(Palette.background, 0.5);
+    border-color: foreground-brush.mix(Palette.background, 0.5);
 
     in property <Toast> toast;
     in property <bool> has-icon;
     in property <bool> has-close;
 
-    private property <brush> background_brush: {
+    private property <brush> background-brush: {
         if toast.level == ToastLevel.success {
             PaletteExtra.success-background
         } else if toast.level == ToastLevel.info {
@@ -53,7 +53,7 @@ export component ToastCard inherits Rectangle {
             PaletteExtra.error-background
         }
     }
-    private property <brush> foreground_brush: {
+    private property <brush> foreground-brush: {
         if toast.level == ToastLevel.success {
             PaletteExtra.success-foreground
         } else if toast.level == ToastLevel.info {
@@ -87,12 +87,12 @@ export component ToastCard inherits Rectangle {
                         Icons.error
                     }
                 };
-                colorize: foreground_brush;
+                colorize: foreground-brush;
             }
 
             if !toast.title.is-empty: Text {
                 text: toast.title;
-                color: foreground_brush;
+                color: foreground-brush;
                 font-size: 1.2rem;
                 font-weight: 400;
                 overflow: elide;

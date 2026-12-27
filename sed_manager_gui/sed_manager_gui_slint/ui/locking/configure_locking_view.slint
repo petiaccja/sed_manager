@@ -9,7 +9,7 @@ import {
     Uid,
     Alignment,
     Geometry,
-    DeviceFeatures,
+    FeatureSupport,
 } from "@model";
 import { TabWidget, StyleMetrics } from "std-widgets.slint";
 import { LockingRangesTab } from "locking_ranges.slint";
@@ -20,11 +20,11 @@ import { AccessControlTab } from "access_control.slint";
 
 
 export component ConfigureLockingView {
-    in property <DeviceFeatures> features;
+    in property <FeatureSupport> feature-support;
     in property <Geometry> geometry;
     in property <Alignment> alignment;
     in property <CommandStatus> command-status;
-    in-out property <SecurityProvider> locking-sp;
+    in-out property <SecurityProvider> secondary-sp;
 
     callback login(authority: Uid, password: string);
     callback logout();
@@ -45,7 +45,7 @@ export component ConfigureLockingView {
             LoginPanel {
                 preferred-width: 16rem;
                 command-status: command-status;
-                locking-sp: locking-sp;
+                secondary-sp: secondary-sp;
 
                 login(authority, password) => {
                     login(authority, password)
@@ -62,10 +62,10 @@ export component ConfigureLockingView {
                 padding-top: StyleMetrics.layout-spacing;
 
                 LockingRangesTab {
-                    features: features;
+                    feature-support: feature-support;
                     geometry: geometry;
                     alignment: alignment;
-                    locking-ranges <=> locking-sp.locking-ranges;
+                    locking-ranges <=> secondary-sp.locking-ranges;
                     command-status: command-status;
 
                     commit-locking-ranges => {
@@ -90,9 +90,9 @@ export component ConfigureLockingView {
                 padding-top: StyleMetrics.layout-spacing;
 
                 AuthoritiesTab {
-                    authorities <=> locking-sp.authorities;
+                    authorities <=> secondary-sp.authorities;
                     command-status: command-status;
-                    mbr: locking-sp.mbr;
+                    mbr: secondary-sp.mbr;
 
                     commit-authorities => {
                         commit-authorities()
@@ -117,7 +117,7 @@ export component ConfigureLockingView {
 
                 AccessControlTab {
                     command-status: command-status;
-                    access-control: locking-sp.access-control;
+                    access-control: secondary-sp.access-control;
 
                     commit-access-control => {
                         commit-access-control()
@@ -139,7 +139,7 @@ export component ConfigureLockingView {
                 ShadowMbrTab {
                     geometry: geometry;
                     command-status: command-status;
-                    mbr <=> locking-sp.mbr;
+                    mbr <=> secondary-sp.mbr;
 
                     commit-mbr-control() => {
                         commit-mbr-control()

@@ -13,11 +13,11 @@ impl FromBackend<Ssc> for ui::Ssc {
         match value {
             Ssc::Enterprise => ui::Ssc::Enterprise,
             Ssc::KeyPerIO => ui::Ssc::KeyPerIo,
-            Ssc::OpalV1 => ui::Ssc::Opal1,
-            Ssc::OpalV2 => ui::Ssc::Opal2,
+            Ssc::OpalV1 => ui::Ssc::OpalV1,
+            Ssc::OpalV2 => ui::Ssc::OpalV2,
             Ssc::Opalite => ui::Ssc::Opalite,
-            Ssc::PyriteV1 => ui::Ssc::Pyrite1,
-            Ssc::PyriteV2 => ui::Ssc::Pyrite2,
+            Ssc::PyriteV1 => ui::Ssc::PyriteV1,
+            Ssc::PyriteV2 => ui::Ssc::PyriteV2,
             Ssc::Ruby => ui::Ssc::Ruby,
         }
     }

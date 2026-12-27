@@ -9,7 +9,7 @@ import { Icons } from "@theme";
 
 export component LoginPanel {
     in property <CommandStatus> command-status;
-    in property <SecurityProvider> locking-sp;
+    in property <SecurityProvider> secondary-sp;
 
     callback login(authority: Uid, password: string);
 
@@ -18,12 +18,12 @@ export component LoginPanel {
         spacing: StyleMetrics.layout-spacing;
 
         Text {
-            text: "Login to the " + locking-sp.name + " SP:";
+            text: "Login to the " + secondary-sp.name + " SP:";
         }
 
         authority := ComboBox {
             accessible-id: "login-authority";
-            model: locking-sp.individual-authority-names;
+            model: secondary-sp.individual-authority-names;
         }
 
         password := LineEdit {
@@ -41,7 +41,7 @@ export component LoginPanel {
             enabled: !command-status.tper-busy && !command-status.session-busy && !command-status.secondary-session-active;
 
             clicked => {
-                login(locking-sp.individual-authority-uids[authority.current-index], password.text)
+                login(secondary-sp.individual-authority-uids[authority.current-index], password.text)
             }
         }
     }

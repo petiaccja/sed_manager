@@ -16,7 +16,7 @@ import {
     Geometry,
     Alignment,
     Uid,
-    DeviceFeatures,
+    FeatureSupport,
     SectorLib,
     LockingRangeLib,
 } from "@model";
@@ -36,7 +36,7 @@ component LockingRangeTable {
     preferred-width: table.preferred-width;
     preferred-height: table.preferred-height;
 
-    in property <DeviceFeatures> features;
+    in property <FeatureSupport> feature-support;
     in property <Geometry> geometry;
     in property <Alignment> alignment;
     in-out property <[LockingRange]> locking-ranges;
@@ -104,7 +104,7 @@ component LockingRangeTable {
                                     font-italic: LockingRangeLib.is-individual-dirty(index, locking-ranges);
                                 }
 
-                                if features.media-encryption-supported: IconButton {
+                                if feature-support.media-encryption-supported: IconButton {
                                     accessible-id: "locking-range-erase-" + index;
                                     icon-size: 1.4rem;
                                     icon: Icons.destruction;
@@ -141,7 +141,7 @@ component LockingRangeTable {
                                 accessible-id: "locking-range-start-" + index;
                                 accessible-role: text-input;
                                 accessible-value: self.text;
-                                text: SectorLib.to_string(locking-range.start, geometry);
+                                text: SectorLib.to-string(locking-range.start, geometry);
                                 color: SectorLib.is-valid(self.text, geometry) ? Palette.control-foreground : PaletteExtra.error-foreground;
                                 vertical-alignment: center;
                                 enabled: !locking-range.is-global-range;
@@ -166,7 +166,7 @@ component LockingRangeTable {
                                 accessible-id: "locking-range-end-" + index;
                                 accessible-role: text-input;
                                 accessible-value: self.text;
-                                text: !locking-range.is-global-range ? SectorLib.to_string(locking-range.end, geometry) : "∞";
+                                text: !locking-range.is-global-range ? SectorLib.to-string(locking-range.end, geometry) : "∞";
                                 color: SectorLib.is-valid(self.text, geometry) || locking-range.is-global-range ? Palette.control-foreground : PaletteExtra.error-foreground;
                                 vertical-alignment: center;
                                 enabled: !locking-range.is-global-range;
@@ -279,7 +279,7 @@ component LockingRangeStripe inherits Rectangle {
 }
 
 export component LockingRangesTab {
-    in property <DeviceFeatures> features;
+    in property <FeatureSupport> feature-support;
     in property <Geometry> geometry;
     in property <Alignment> alignment;
     in-out property <[LockingRange]> locking-ranges;
@@ -307,7 +307,7 @@ export component LockingRangesTab {
         }
 
         LockingRangeTable {
-            features: features;
+            feature-support: feature-support;
             geometry: geometry;
             alignment: alignment;
             max-height: self.preferred-height;

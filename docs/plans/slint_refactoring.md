@@ -4,7 +4,7 @@ Status: in progress:
 - Step 1: done
 - Step 2: done
 - Step 3: done
-- Step 4: pending
+- Step 4: done
 - Step 5: pending
 - Step 6: pending
 - Step 7: pending
@@ -136,6 +136,7 @@ The `lib.slint` files are recreated for each library.
 | `Ssc.opal-1`, `.opal-2`, `.pyrite-1`, `.pyrite-2`   | `.opal-v1`, `.opal-v2`, `.pyrite-v1`, `.pyrite-v2`    | Matches `sed_spec`                               |
 | `Mbr.upload-progress`, `.writing-in-progress`       | `.write-progress`, `.is-writing`                      | Uses the same verb for the same operation        |
 | `TestData`                                          | `PreviewData`                                         | Used by the preview, not by tests                |
+| `Colors`                                            | `ActivityColors`                                      | Matches the file name                            |
 
 All fields use kebab-case, e.g. `common_name` becomes `common-name`. This does not affect the generated Rust names.
 

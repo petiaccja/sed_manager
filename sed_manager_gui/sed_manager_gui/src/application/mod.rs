@@ -282,7 +282,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
                 return;
             };
             dispatcher.dispatch(COMMIT_LOCKING_RANGES_FAIL, || {
-                let (committed, desired) = convert_diff_model(device.locking_sp.locking_ranges.clone())?;
+                let (committed, desired) = convert_diff_model(device.secondary_sp.locking_ranges.clone())?;
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
                     commit_locking_ranges(ctx, committed, desired).await
                 }))
@@ -300,7 +300,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
                 return;
             };
             dispatcher.dispatch(COMMIT_AUTHORITIES_FAIL, || {
-                let (committed, desired) = convert_diff_model(device.locking_sp.authorities.clone())?;
+                let (committed, desired) = convert_diff_model(device.secondary_sp.authorities.clone())?;
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
                     commit_authorities(ctx, committed, desired).await
                 }))
@@ -333,7 +333,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
                 return;
             };
             dispatcher.dispatch(COMMIT_MBR_CONTROL_FAIL, || {
-                let mbr_control = MbrControl::from_ui(&device.locking_sp.mbr);
+                let mbr_control = MbrControl::from_ui(&device.secondary_sp.mbr);
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
                     commit_mbr_control(ctx, mbr_control).await
                 }))

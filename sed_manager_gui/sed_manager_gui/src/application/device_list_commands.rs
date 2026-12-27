@@ -19,7 +19,7 @@ use crate::application::device_updates::{
     set_geometry, set_identity, set_protocol_properties, set_security_providers, set_stack_state, set_status,
 };
 use crate::application::general_updates::{set_scan_outcome, toast_error, toast_success, toast_warning};
-use crate::application::setup_session_commands::get_features;
+use crate::application::setup_session_commands::get_feature_support;
 use crate::application::tper_commands::{discover, get_stack_state};
 use crate::command::{Command, DeviceExecutor, DeviceListContext, Update, UpdateTx};
 use crate::ui_conv::IntoUi;
@@ -154,7 +154,7 @@ async fn open_device(ctx: &mut DeviceListContext<'_>, path: PathBuf) {
                 ctx.enqueue(Command::tper(path5, async |ctx| get_stack_state(ctx, true).await))
             })
             .await;
-            ctx.update_general(move |ctx| ctx.enqueue(Command::session(path4, get_features))).await;
+            ctx.update_general(move |ctx| ctx.enqueue(Command::session(path4, get_feature_support))).await;
             ctx.update_device(&path, move |ctx| set_stack_state(ctx, com_id, com_id_ext, None)).await;
         }
         if let (Some(capabilities), Some(properties_changed)) = (capabilities, properties_changed) {

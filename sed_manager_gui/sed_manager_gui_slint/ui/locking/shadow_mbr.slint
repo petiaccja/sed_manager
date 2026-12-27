@@ -143,15 +143,15 @@ export component ShadowMbrTab {
                             accessible-id: "mbr-upload-submit";
                             width: 90px;
                             icon: use-file-picker ? Icons.file-open : Icons.upload;
-                            text: !mbr.writing-in-progress ? "Upload" : "Cancel";
+                            text: !mbr.is-writing ? "Upload" : "Cancel";
                             colorize-icon: true;
                             primary: true;
-                            enabled: (!command-status.session-busy && !command-status.tper-busy && mbr.supported) || mbr.writing-in-progress;
+                            enabled: (!command-status.session-busy && !command-status.tper-busy && mbr.supported) || mbr.is-writing;
 
                             clicked => {
-                                if !mbr.writing-in-progress && !use-file-picker {
+                                if !mbr.is-writing && !use-file-picker {
                                     write-mbr(path.text)
-                                } else if !mbr.writing-in-progress && use-file-picker {
+                                } else if !mbr.is-writing && use-file-picker {
                                     pick-and-write-mbr()
                                 } else {
                                     cancel-mbr-write()
@@ -173,7 +173,7 @@ export component ShadowMbrTab {
                 }
 
                 ProgressIndicator {
-                    progress: mbr.upload-progress;
+                    progress: mbr.write-progress;
                     height: 1rem;
                 }
             }

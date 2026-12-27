@@ -6,24 +6,24 @@
 import { ScrollView } from "std-widgets.slint";
 import { IconButton, TextPlacement } from "@widgets";
 import { Icons, PaletteExtra } from "@theme";
-import { Colors } from "activity_colors.slint";
-import { DeviceConfig, CommandStatus, DeviceFeatures } from "@model";
+import { ActivityColors } from "activity_colors.slint";
+import { SetupState, CommandStatus, FeatureSupport } from "@model";
 
 export enum DeviceActivity {
     discovery,
     take-ownership,
-    activate-locking,
+    activate-secondary-sp,
     change-password,
     configure-locking,
     revert-device,
-    stack-status,
+    stack-state,
     stack-reset,
 }
 
 
 export component DeviceActivityBar {
-    in property <DeviceFeatures> features;
-    in property <DeviceConfig> config;
+    in property <FeatureSupport> feature-support;
+    in property <SetupState> setup-state;
     in property <CommandStatus> command-status;
     out property <DeviceActivity> selected-activity: discovery;
 
@@ -31,7 +31,7 @@ export component DeviceActivityBar {
 
     callback reset-stack();
 
-    changed config => {
+    changed setup-state => {
         selected-activity = DeviceActivity.discovery;
     }
 
@@ -63,12 +63,12 @@ export component DeviceActivityBar {
                 height: 0.2rem;
             }
 
-            if !config.sid-msid-pin-differ: IconButton {
+            if !setup-state.sid-msid-pin-differ: IconButton {
                 text: "Take ownership";
                 accessible-id: "activity-take-ownership";
                 icon: Icons.take-ownership;
                 preferred-height: button-height;
-                icon-color: Colors.take-ownership;
+                icon-color: ActivityColors.take-ownership;
                 text-placement: TextPlacement.right;
                 has-background: true;
                 has-idle-background: false;
@@ -78,18 +78,18 @@ export component DeviceActivityBar {
                 }
             }
 
-            if !config.secondary-sp-enabled && features.activate-supported: IconButton {
-                text: @tr("Activate {}", features.secondary-sp-name);
+            if !setup-state.secondary-sp-enabled && feature-support.activate-supported: IconButton {
+                text: @tr("Activate {}", feature-support.secondary-sp-name);
                 accessible-id: "activity-activate";
                 icon: Icons.activate-locking;
                 preferred-height: button-height;
-                icon-color: Colors.activate-locking;
+                icon-color: ActivityColors.activate-locking;
                 text-placement: TextPlacement.right;
                 has-background: true;
                 has-idle-background: false;
-                is-selected: selected-activity == DeviceActivity.activate-locking;
+                is-selected: selected-activity == DeviceActivity.activate-secondary-sp;
                 clicked => {
-                    selected-activity = DeviceActivity.activate-locking;
+                    selected-activity = DeviceActivity.activate-secondary-sp;
                 }
             }
 
@@ -98,7 +98,7 @@ export component DeviceActivityBar {
                 accessible-id: "activity-change-password";
                 icon: Icons.change-password;
                 preferred-height: button-height;
-                icon-color: Colors.change-password;
+                icon-color: ActivityColors.change-password;
                 text-placement: TextPlacement.right;
                 has-background: true;
                 has-idle-background: false;
@@ -108,12 +108,12 @@ export component DeviceActivityBar {
                 }
             }
 
-            if config.secondary-sp-enabled && features.locking-supported: IconButton {
+            if setup-state.secondary-sp-enabled && feature-support.locking-supported: IconButton {
                 text: "Configure locking";
                 accessible-id: "activity-configure-locking";
                 icon: Icons.configure-locking;
                 preferred-height: button-height;
-                icon-color: Colors.configure-locking;
+                icon-color: ActivityColors.configure-locking;
                 text-placement: TextPlacement.right;
                 has-background: true;
                 has-idle-background: false;
@@ -127,12 +127,12 @@ export component DeviceActivityBar {
                 height: 0.2rem;
             }
 
-            if features.psid-supported || features.revert-by-sid-supported: IconButton {
+            if feature-support.psid-supported || feature-support.revert-by-sid-supported: IconButton {
                 text: "Revert device";
                 accessible-id: "activity-revert-device";
                 icon: Icons.revert-device;
                 preferred-height: button-height;
-                icon-color: Colors.revert-device;
+                icon-color: ActivityColors.revert-device;
                 text-placement: TextPlacement.right;
                 has-background: true;
                 has-idle-background: false;
@@ -151,13 +151,13 @@ export component DeviceActivityBar {
                 accessible-id: "activity-stack-status";
                 icon: Icons.com-id-status;
                 preferred-height: button-height;
-                icon-color: Colors.query-status;
+                icon-color: ActivityColors.query-status;
                 text-placement: TextPlacement.right;
                 has-background: true;
                 has-idle-background: false;
-                is-selected: selected-activity == DeviceActivity.stack-status;
+                is-selected: selected-activity == DeviceActivity.stack-state;
                 clicked => {
-                    selected-activity = DeviceActivity.stack-status;
+                    selected-activity = DeviceActivity.stack-state;
                 }
             }
 
@@ -166,7 +166,7 @@ export component DeviceActivityBar {
                 accessible-id: "activity-reset-stack";
                 icon: Icons.stack-reset;
                 preferred-height: button-height;
-                icon-color: Colors.stack-reset;
+                icon-color: ActivityColors.stack-reset;
                 text-placement: TextPlacement.right;
                 has-background: true;
                 has-idle-background: false;

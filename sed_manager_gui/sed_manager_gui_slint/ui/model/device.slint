@@ -10,32 +10,32 @@ import { Sector } from "sector.slint";
 export enum Ssc {
     none,
     enterprise,
-    opal-1,
-    opal-2,
+    opal-v1,
+    opal-v2,
     opalite,
-    pyrite-1,
-    pyrite-2,
+    pyrite-v1,
+    pyrite-v2,
     ruby,
     key-per-io,
 }
 
-export struct DiscoveryProperty {
+export struct FeatureProperty {
     name: string,
     value: string,
 }
 
-export struct DiscoveryFeature {
+export struct FeatureDescriptor {
     name: string,
-    properties: [DiscoveryProperty],
+    properties: [FeatureProperty],
 }
 
 export struct Discovery {
     status: Status,
-    common-features: [DiscoveryFeature],
-    ssc-features: [DiscoveryFeature],
+    common-descriptors: [FeatureDescriptor],
+    ssc-descriptors: [FeatureDescriptor],
 }
 
-export struct DeviceFeatures {
+export struct FeatureSupport {
     ssc: Ssc,
     secondary-sp-name: string,
     locking-supported: bool,
@@ -46,7 +46,7 @@ export struct DeviceFeatures {
     revert-by-sid-supported: bool,
 }
 
-export struct DeviceConfig {
+export struct SetupState {
     sid-msid-pin-differ: bool,
     secondary-sp-enabled: bool,
 }
@@ -63,17 +63,17 @@ export struct Identity {
 }
 
 export struct Geometry {
-    logical_sector_size: int,
-    logical_sector_count: Sector,
+    logical-sector-size: int,
+    logical-sector-count: Sector,
 }
 
 export struct Alignment {
-    alignment_required: bool,
-    alignment_granularity: Sector,
-    lowest_aligned_lba: Sector,
+    alignment-required: bool,
+    alignment-granularity: Sector,
+    lowest-aligned-lba: Sector,
 }
 
-export struct ComIdStatus {
+export struct ComIdState {
     connected: bool,
     com-id: int,
     com-id-ext: int,
@@ -89,8 +89,8 @@ export struct ProtocolProperty {
     inbound: string,
 }
 
-export struct StackStatus {
-    com-id: ComIdStatus,
+export struct StackState {
+    com-id: ComIdState,
     protocol: [ProtocolProperty],
 }
 
@@ -103,7 +103,7 @@ export struct CommandStatus {
 export struct LockingRange {
     uid: Uid,
     name: string,
-    common_name: string,
+    common-name: string,
     start: Sector,
     end: Sector,
     read-lock-enabled: bool,
@@ -136,7 +136,7 @@ export struct AccessControl {
 export struct Authority {
     uid: Uid,
     name: string,
-    common_name: string,
+    common-name: string,
     enabled: bool,
     is-class: bool,
     has-password: bool,
@@ -148,14 +148,14 @@ export struct Mbr {
     size: Sector,
     enabled: bool,
     done: bool,
-    upload-progress: float,
-    writing-in-progress: bool,
+    write-progress: float,
+    is-writing: bool,
 }
 
 export struct SecurityProvider {
     uid: Uid,
     name: string,
-    locking_ranges: [LockingRange],
+    locking-ranges: [LockingRange],
     authorities: [Authority],
     access-control: AccessControl,
     mbr: Mbr,
@@ -167,13 +167,14 @@ export struct SecurityProvider {
 
 export struct Device {
     identity: Identity,
-    features: DeviceFeatures,
+    feature-support: FeatureSupport,
     geometry: Geometry,
     alignment: Alignment,
     discovery: Discovery,
-    config: DeviceConfig,
-    stack-status: StackStatus,
+    setup-state: SetupState,
+    stack-state: StackState,
     command-status: CommandStatus,
     admin-sp: SecurityProvider,
-    locking-sp: SecurityProvider,
+    // The Locking or the Key Per I/O SP, depending on the SSC.
+    secondary-sp: SecurityProvider,
 }

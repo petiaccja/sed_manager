@@ -16,7 +16,7 @@ use slint::ToSharedString as _;
 use tracing::instrument;
 
 use crate::Error;
-use crate::application::device_updates::{set_admin_authorities, set_features, set_secondary_sp_authorities};
+use crate::application::device_updates::{set_admin_authorities, set_feature_support, set_secondary_sp_authorities};
 use crate::application::general_updates::{toast_error, toast_success};
 use crate::application::tper_commands::discover;
 use crate::command::{Command, SessionContext};
@@ -37,7 +37,7 @@ pub const REVERT_DEVICE_SUCCESS: &str = "Reverted device successfully";
 pub const REVERT_DEVICE_FAIL: &str = "Reverting device failed";
 
 #[instrument(skip(ctx))]
-pub async fn get_features(mut ctx: SessionContext<'_, Session>) {
+pub async fn get_feature_support(mut ctx: SessionContext<'_, Session>) {
     use Ssc::*;
 
     // The setup session is deliberately not acquired through the context. Some
@@ -66,7 +66,7 @@ pub async fn get_features(mut ctx: SessionContext<'_, Session>) {
         None => "None",
     };
 
-    let features = ui::DeviceFeatures {
+    let feature_support = ui::FeatureSupport {
         activate_supported: ssc.map(Ssc::activate_supported).unwrap_or(false),
         kpio_supported: ssc == Some(KeyPerIO),
         locking_supported: locking_desc.is_some(),
@@ -77,7 +77,7 @@ pub async fn get_features(mut ctx: SessionContext<'_, Session>) {
         ssc: ssc.into_ui(),
     };
 
-    ctx.update_device(move |ctx| set_features(ctx, features)).await
+    ctx.update_device(move |ctx| set_feature_support(ctx, feature_support)).await
 }
 
 #[instrument(skip(ctx, new_password))]

@@ -3,7 +3,7 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-import { Discovery, DiscoveryFeature } from "@model";
+import { Discovery, FeatureDescriptor } from "@model";
 import { ScrollView } from "std-widgets.slint";
 import { Icons, PaletteExtra } from "@theme";
 import { IslandButton, Island } from "@widgets";
@@ -11,7 +11,7 @@ import { IslandButton, Island } from "@widgets";
 component FeatureView {
     min-width: 4rem;
 
-    in property <DiscoveryFeature> feature;
+    in property <FeatureDescriptor> feature;
 
     private property <bool> collapsed;
 
@@ -108,13 +108,13 @@ export component DiscoveryView {
 
             ScrollView {
                 horizontal-scrollbar-policy: always-off;
-                preferred-height: common-features.min-height;
+                preferred-height: common-descriptors.min-height;
 
-                common-features := VerticalLayout {
+                common-descriptors := VerticalLayout {
                     alignment: start;
                     spacing: 1rem;
 
-                    for feature in discovery.common-features: FeatureView {
+                    for feature in discovery.common-descriptors: FeatureView {
                         feature: feature;
                     }
                 }
@@ -136,13 +136,13 @@ export component DiscoveryView {
 
             ScrollView {
                 horizontal-scrollbar-policy: always-off;
-                preferred-height: ssc-features.min-height;
+                preferred-height: ssc-descriptors.min-height;
 
-                ssc-features := VerticalLayout {
+                ssc-descriptors := VerticalLayout {
                     alignment: start;
                     spacing: 1rem;
 
-                    for feature in discovery.ssc-features: FeatureView {
+                    for feature in discovery.ssc-descriptors: FeatureView {
                         feature: feature;
                     }
                 }

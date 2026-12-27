@@ -13,19 +13,19 @@ global SscLib {
         if ssc == Ssc.enterprise {
             #105DC7
         }
-        else if ssc == Ssc.opal-1 {
+        else if ssc == Ssc.opal-v1 {
             #4EBEF2
         }
-        else if ssc == Ssc.opal-2 {
+        else if ssc == Ssc.opal-v2 {
             #4EBEF2
         }
         else if ssc == Ssc.opalite {
             #71D1B8
         }
-        else if ssc == Ssc.pyrite-1 {
+        else if ssc == Ssc.pyrite-v1 {
             #CFB959
         }
-        else if ssc == Ssc.pyrite-2 {
+        else if ssc == Ssc.pyrite-v2 {
             #CFB959
         }
         else if ssc == Ssc.ruby {
@@ -140,7 +140,7 @@ export component DeviceSideBar {
 
                 for device in devices: DeviceSideBarItem {
                     is-selected: device.identity.path == selected;
-                    ssc: device.features.ssc;
+                    ssc: device.feature-support.ssc;
                     identity: device.identity;
                     accessible-id: "device-side-bar-" + device.identity.path;
 
