@@ -133,7 +133,7 @@ impl OsVersion {
         let version = Self::get_linux();
         #[cfg(target_os = "windows")]
         let version = Self::get_windows();
-        #[cfg(not(any(target_os = "windows", target_os = "windows")))]
+        #[cfg(not(any(target_os = "linux", target_os = "windows")))]
         let version = Self { name: None, version: None, build: None };
         version
     }
