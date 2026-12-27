@@ -1,6 +1,14 @@
 # Slint refactoring plan
 
-Status: ready for execution.
+Status: in progress:
+- Step 1: done
+- Step 2: pending
+- Step 3: pending
+- Step 4: pending
+- Step 5: pending
+- Step 6: pending
+- Step 7: pending
+- Step 8: pending
 
 ## Goals
 

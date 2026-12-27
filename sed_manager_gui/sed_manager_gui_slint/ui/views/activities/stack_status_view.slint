@@ -3,16 +3,9 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-import {
-    Island,
-    PaletteExtra,
-    VerticalSeparator,
-    HorizontalSeparator,
-} from "../../widgets/lib.slint";
+import { Island, PaletteExtra } from "../../widgets/lib.slint";
 import { StackStatus, CommandStatus } from "../../data/lib.slint";
-import { Icons } from "../../resources/lib.slint";
 import { Button, ScrollView } from "std-widgets.slint";
-import { IconButton } from "../../widgets/icon_button.slint";
 
 component Cell {
     in property <bool> invert-highlighting: false;
