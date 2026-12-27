@@ -1,0 +1,48 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { Uid } from "uid.slint";
+import { RevertScope, RevertAuthority } from "revert.slint";
+
+// The commands issued by the user, handled by the Rust code. The `device-path`
+// is always the `identity.path` of the device that the command applies to.
+
+// Manage the list of devices.
+export global DeviceListCommands {
+    callback scan-devices();
+    callback close-device(device-path: string);
+}
+
+// Manage the communication with the device's TPer. Doesn't need a session.
+export global TperCommands {
+    callback get-stack-state(device-path: string);
+    callback reset-stack(device-path: string);
+}
+
+// Take ownership, provision, and revert the device.
+export global SetupCommands {
+    callback take-ownership(device-path: string, password: string);
+    callback activate-secondary-sp(device-path: string, password: string);
+    callback change-password(device-path: string, sp: Uid, authority: Uid, current-password: string, new-password: string);
+    callback list-admin-authorities(device-path: string, silent: bool);
+    callback list-secondary-sp-authorities(device-path: string, silent: bool);
+    callback revert-device(device-path: string, scope: RevertScope, authority: RevertAuthority, password: string);
+}
+
+// Configure the Locking SP. All commands except `login` need the user to be logged in.
+export global LockingCommands {
+    callback login(device-path: string, authority: Uid, password: string);
+    callback logout(device-path: string);
+    callback commit-locking-ranges(device-path: string);
+    callback erase-locking-range(device-path: string, locking-range: Uid);
+    callback commit-authorities(device-path: string);
+    callback change-locking-password(device-path: string, authority: Uid, password: string);
+    // Not handled by the Rust code yet.
+    callback commit-access-control(device-path: string);
+    callback commit-mbr-control(device-path: string);
+    callback write-mbr(device-path: string, image-path: string);
+    callback pick-and-write-mbr(device-path: string);
+    callback cancel-mbr-write(device-path: string);
+}

@@ -217,7 +217,7 @@ struct SetupSessionServer {
 }
 impl SetupSessionApi for SetupSessionServer {
     async fn take_ownership(self, _: context::Context, new_sid_password: MaxBytes<32>) -> Result<(), Error> {
-        self.session.take_owneship(&self.starter, new_sid_password).await
+        self.session.take_ownership(&self.starter, new_sid_password).await
     }
     // every other method: same one-line shape
 }

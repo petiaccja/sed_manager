@@ -1,0 +1,155 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import {
+    Device,
+    Identity,
+    Ssc,
+    DeviceListCommands,
+} from "@model";
+import { Palette, ScrollView } from "std-widgets.slint";
+import { PaletteExtra, Icons } from "@theme";
+import { IconButton, IslandButton } from "@widgets";
+
+global SscLib {
+    public pure function accent-color(ssc: Ssc) -> color {
+        if ssc == Ssc.enterprise {
+            #105DC7
+        }
+        else if ssc == Ssc.opal-v1 {
+            #4EBEF2
+        }
+        else if ssc == Ssc.opal-v2 {
+            #4EBEF2
+        }
+        else if ssc == Ssc.opalite {
+            #71D1B8
+        }
+        else if ssc == Ssc.pyrite-v1 {
+            #CFB959
+        }
+        else if ssc == Ssc.pyrite-v2 {
+            #CFB959
+        }
+        else if ssc == Ssc.ruby {
+            #C4316A
+        }
+        else if ssc == Ssc.key-per-io {
+            #913500
+        }
+        else {
+            #B0B0B0
+        }
+    }
+}
+
+component DeviceSideBarItem inherits IslandButton {
+    has-background: true;
+    has-idle-background: false;
+    accent: SscLib.accent-color(ssc);
+    accessible-role: button;
+    accessible-label: !identity.name.is-empty ? identity.name : identity.path;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    in property <Ssc> ssc;
+    in property <Identity> identity;
+    private property <brush> ssc-foreground: PaletteExtra.make-accented(SscLib.accent-color(ssc), Palette.control-foreground, PaletteExtra.reduced-control-background);
+
+    HorizontalLayout {
+        padding-left: 0.8rem;
+        padding-right: 0.8rem;
+        padding-top: 0.6rem;
+        padding-bottom: 0.6rem;
+
+        VerticalLayout {
+            spacing: 0.2rem;
+            horizontal-stretch: 1.0;
+
+            Text {
+                text: !identity.name.is-empty ? identity.name : identity.path;
+                font-size: 1.6rem;
+                font-weight: 600;
+                overflow: elide;
+                color: !root.is-selected ? ssc-foreground : ssc-foreground.mix(Palette.control-foreground, 0.70);
+            }
+
+            Text {
+                text: !identity.serial.is-empty ? identity.serial : "---";
+                overflow: elide;
+                font-weight: 600;
+                color: !root.is-selected ? ssc-foreground : ssc-foreground.mix(Palette.control-foreground, 0.70);
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                horizontal-stretch: 0.0;
+                icon-size: 1.6rem;
+                icon: Icons.close;
+
+                clicked => {
+                    DeviceListCommands.close-device(identity.path)
+                }
+            }
+        }
+    }
+}
+
+component DeviceSideBarTitle {
+    min-width: text.min-width + 1.6rem;
+    min-height: text.min-height + 0.8rem;
+
+    in property <string> text;
+
+    text := Text {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        text: root.text;
+        font-size: 1.8rem;
+        font-weight: 800;
+        color: PaletteExtra.accented-control-foreground;
+    }
+}
+
+export component DeviceSideBar {
+    in property <string> title: "Devices";
+    in property <[Device]> devices;
+    // The device is selected by its path rather than its index, since the
+    // devices may get reordered (e.g. when their identities get loaded).
+    in-out property <string> selected: devices.length > 0 ? devices[0].identity.path : "";
+
+    VerticalLayout {
+        spacing: 0.2rem;
+
+        if !title.is-empty: DeviceSideBarTitle {
+            vertical-stretch: 0.0;
+            text: title;
+        }
+
+        ScrollView {
+            horizontal-scrollbar-policy: always-off;
+            vertical-stretch: 1.0;
+            preferred-width: content.preferred-width;
+            content := VerticalLayout {
+                alignment: start;
+                spacing: 0.2rem;
+
+                for device in devices: DeviceSideBarItem {
+                    is-selected: device.identity.path == selected;
+                    ssc: device.feature-support.ssc;
+                    identity: device.identity;
+                    accessible-id: "device-side-bar-" + device.identity.path;
+
+                    clicked => {
+                        root.selected = device.identity.path
+                    }
+                }
+            }
+        }
+    }
+}

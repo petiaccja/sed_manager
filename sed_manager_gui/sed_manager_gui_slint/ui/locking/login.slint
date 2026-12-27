@@ -1,0 +1,52 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { LineEdit, ComboBox, StyleMetrics, Button } from "std-widgets.slint";
+import {
+    CommandStatus,
+    SecurityProvider,
+    LockingCommands,
+    CommandStatusLib,
+} from "@model";
+import { Icons } from "@theme";
+
+export component LoginPanel {
+    in property <string> device-path;
+    in property <CommandStatus> command-status;
+    in property <SecurityProvider> secondary-sp;
+
+    VerticalLayout {
+        alignment: start;
+        spacing: StyleMetrics.layout-spacing;
+
+        Text {
+            text: "Login to the " + secondary-sp.name + " SP:";
+        }
+
+        authority := ComboBox {
+            accessible-id: "login-authority";
+            model: secondary-sp.individual-authority-names;
+        }
+
+        password := LineEdit {
+            input-type: InputType.password;
+            placeholder-text: "Password";
+            accessible-id: "login-password";
+        }
+
+        Button {
+            accessible-id: "login-submit";
+            primary: true;
+            text: "Login";
+            icon: Icons.login;
+            colorize-icon: true;
+            enabled: !CommandStatusLib.is-busy(command-status) && !command-status.secondary-session-active;
+
+            clicked => {
+                LockingCommands.login(device-path, secondary-sp.individual-authority-uids[authority.current-index], password.text)
+            }
+        }
+    }
+}

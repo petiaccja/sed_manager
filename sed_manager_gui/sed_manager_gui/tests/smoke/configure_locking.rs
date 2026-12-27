@@ -138,7 +138,7 @@ fn set_locking_range_parameters_invalid(#[case] ssc: Ssc) {
         commit_locking_ranges(ui, false).await;
 
         // The commit button should stay enabled.
-        ui.check_condition("save-ranges-submit", |element| element.accessible_enabled() == Some(true))
+        ui.check_condition("save-locking-ranges-submit", |element| element.accessible_enabled() == Some(true))
             .await
             .unwrap();
 
@@ -169,7 +169,7 @@ fn overlapping_locking_ranges(#[case] ssc: Ssc) {
 
         // The user's edits are kept so that they can be corrected, so the
         // commit button should stay enabled.
-        ui.check_condition("save-ranges-submit", |element| element.accessible_enabled() == Some(true))
+        ui.check_condition("save-locking-ranges-submit", |element| element.accessible_enabled() == Some(true))
             .await
             .unwrap();
 
@@ -728,11 +728,11 @@ fn cancel_mbr_upload(#[case] ssc: Ssc) {
 //------------------------------------------------------------------------------
 
 async fn commit_locking_ranges(ui: &Driver<ui::MainWindow>, expect_success: bool) {
-    ui.invoke_when_enabled("save-ranges-submit").await.unwrap();
+    ui.invoke_when_enabled("save-locking-ranges-submit").await.unwrap();
     if expect_success {
         ui.check_appearance_toast(COMMIT_LOCKING_RANGES_SUCCESS).await.unwrap();
         // The save button gets disabled once the ranges are reloaded from the device.
-        ui.check_condition("save-ranges-submit", |element| element.accessible_enabled() == Some(false))
+        ui.check_condition("save-locking-ranges-submit", |element| element.accessible_enabled() == Some(false))
             .await
             .unwrap();
     } else {

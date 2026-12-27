@@ -39,7 +39,7 @@ async fn setup(ssc: Ssc) -> (Tper, Arc<VirtualDevice>) {
     let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
     let setup_session = SetupSession::new(&tper, spec);
 
-    setup_session.take_owneship(NEW_PASSWORD).await.unwrap();
+    setup_session.take_ownership(NEW_PASSWORD).await.unwrap();
     if ssc.activate_supported() {
         setup_session.activate_secondary_sp(NEW_PASSWORD).await.unwrap();
     }

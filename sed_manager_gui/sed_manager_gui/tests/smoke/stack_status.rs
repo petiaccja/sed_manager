@@ -21,8 +21,8 @@ fn query_stack_status(#[case] ssc: Ssc) {
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
 
-        select_activity(ui, "activity-stack-status").await;
-        ui.invoke_when_enabled("stack-status-refresh").await.unwrap();
+        select_activity(ui, "activity-stack-state").await;
+        ui.invoke_when_enabled("stack-state-refresh").await.unwrap();
         ui.check_appearance_toast(GET_STACK_STATE_SUCCESS).await.unwrap();
 
         app.close().await;

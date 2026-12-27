@@ -1,0 +1,427 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import {
+    Device,
+    Geometry,
+    Alignment,
+    Discovery,
+    StackState,
+    SecurityProvider,
+} from "device.slint";
+import { Outcome } from "status.slint";
+
+export global PreviewData {
+    private property <Geometry> geometry: {
+        logical-sector-size: 512,
+        logical-sector-count: { value: 1000ms },
+    };
+
+    private property <Alignment> alignment: {
+        alignment-required: true,
+        alignment-granularity: { value: 8ms },
+        lowest-aligned-lba: { value: 0ms },
+    };
+
+    private property <Discovery> discovery-opal-1:
+        {
+        status: { outcome: Outcome.success },
+        common-descriptors: [
+            {
+                name: "TPer",
+                properties: [
+                    { name: "Sync supported", value: "Yes" },
+                    { name: "Async supported", value: "No" },
+                ],
+            },
+            {
+                name: "Locking",
+                properties: [
+                    { name: "Locked", value: "No" },
+                    { name: "Encryption supported", value: "Yes" },
+                ],
+            },
+        ],
+        ssc-descriptors: [
+            {
+                name: "Opal 1.0",
+                properties: [
+                    { name: "Base ComID", value: "4096" },
+                    { name: "Num ComIDs", value: "1" },
+                    { name: "Initial SID password", value: "MSID" },
+                ],
+            },
+        ],
+    };
+
+    private property <StackState> stack-state-normal: {
+        com-id: {
+            connected: true,
+            com-id: 3072,
+            com-id-ext: 0,
+            receptive: true,
+            status: "Issued",
+        },
+        protocol: [
+            { name: "MaxMethods", host: "unlimited", device: "1", outbound: "1", inbound: "1" },
+            {
+                name: "MaxComPacketSize",
+                host: "1048576",
+                device: "16384",
+                outbound: "16384",
+                inbound: "8192"
+            },
+            { name: "AckNak", host: "No", device: "No", outbound: "No", inbound: "No" },
+            { name: "Async", host: "No", device: "No", outbound: "No", inbound: "No" },
+        ]
+    };
+
+    private property <SecurityProvider> admin-sp-opal-2: {
+        uid: { value: 0ms },
+        name: "Admin",
+        locking-ranges: [],
+        authorities: [
+            {
+                uid: { value: 0ms },
+                name: "SID",
+                common-name: "",
+                enabled: true,
+            },
+            {
+                uid: { value: 0ms },
+                name: "PSID",
+                common-name: "",
+                enabled: true,
+            }
+        ],
+        mbr: {
+            supported: false,
+        },
+        individual-authority-names: ["SID", "PSID"],
+    };
+
+    private property <SecurityProvider> locking-sp-opal-2: {
+        uid: { value: 0ms },
+        name: "Locking",
+        locking-ranges: [
+            {
+                uid: { value: 0ms },
+                name: "GlobalRange",
+                common-name: "",
+                start: { value: 0ms },
+                end: { value: 0ms },
+                read-lock-enabled: false,
+                write-lock-enabled: false,
+                read-locked: false,
+                write-locked: false,
+                is-global-range: true,
+            },
+            {
+                uid: { value: 0ms },
+                name: "Range1",
+                common-name: "",
+                start: { value: 100ms },
+                end: { value: 200ms },
+                read-lock-enabled: true,
+                write-lock-enabled: true,
+                read-locked: false,
+                write-locked: false,
+                is-global-range: false,
+            },
+            {
+                uid: { value: 0ms },
+                name: "Range2",
+                common-name: "",
+                start: { value: 200ms },
+                end: { value: 700ms },
+                read-lock-enabled: true,
+                write-lock-enabled: true,
+                read-locked: false,
+                write-locked: false,
+                is-global-range: false,
+            },
+        ],
+        authorities: [
+            {
+                uid: { value: 0ms },
+                name: "Anybody",
+                common-name: "",
+                enabled: true,
+                is-class: false,
+                has-password: false,
+                is-admin: false,
+            },
+            {
+                uid: { value: 0ms },
+                name: "Admins",
+                common-name: "",
+                enabled: true,
+                is-class: true,
+                has-password: false,
+                is-admin: false,
+            },
+            {
+                uid: { value: 0ms },
+                name: "Admin1",
+                common-name: "",
+                enabled: true,
+                is-class: false,
+                has-password: true,
+                is-admin: true,
+            },
+            {
+                uid: { value: 0ms },
+                name: "User1",
+                common-name: "",
+                enabled: false,
+                is-class: false,
+                has-password: true,
+                is-admin: false,
+            },
+        ],
+        access-control: {
+            authority-names: ["Anybody", "User1"],
+            locking-range-names: ["GlobalRange", "Range1", "Range2"],
+            locking-range-accesses: [
+                {
+                    authority: { value: 0ms },
+                    locking-range: { value: 0ms },
+                    read-unlock: false,
+                    write-unlock: false,
+                    erase: false,
+                },
+                {
+                    authority: { value: 0ms },
+                    locking-range: { value: 0ms },
+                    read-unlock: true,
+                    write-unlock: false,
+                    erase: false,
+                },
+                {
+                    authority: { value: 0ms },
+                    locking-range: { value: 0ms },
+                    read-unlock: false,
+                    write-unlock: false,
+                    erase: false,
+                },
+                {
+                    authority: { value: 0ms },
+                    locking-range: { value: 0ms },
+                    read-unlock: true,
+                    write-unlock: false,
+                    erase: false,
+                },
+                {
+                    authority: { value: 0ms },
+                    locking-range: { value: 0ms },
+                    read-unlock: true,
+                    write-unlock: true,
+                    erase: true,
+                },
+                {
+                    authority: { value: 0ms },
+                    locking-range: { value: 0ms },
+                    read-unlock: true,
+                    write-unlock: false,
+                    erase: false,
+                },
+            ],
+            mbr-accesses: [
+                { set-done: false },
+                { set-done: true },
+            ],
+        },
+        mbr: {
+            supported: true,
+        },
+        individual-authority-names: ["Admin1", "User1"],
+    };
+
+    out property <[Device]> devices: [
+        {
+            identity: {
+                name: "Storaginator Lock",
+                serial: "SERIAL#3244",
+                path: "/dev/nvme0",
+                firmware: "FIRMWARE#4543",
+                interface: "NVMe",
+                security-commands: true,
+                is-removable: false,
+            },
+            feature-support: {
+                ssc: opal-v2,
+                secondary-sp-name: "Locking",
+                locking-supported: true,
+                kpio-supported: false,
+                media-encryption-supported: true,
+                psid-supported: true,
+                activate-supported: true,
+                revert-by-sid-supported: true,
+            },
+            geometry: geometry,
+            alignment: alignment,
+            discovery: discovery-opal-1,
+            setup-state: { sid-msid-pin-differ: true, secondary-sp-enabled: true },
+            stack-state: stack-state-normal,
+            command-status: {
+                tper-busy: false,
+                session-busy: false,
+                secondary-session-active: true,
+            },
+            admin-sp: admin-sp-opal-2,
+            secondary-sp: locking-sp-opal-2,
+        },
+        {
+            identity: {
+                name: "Storaginator Lite",
+                serial: "SERIAL#3244",
+                path: "/dev/nvme8",
+                firmware: "FIRMWARE#4543",
+                interface: "NVMe",
+                security-commands: true,
+                is-removable: false,
+            },
+            feature-support: {
+                ssc: pyrite-v2,
+                secondary-sp-name: "Locking",
+                locking-supported: true,
+                kpio-supported: false,
+                media-encryption-supported: false,
+                psid-supported: true,
+                activate-supported: true,
+                revert-by-sid-supported: true,
+            },
+            geometry: geometry,
+            alignment: alignment,
+            discovery: discovery-opal-1,
+            setup-state: { sid-msid-pin-differ: true, secondary-sp-enabled: true },
+            stack-state: stack-state-normal,
+            command-status: {
+                tper-busy: false,
+                session-busy: false,
+                secondary-session-active: true,
+            },
+            admin-sp: admin-sp-opal-2,
+            secondary-sp: locking-sp-opal-2,
+        },
+        {
+            identity: {
+                name: "Storaginator Idle",
+                serial: "SERIAL#3244",
+                path: "/dev/nvme1",
+                firmware: "FIRMWARE#4543",
+                interface: "NVMe",
+                security-commands: true,
+                is-removable: false,
+            },
+            feature-support: {
+                ssc: enterprise,
+                secondary-sp-name: "Locking",
+                locking-supported: true,
+                kpio-supported: false,
+                media-encryption-supported: true,
+                psid-supported: false,
+                activate-supported: false,
+                revert-by-sid-supported: false,
+            },
+            geometry: geometry,
+            alignment: alignment,
+            discovery: discovery-opal-1,
+            setup-state: { sid-msid-pin-differ: true, secondary-sp-enabled: true },
+            stack-state: stack-state-normal,
+            admin-sp: admin-sp-opal-2,
+            secondary-sp: locking-sp-opal-2,
+        },
+        {
+            identity: {
+                name: "Storaginator Busy",
+                serial: "SERIAL#3244",
+                path: "/dev/nvme2",
+                firmware: "FIRMWARE#4543",
+                interface: "NVMe",
+                security-commands: true,
+                is-removable: false,
+            },
+            feature-support: {
+                ssc: ruby,
+                secondary-sp-name: "Locking",
+                locking-supported: true,
+                kpio-supported: false,
+                media-encryption-supported: true,
+                psid-supported: true,
+                activate-supported: true,
+                revert-by-sid-supported: true,
+            },
+            geometry: geometry,
+            alignment: alignment,
+            discovery: discovery-opal-1,
+            setup-state: { sid-msid-pin-differ: false, secondary-sp-enabled: false },
+            stack-state: stack-state-normal,
+            command-status: {
+                tper-busy: true,
+                session-busy: true,
+            },
+            admin-sp: admin-sp-opal-2,
+            secondary-sp: locking-sp-opal-2,
+        },
+        {
+            identity: {
+                name: "Storaginator DiLoad",
+                serial: "SERIAL#8255",
+                path: "/dev/sda/success/very/long/device/path",
+                firmware: "FIRMWARE#9912",
+                interface: "SATA",
+                security-commands: false,
+                is-removable: true,
+            },
+            geometry: geometry,
+            discovery: {
+                status: { outcome: Outcome.pending },
+            },
+        },
+        {
+            identity: {
+                name: "Storaginator DiFail",
+                serial: "SERIAL#8255",
+                path: "/dev/sde",
+                firmware: "FIRMWARE#3422",
+                interface: "USB",
+                security-commands: false,
+                is-removable: true,
+            },
+            geometry: geometry,
+            discovery: {
+                status: { outcome: Outcome.error, message: "IF-RECV failed yadda yadda." },
+            },
+        },
+        {
+            identity: {
+                status: {
+                    outcome: Outcome.error,
+                    message: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua."
+                },
+                name: "",
+                serial: "",
+                path: "/dev/sdb/error/very/long/device/path",
+                firmware: "",
+                interface: "",
+                security-commands: false,
+                is-removable: false,
+            },
+        },
+        {
+            identity: {
+                status: { outcome: Outcome.pending },
+                name: "",
+                serial: "",
+                path: "/dev/sdc",
+                firmware: "",
+                interface: "",
+                security-commands: false,
+                is-removable: false,
+            },
+        },
+    ];
+}

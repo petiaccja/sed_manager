@@ -1,0 +1,154 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { ScrollView } from "std-widgets.slint";
+import { IconButton, TextPlacement } from "@widgets";
+import { Icons, PaletteExtra } from "@theme";
+import { ActivityColors } from "activity_colors.slint";
+import {
+    SetupState,
+    CommandStatus,
+    FeatureSupport,
+    TperCommands,
+} from "@model";
+
+export enum DeviceActivity {
+    discovery,
+    take-ownership,
+    activate-secondary-sp,
+    change-password,
+    configure-locking,
+    revert-device,
+    stack-state,
+    stack-reset,
+}
+
+component ActivityBarButton inherits IconButton {
+    preferred-height: 2.8rem;
+    text-placement: TextPlacement.right;
+    has-background: true;
+    has-idle-background: false;
+}
+
+// Selects the activity when clicked.
+component ActivityButton inherits ActivityBarButton {
+    in property <DeviceActivity> activity;
+    in-out property <DeviceActivity> selected-activity;
+
+    is-selected: selected-activity == activity;
+    clicked => {
+        selected-activity = activity;
+    }
+}
+
+export component DeviceActivityBar {
+    in property <string> device-path;
+    in property <FeatureSupport> feature-support;
+    in property <SetupState> setup-state;
+    in property <CommandStatus> command-status;
+    out property <DeviceActivity> selected-activity: discovery;
+
+    changed setup-state => {
+        selected-activity = DeviceActivity.discovery;
+    }
+
+    ScrollView {
+        horizontal-scrollbar-policy: always-off;
+        min-width: viewport.min-width;
+        min-height: 8rem;
+
+        viewport := VerticalLayout {
+            spacing: 0.4rem;
+            alignment: start;
+
+            ActivityButton {
+                text: "Discovery";
+                accessible-id: "activity-discovery";
+                icon: Icons.info;
+                icon-color: PaletteExtra.info-foreground;
+                activity: DeviceActivity.discovery;
+                selected-activity <=> root.selected-activity;
+            }
+
+            Rectangle {
+                height: 0.2rem;
+            }
+
+            if !setup-state.sid-msid-pin-differ: ActivityButton {
+                text: "Take ownership";
+                accessible-id: "activity-take-ownership";
+                icon: Icons.take-ownership;
+                icon-color: ActivityColors.take-ownership;
+                activity: DeviceActivity.take-ownership;
+                selected-activity <=> root.selected-activity;
+            }
+
+            if !setup-state.secondary-sp-enabled && feature-support.activate-supported: ActivityButton {
+                text: @tr("Activate {}", feature-support.secondary-sp-name);
+                accessible-id: "activity-activate-secondary-sp";
+                icon: Icons.activate-secondary-sp;
+                icon-color: ActivityColors.activate-secondary-sp;
+                activity: DeviceActivity.activate-secondary-sp;
+                selected-activity <=> root.selected-activity;
+            }
+
+            ActivityButton {
+                text: "Change password";
+                accessible-id: "activity-change-password";
+                icon: Icons.change-password;
+                icon-color: ActivityColors.change-password;
+                activity: DeviceActivity.change-password;
+                selected-activity <=> root.selected-activity;
+            }
+
+            if setup-state.secondary-sp-enabled && feature-support.locking-supported: ActivityButton {
+                text: "Configure locking";
+                accessible-id: "activity-configure-locking";
+                icon: Icons.configure-locking;
+                icon-color: ActivityColors.configure-locking;
+                activity: DeviceActivity.configure-locking;
+                selected-activity <=> root.selected-activity;
+            }
+
+            Rectangle {
+                height: 0.2rem;
+            }
+
+            if feature-support.psid-supported || feature-support.revert-by-sid-supported: ActivityButton {
+                text: "Revert device";
+                accessible-id: "activity-revert-device";
+                icon: Icons.revert-device;
+                icon-color: ActivityColors.revert-device;
+                activity: DeviceActivity.revert-device;
+                selected-activity <=> root.selected-activity;
+            }
+
+            Rectangle {
+                height: 0.2rem;
+            }
+
+            ActivityButton {
+                text: "Stack status";
+                accessible-id: "activity-stack-state";
+                icon: Icons.com-id-status;
+                icon-color: ActivityColors.query-status;
+                activity: DeviceActivity.stack-state;
+                selected-activity <=> root.selected-activity;
+            }
+
+            ActivityBarButton {
+                text: "Reset stack";
+                accessible-id: "activity-reset-stack";
+                icon: Icons.stack-reset;
+                icon-color: ActivityColors.stack-reset;
+                is-selected: false; // One-click action, nothing to display.
+                enabled: !command-status.tper-busy;
+                clicked => {
+                    TperCommands.reset-stack(device-path)
+                }
+            }
+        }
+    }
+}

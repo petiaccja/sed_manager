@@ -123,10 +123,12 @@ fn register_algorithm_callbacks(main_window: &ui::MainWindow) {
 }
 
 fn register_device_list_commands(main_window: &ui::MainWindow, dispatcher: &Dispatcher) {
+    let commands = main_window.global::<ui::DeviceListCommands>();
+
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_scan(move || {
-            let _span = info_span!("on_scan").entered();
+        commands.on_scan_devices(move || {
+            let _span = info_span!("on_scan_devices").entered();
             dispatcher.dispatch(SCAN_DEVICES_FAIL, || {
                 Ok(Command::device_list(async move |ctx: DeviceListContext<'_>| scan_devices(ctx, false).await))
             });
@@ -135,7 +137,7 @@ fn register_device_list_commands(main_window: &ui::MainWindow, dispatcher: &Disp
 
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_close_device(move |path| {
+        commands.on_close_device(move |path| {
             let _span = info_span!("on_close_device", %path).entered();
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch("", || {
@@ -146,10 +148,12 @@ fn register_device_list_commands(main_window: &ui::MainWindow, dispatcher: &Disp
 }
 
 fn register_tper_callbacks(main_window: &ui::MainWindow, dispatcher: &Dispatcher) {
+    let commands = main_window.global::<ui::TperCommands>();
+
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_query_stack_status(move |path| {
-            let _span = info_span!("on_query_stack_status", %path).entered();
+        commands.on_get_stack_state(move |path| {
+            let _span = info_span!("on_get_stack_state", %path).entered();
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch(GET_STACK_STATE_FAIL, || {
                 Ok(Command::tper(path, async move |ctx: TperContext<'_>| get_stack_state(ctx, false).await))
@@ -159,7 +163,7 @@ fn register_tper_callbacks(main_window: &ui::MainWindow, dispatcher: &Dispatcher
 
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_reset_stack(move |path| {
+        commands.on_reset_stack(move |path| {
             let _span = info_span!("on_reset_stack", %path).entered();
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch(RESET_STACK_FAIL, || {
@@ -170,10 +174,12 @@ fn register_tper_callbacks(main_window: &ui::MainWindow, dispatcher: &Dispatcher
 }
 
 fn register_setup_session_callbacks(main_window: &ui::MainWindow, dispatcher: &Dispatcher) {
+    let commands = main_window.global::<ui::SetupCommands>();
+
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_take_owneship(move |path, password| {
-            let _span = info_span!("on_take_owneship", %path).entered();
+        commands.on_take_ownership(move |path, password| {
+            let _span = info_span!("on_take_ownership", %path).entered();
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch(TAKE_OWNERSHIP_FAIL, || {
                 let password = convert_password(&password)?;
@@ -186,8 +192,8 @@ fn register_setup_session_callbacks(main_window: &ui::MainWindow, dispatcher: &D
 
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_activate_locking(move |path, password| {
-            let _span = info_span!("on_activate_locking", %path).entered();
+        commands.on_activate_secondary_sp(move |path, password| {
+            let _span = info_span!("on_activate_secondary_sp", %path).entered();
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch(ACTIVATE_SECONDARY_SP_FAIL, || {
                 let password = convert_password(&password)?;
@@ -200,7 +206,7 @@ fn register_setup_session_callbacks(main_window: &ui::MainWindow, dispatcher: &D
 
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_change_password(move |path, sp, authority, current_password, new_password| {
+        commands.on_change_password(move |path, sp, authority, current_password, new_password| {
             let _span = info_span!("on_change_password", %path).entered();
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch(CHANGE_PASSWORD_FAIL, || {
@@ -217,7 +223,7 @@ fn register_setup_session_callbacks(main_window: &ui::MainWindow, dispatcher: &D
 
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_list_admin_authorities(move |path, silent| {
+        commands.on_list_admin_authorities(move |path, silent| {
             let _span = info_span!("on_list_admin_authorities", %path, silent).entered();
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch(LIST_ADMIN_AUTHORITIES_FAIL, || {
@@ -230,8 +236,8 @@ fn register_setup_session_callbacks(main_window: &ui::MainWindow, dispatcher: &D
 
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_list_locking_authorities(move |path, silent| {
-            let _span = info_span!("on_list_locking_authorities", %path, silent).entered();
+        commands.on_list_secondary_sp_authorities(move |path, silent| {
+            let _span = info_span!("on_list_secondary_sp_authorities", %path, silent).entered();
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch(LIST_SECONDARY_SP_AUTHORITIES_FAIL, || {
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
@@ -243,7 +249,7 @@ fn register_setup_session_callbacks(main_window: &ui::MainWindow, dispatcher: &D
 
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_revert_device(move |path, scope, authority, password| {
+        commands.on_revert_device(move |path, scope, authority, password| {
             let _span = info_span!("on_revert_device", %path, ?scope, ?authority).entered();
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch(REVERT_DEVICE_FAIL, || {
@@ -257,9 +263,11 @@ fn register_setup_session_callbacks(main_window: &ui::MainWindow, dispatcher: &D
 }
 
 fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: Dispatcher) {
+    let commands = main_window.global::<ui::LockingCommands>();
+
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_login(move |path, authority, password| {
+        commands.on_login(move |path, authority, password| {
             let _span = info_span!("on_login", %path).entered();
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch(LOGIN_FAIL, || {
@@ -274,7 +282,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
 
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_commit_locking_ranges(move |path| {
+        commands.on_commit_locking_ranges(move |path| {
             let _span = info_span!("on_commit_locking_ranges", %path).entered();
             let path = PathBuf::from(String::from(path));
             let Some(device) = dispatcher.device_list.borrow().get(&path) else {
@@ -282,7 +290,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
                 return;
             };
             dispatcher.dispatch(COMMIT_LOCKING_RANGES_FAIL, || {
-                let (committed, desired) = convert_diff_model(device.locking_sp.locking_ranges.clone())?;
+                let (committed, desired) = convert_diff_model(device.secondary_sp.locking_ranges.clone())?;
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
                     commit_locking_ranges(ctx, committed, desired).await
                 }))
@@ -292,7 +300,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
 
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_commit_authorities(move |path| {
+        commands.on_commit_authorities(move |path| {
             let _span = info_span!("on_commit_authorities", %path).entered();
             let path = PathBuf::from(String::from(path));
             let Some(device) = dispatcher.device_list.borrow().get(&path) else {
@@ -300,7 +308,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
                 return;
             };
             dispatcher.dispatch(COMMIT_AUTHORITIES_FAIL, || {
-                let (committed, desired) = convert_diff_model(device.locking_sp.authorities.clone())?;
+                let (committed, desired) = convert_diff_model(device.secondary_sp.authorities.clone())?;
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
                     commit_authorities(ctx, committed, desired).await
                 }))
@@ -310,7 +318,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
 
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_change_locking_password(move |path, authority, password| {
+        commands.on_change_locking_password(move |path, authority, password| {
             let _span = info_span!("on_change_locking_password", %path).entered();
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch(CHANGE_LOCKING_PASSWORD_FAIL, || {
@@ -325,7 +333,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
 
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_commit_mbr_control(move |path| {
+        commands.on_commit_mbr_control(move |path| {
             let _span = info_span!("on_commit_mbr_control", %path).entered();
             let path = PathBuf::from(String::from(path));
             let Some(device) = dispatcher.device_list.borrow().get(&path) else {
@@ -333,7 +341,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
                 return;
             };
             dispatcher.dispatch(COMMIT_MBR_CONTROL_FAIL, || {
-                let mbr_control = MbrControl::from_ui(&device.locking_sp.mbr);
+                let mbr_control = MbrControl::from_ui(&device.secondary_sp.mbr);
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, LockingConfigSession>| {
                     commit_mbr_control(ctx, mbr_control).await
                 }))
@@ -346,7 +354,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
     {
         let dispatcher = dispatcher.clone();
         let mbr_cancellation = mbr_cancellation.clone();
-        main_window.on_write_mbr(move |path, image_path| {
+        commands.on_write_mbr(move |path, image_path| {
             let _span = info_span!("on_write_mbr", %path).entered();
             let path = PathBuf::from(String::from(path));
             let Some(token) = mbr_cancellation.clone().get_token(path.clone()) else {
@@ -365,7 +373,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
     {
         let dispatcher = dispatcher.clone();
         let mbr_cancellation = mbr_cancellation.clone();
-        main_window.on_pick_and_write_mbr(move |path| {
+        commands.on_pick_and_write_mbr(move |path| {
             let span = info_span!("on_pick_and_write_mbr", %path);
             let path = PathBuf::from(String::from(path));
             let Some(token) = mbr_cancellation.clone().get_token(path.clone()) else {
@@ -397,7 +405,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
 
     {
         let mbr_cancellation = mbr_cancellation.clone();
-        main_window.on_cancel_mbr_write(move |path| {
+        commands.on_cancel_mbr_write(move |path| {
             let _span = info_span!("on_cancel_mbr_write", %path).entered();
             let path = PathBuf::from(String::from(path));
             mbr_cancellation.cancel(&path);
@@ -406,7 +414,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
 
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_erase_locking_range(move |path, locking_range| {
+        commands.on_erase_locking_range(move |path, locking_range| {
             let _span = info_span!("on_erase_locking_range", %path).entered();
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch(ERASE_LOCKING_RANGE_FAIL, || {
@@ -420,7 +428,7 @@ fn register_locking_session_callbacks(main_window: &ui::MainWindow, dispatcher: 
 
     {
         let dispatcher = dispatcher.clone();
-        main_window.on_logout(move |path| {
+        commands.on_logout(move |path| {
             let _span = info_span!("on_logout", %path).entered();
             let path = PathBuf::from(String::from(path));
             dispatcher.dispatch(LOGOUT_FAIL, || {

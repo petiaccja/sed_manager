@@ -56,7 +56,7 @@ impl SetupSession {
     ///
     /// The method may also fail due to any common Tper RPC errors.
     #[instrument(level = "info", skip(self, new_sid_password), ret, err)]
-    pub async fn take_owneship(&self, new_sid_password: MaxBytes<32>) -> Result<(), Error> {
+    pub async fn take_ownership(&self, new_sid_password: MaxBytes<32>) -> Result<(), Error> {
         // Get the MSID password.
         let initial_password = self
             .tper

@@ -1,0 +1,96 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { Logo } from "@theme";
+import { Device, Outcome, PreviewData } from "@model";
+import { Palette, Spinner, StyleMetrics } from "std-widgets.slint";
+import { DeviceSideBar } from "device_side_bar.slint";
+import { DeviceSwitchView } from "device_switch_view.slint";
+import { DeviceScanButton } from "device_scan_button.slint";
+import { ToastQueue, ToastArea, MainWindowGeometry } from "@widgets";
+
+// Rust can only access the globals that are exported from this file.
+export { ToastQueue } from "@widgets";
+export {
+    SectorLib,
+    LockingRangeLib,
+    AuthorityLib,
+    AccessControlLib,
+    DeviceListCommands,
+    TperCommands,
+    SetupCommands,
+    LockingCommands,
+} from "@model";
+
+export component MainWindow inherits Window {
+    title: "SED Manager";
+    icon: Logo.png;
+    preferred-width: 1154px;
+    preferred-height: 720px;
+
+    in-out property <[Device]> devices: PreviewData.devices;
+    in property <Outcome> scan-outcome: Outcome.success;
+    in property <bool> is-quitting: false;
+
+    changed width => { MainWindowGeometry.width = self.width; }
+    changed height => { MainWindowGeometry.height = self.height; }
+
+    HorizontalLayout {
+        padding: 1.0rem;
+        spacing: 1.6rem;
+
+        side-bar := DeviceSideBar {
+            devices: devices;
+            max-width: 22rem;
+            horizontal-stretch: 0.2;
+        }
+
+        device-switch-view := DeviceSwitchView {
+            selected: side-bar.selected;
+            devices <=> devices;
+            horizontal-stretch: 1.0;
+        }
+    }
+
+    scan-button := DeviceScanButton {
+        x: side-bar.x;
+        y: side-bar.y + side-bar.height - self.height;
+        z: 1;
+        outcome: scan-outcome;
+    }
+
+    ToastArea {
+        x: 1rem;
+        y: 1rem;
+        z: 2;
+        width: 20rem;
+        height: parent.height - 2 * self.y;
+    }
+
+    if is-quitting: Rectangle {
+        background: Palette.background;
+        opacity: 90%;
+        z: 3;
+
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                alignment: center;
+                spacing: StyleMetrics.layout-spacing;
+
+                Spinner {
+                    indeterminate: true;
+                    height: 8rem;
+                }
+
+                Text {
+                    text: "Closing all devices...";
+                    font-size: 1.4rem;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}

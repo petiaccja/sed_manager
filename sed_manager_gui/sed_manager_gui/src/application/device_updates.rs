@@ -36,8 +36,8 @@ pub fn set_identity(mut ctx: DeviceUpdateContext<'_>, identity: ui::Identity) {
 }
 
 #[instrument(skip(ctx))]
-pub fn set_features(mut ctx: DeviceUpdateContext<'_>, features: ui::DeviceFeatures) {
-    ctx.device().features = features;
+pub fn set_feature_support(mut ctx: DeviceUpdateContext<'_>, feature_support: ui::FeatureSupport) {
+    ctx.device().feature_support = feature_support;
 }
 
 #[instrument(skip(ctx))]
@@ -50,11 +50,8 @@ pub fn set_security_providers(mut ctx: DeviceUpdateContext<'_>) {
         let device = ctx.device();
         device.admin_sp.uid = (&admin_sp).into_ui();
         device.admin_sp.name = (&admin_sp).into_ui_name(&features, Some(admin_sp));
-        // NOTE: The Slint model has no uniform representation of the secondary
-        // SP yet, so whichever SP the SSC has (Locking, or Key Per I/O) is
-        // stored in the `locking_sp` field.
-        device.locking_sp.uid = (&secondary_sp).into_ui();
-        device.locking_sp.name = (&secondary_sp).into_ui_name(&features, Some(admin_sp));
+        device.secondary_sp.uid = (&secondary_sp).into_ui();
+        device.secondary_sp.name = (&secondary_sp).into_ui_name(&features, Some(admin_sp));
     }
 }
 
@@ -65,7 +62,7 @@ pub fn set_stack_state(
     com_id_ext: Option<ComIdExt>,
     state: Option<ComIdState>,
 ) {
-    ctx.device().stack_status.com_id = ui::ComIdStatus {
+    ctx.device().stack_state.com_id = ui::ComIdState {
         com_id: com_id.map(|com_id| com_id.0).unwrap_or_default().into(),
         com_id_ext: com_id_ext.map(|com_id_ext| com_id_ext.0).unwrap_or_default().into(),
         connected: com_id.is_some(),
@@ -87,7 +84,7 @@ pub fn set_protocol_properties(
         inbound: Some(properties.properties.inbound),
     };
     let model: VecModel<ui::ProtocolProperty> = (&combined).into_ui();
-    ctx.device().stack_status.protocol = Rc::from(model).into();
+    ctx.device().stack_state.protocol = Rc::from(model).into();
 }
 
 //------------------------------------------------------------------------------
@@ -106,7 +103,7 @@ pub fn set_secondary_session_active(mut ctx: DeviceUpdateContext<'_>, active: bo
 #[instrument(skip(ctx))]
 pub fn set_discovery(mut ctx: DeviceUpdateContext<'_>, discovery: Discovery) {
     let device = ctx.device();
-    (device.config, device.discovery) = (&discovery).into_ui();
+    (device.setup_state, device.discovery) = (&discovery).into_ui();
 }
 
 #[instrument(skip(ctx))]
@@ -135,7 +132,7 @@ pub fn set_locking_ranges(mut ctx: DeviceUpdateContext<'_>, locking_ranges: Vec<
     let secondary_sp = spec.map(|spec| spec.ssc().secondary_sp());
     let locking_ranges: Vec<_> =
         locking_ranges.iter().map(|range| range.into_ui_name(&features, secondary_sp)).collect();
-    ctx.device().locking_sp.locking_ranges = Rc::from(DiffModel::from(locking_ranges)).into();
+    ctx.device().secondary_sp.locking_ranges = Rc::from(DiffModel::from(locking_ranges)).into();
 }
 
 //------------------------------------------------------------------------------
@@ -156,10 +153,7 @@ pub fn set_admin_authorities(mut ctx: DeviceUpdateContext<'_>, authorities: Vec<
 pub fn set_secondary_sp_authorities(mut ctx: DeviceUpdateContext<'_>, authorities: Vec<Authority>) {
     let secondary_sp = ctx.spec().map(|spec| spec.ssc().secondary_sp());
     let (authorities, names, uids) = display_authorities(ctx.spec(), &authorities, secondary_sp);
-    // NOTE: The Slint model has no uniform representation of the secondary SP
-    // yet, so whichever SP the SSC has (Locking, or Key Per I/O) is stored in
-    // the `locking_sp` field.
-    let sp = &mut ctx.device().locking_sp;
+    let sp = &mut ctx.device().secondary_sp;
     sp.authorities = authorities.into();
     sp.individual_authority_names = Rc::from(names).into();
     sp.individual_authority_uids = Rc::from(uids).into();
@@ -196,13 +190,13 @@ fn display_authorities(
 
 #[instrument(skip(ctx))]
 pub fn set_mbr(mut ctx: DeviceUpdateContext<'_>, mbr: MbrDesc) {
-    ctx.device().locking_sp.mbr = (&mbr).into_ui();
+    ctx.device().secondary_sp.mbr = (&mbr).into_ui();
 }
 
 /// Show how far the upload of the MBR image has got. `in_progress = false` makes the UI go back to idle.
 #[instrument(skip(ctx))]
 pub fn set_mbr_write_progress(mut ctx: DeviceUpdateContext<'_>, progress: f32, in_progress: bool) {
-    let mbr = &mut ctx.device().locking_sp.mbr;
-    mbr.writing_in_progress = in_progress;
-    mbr.upload_progress = progress;
+    let mbr = &mut ctx.device().secondary_sp.mbr;
+    mbr.is_writing = in_progress;
+    mbr.write_progress = progress;
 }

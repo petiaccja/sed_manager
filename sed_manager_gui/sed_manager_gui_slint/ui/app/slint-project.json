@@ -1,0 +1,11 @@
+{
+    "edition": "1.19",
+    "main": "main_window.slint",
+    "library-paths": {
+        "theme": "../theme/slint-project.json",
+        "model": "../model/slint-project.json",
+        "widgets": "../widgets/slint-project.json",
+        "activities": "../activities/slint-project.json",
+        "locking": "../locking/slint-project.json"
+    }
+}

@@ -1,0 +1,33 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { Outcome, DeviceListCommands } from "@model";
+import { Icons } from "@theme";
+import { Spinner } from "std-widgets.slint";
+import { IconButton } from "@widgets";
+
+export component DeviceScanButton {
+    opacity: button.has-hover ? 100% : 50%;
+
+    in property <Outcome> outcome;
+
+    button := IconButton {
+        has-background: true;
+        icon: Icons.feature-search;
+        icon-size: 4rem;
+        visible: outcome != Outcome.pending;
+        accessible-label: "Scan for devices";
+        accessible-id: "scan-button";
+
+        clicked => {
+            DeviceListCommands.scan-devices()
+        }
+    }
+
+    Spinner {
+        indeterminate: true;
+        visible: outcome == Outcome.pending;
+    }
+}
