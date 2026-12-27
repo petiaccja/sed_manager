@@ -132,8 +132,8 @@ The `lib.slint` files are recreated for each library.
 All fields use kebab-case, e.g. `common_name` becomes `common-name`. This does not affect the generated Rust names.
 
 Related components are renamed too: `StackStatusView` to `StackStateView`, `ActivateLockingView` to
-`ActivateSecondarySpView`, and the matching values of `DeviceActivity`. The `accessible-id`s do not change, as the smoke
-tests depend on them.
+`ActivateSecondarySpView`, and the matching values of `DeviceActivity`. The `accessible-id`s keep their current values
+until step 7, see [Accessible IDs](#accessible-ids).
 
 ### Callbacks
 
@@ -171,6 +171,21 @@ The callbacks move into four globals in `model/commands.slint`. The globals matc
 - `SetupSession::take_owneship` in `sed_manager` is renamed to `take_ownership`, along with its tests and the mention in
   `sed_manager/docs/privilege_separation.md`.
 
+### Accessible IDs
+
+These `accessible-id`s are aligned in step 7. Most no longer match the new names, and the last two were already
+inconsistent with the other tabs before the refactoring:
+
+| Current                       | New                                 |
+| ----------------------------- | ----------------------------------- |
+| `activity-activate`           | `activity-activate-secondary-sp`    |
+| `activity-stack-status`       | `activity-stack-state`              |
+| `activate-locking-password`   | `activate-secondary-sp-password`    |
+| `activate-locking-submit`     | `activate-secondary-sp-submit`      |
+| `stack-status-refresh`        | `stack-state-refresh`               |
+| `save-ranges-submit`          | `save-locking-ranges-submit`        |
+| - (Discard has no ID)         | `discard-locking-ranges-submit`     |
+
 ## Steps
 
 Each step is a separate commit (or a few) that builds and passes the tests.
@@ -186,13 +201,17 @@ Each step is a separate commit (or a few) that builds and passes the tests.
    and `take_ownership` in `sed_manager`.
 6. **Remove duplication.** Add a bar for Apply/Discard/Logout, a table frame, a popup frame, an activity button, and a
    shared busy check.
-7. **Update `AGENTS.md`** with the library layout and the import rule.
+7. **Align the `accessible-id`s** with the new names, in the Slint code and the smoke tests. Only strings change.
+8. **Update `AGENTS.md`** with the library layout and the import rule.
 
 ### Verification
 
 - After each step: `cargo fmt --check`, `licensesnip check`, `cargo clippy`, and `cargo nextest run`.
 - After steps 3 and 6: open the main window in the Slint preview and compare it with the current version, as the smoke
   tests do not check the appearance.
+- Until step 7, the `accessible-id`s must not change, so that the smoke tests verify steps 1-6 without being modified
+  themselves (apart from the API renames).
+- After step 7: search the repository for the old `accessible-id`s, and expect no matches outside of this plan.
 
 ### Risks
 
@@ -201,7 +220,9 @@ Each step is a separate commit (or a few) that builds and passes the tests.
   passwords), so the compiler does not catch it when they are swapped. The argument order needs careful review.
 - **Passwords must stay out of the traces.** The callback handlers are rewritten in step 5, and must continue to exclude
   the passwords from the tracing spans.
-- **Step 6 can change the layout or the `accessible-id`s**, which the smoke tests depend on.
+- **Step 6 can change the layout or the `accessible-id`s** by accident, which the smoke tests depend on.
+- **Step 7 can silently disable assertions.** Most smoke tests fail on an outdated `accessible-id`, but those that expect
+  an element to be missing pass, e.g. the check for `activity-activate` in `cycle_ownership.rs`.
 
 ## Known bugs
 
