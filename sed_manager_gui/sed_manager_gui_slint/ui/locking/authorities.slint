@@ -1,0 +1,242 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import {
+    ScrollView,
+    CheckBox,
+    Button,
+    Palette,
+    StyleMetrics,
+} from "std-widgets.slint";
+import {
+    Authority,
+    CommandStatus,
+    Mbr,
+    Uid,
+    AuthorityLib,
+} from "@model";
+import {
+    Detached,
+    Cell,
+    HeaderCell,
+    IconButton,
+    ToastQueue,
+    ToastLevel,
+    PasswordPopup,
+    MainWindowGeometry,
+} from "@widgets";
+import { PaletteExtra, Icons } from "@theme";
+
+component AuthorityTable {
+    preferred-width: table.preferred-width;
+    preferred-height: table.preferred-height;
+
+    in-out property <[Authority]> authorities;
+
+    callback change-password(authority-index: int);
+
+    viewport := ScrollView {
+        GridLayout {
+            Rectangle {
+                background: PaletteExtra.separator.with-alpha(0.25);
+                clip: true;
+                border-radius: 0.6rem;
+                border-width: 0.1rem;
+                border-color: self.background;
+
+                table := GridLayout {
+                    spacing: 0.1rem;
+
+                    Detached {
+                        row: 0;
+                        col: 0;
+                        z: 2;
+                        offset-x: -viewport.content-x;
+                        offset-y: -viewport.content-y;
+                        HeaderCell { }
+                    }
+
+                    for column[index] in [
+                        "Common name",
+                        "Enabled",
+                    ]: Detached {
+                        row: 0;
+                        col: index + 1;
+                        z: 1;
+                        offset-y: -viewport.content-y;
+
+                        HeaderCell {
+                            Text {
+                                text: column;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    for authority[index] in authorities: Detached {
+                        row: index + 1;
+                        col: 0;
+                        offset-x: -viewport.content-x;
+                        z: 1;
+
+                        HeaderCell {
+                            HorizontalLayout {
+                                alignment: space-between;
+
+                                Text {
+                                    text: authority.name;
+                                    color: {
+                                        if authority.is-class {
+                                            PaletteExtra.make-accented(#FFE000, Palette.control-foreground, Palette.control-background)
+                                        } else if authority.is-admin {
+                                            PaletteExtra.make-accented(#FF4000, Palette.control-foreground, Palette.control-background)
+                                        } else if authority.has-password {
+                                            PaletteExtra.make-accented(#0080FF, Palette.control-foreground, Palette.control-background)
+                                        } else {
+                                            Palette.control-foreground
+                                        }
+                                    };
+                                    vertical-alignment: center;
+                                    font-italic: AuthorityLib.is-individual-dirty(index, authorities);
+                                }
+
+                                if authority.has-password: IconButton {
+                                    accessible-id: "authority-change-password-" + authority.name;
+                                    icon-size: 1.4rem;
+                                    icon: Icons.change-password;
+                                    text-placement: left;
+
+                                    clicked => {
+                                        change-password(index)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    for authority[index] in authorities: Detached {
+                        row: index + 1;
+                        col: 1;
+
+                        Cell {
+                            TextInput {
+                                accessible-id: "authority-common-name-" + authority.name;
+                                text <=> authority.common-name;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    for authority[index] in authorities: Detached {
+                        row: index + 1;
+                        col: 2;
+
+                        Cell {
+                            CheckBox {
+                                accessible-id: "authority-enabled-" + authority.name;
+                                checked <=> authority.enabled;
+                                enabled: !authority.is-class;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+export component AuthoritiesTab {
+    in-out property <[Authority]> authorities;
+    in property <CommandStatus> command-status;
+    in property <Mbr> mbr;
+    private property <int> password-index;
+
+    callback commit-authorities();
+    callback logout();
+    callback change-password(authority: Uid, password: string);
+
+    password-entry := PasswordPopup {
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: MainWindowGeometry.width;
+        height: MainWindowGeometry.height;
+        title: @tr("Change password for {}?", authorities[password-index].name);
+
+        set(password) => {
+            change-password(authorities[password-index].uid, password);
+        }
+    }
+
+    VerticalLayout {
+        alignment: space-between;
+        spacing: StyleMetrics.layout-spacing;
+
+        AuthorityTable {
+            authorities <=> authorities;
+
+            change-password(index) => {
+                root.password-index = index;
+                password-entry.show();
+            }
+        }
+
+        HorizontalLayout {
+            alignment: stretch;
+            spacing: StyleMetrics.layout-spacing;
+
+            Button {
+                accessible-id: "save-authorities-submit";
+                text: "Apply";
+                primary: true;
+                enabled: !command-status.session-busy && AuthorityLib.is-any-dirty(authorities);
+                icon: Icons.check;
+                colorize-icon: true;
+                preferred-width: 7rem;
+
+                clicked => {
+                    commit-authorities();
+                }
+            }
+
+            Button {
+                accessible-id: "discard-authorities-submit";
+                text: "Discard";
+                enabled: AuthorityLib.is-any-dirty(authorities);
+                icon: Icons.cancel;
+                colorize-icon: true;
+                preferred-width: 7rem;
+
+                clicked => {
+                    if !AuthorityLib.discard(authorities) {
+                        ToastQueue.push({
+                            level: ToastLevel.error,
+                            title: "Could not discard changes",
+                            message: "You won't be able to discard your changes, but you can keep working and save them. This is a bug, please report it.",
+                        })
+                    }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 100%;
+            }
+
+            Button {
+                text: "Logout";
+                icon: Icons.logout;
+                colorize-icon: true;
+                preferred-width: 7rem;
+                accessible-id: "logout-submit";
+                enabled: !command-status.session-busy;
+
+                clicked => {
+                    logout();
+                }
+            }
+        }
+    }
+}

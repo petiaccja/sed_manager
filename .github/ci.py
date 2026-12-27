@@ -16,6 +16,7 @@ import argparse
 import contextlib
 import hashlib
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -46,6 +47,12 @@ OTELCOL_SHA256 = {
 OTLP_ENDPOINT = "http://127.0.0.1:4318"
 
 GUI_BINARY = "sed_manager_gui"
+
+# Each folder in here is a Slint library with its own project file.
+SLINT_LIBRARIES_DIR = REPO_ROOT / "sed_manager_gui" / "sed_manager_gui_slint" / "ui"
+SLINT_PATH_REGEX = re.compile(
+    r"""(?:\bfrom|\bimport|@image-url\()\s*"(?P<path>[^"]*)\""""
+)
 
 
 # --- Helpers ------------------------------------------------------------------
@@ -206,6 +213,43 @@ def cmd_license(args: argparse.Namespace) -> None:
         run(["licensesnip", "check"])
 
 
+def cmd_slint(args: argparse.Namespace) -> None:
+    """Reject relative paths that reach into another Slint library.
+
+    The Slint compiler makes the inner files of a library private when it's
+    imported as `@library`, but it doesn't check relative paths.
+    """
+    with group("slint library boundaries"):
+        errors = []
+        files = sorted(SLINT_LIBRARIES_DIR.rglob("*.slint"))
+        for file in files:
+            location = file.relative_to(REPO_ROOT).as_posix()
+            folders = file.relative_to(SLINT_LIBRARIES_DIR).parts[:-1]
+            library = SLINT_LIBRARIES_DIR.joinpath(*folders[:1])
+            if not folders or not (library / "slint-project.json").is_file():
+                errors.append(f"{location}: not part of a Slint library")
+                continue
+            text = file.read_text(encoding="utf-8")
+            for match in SLINT_PATH_REGEX.finditer(text):
+                path = match["path"]
+                if path.startswith("@"):
+                    continue
+                target = Path(os.path.normpath(file.parent / path))
+                if not target.is_relative_to(library):
+                    line = text.count("\n", 0, match.start()) + 1
+                    errors.append(
+                        f'{location}:{line}: "{path}" is outside of the library, '
+                        "import it as @library instead"
+                    )
+        if not files:
+            errors.append(f"no Slint files found in {SLINT_LIBRARIES_DIR}")
+        for error in errors:
+            print(error, flush=True)
+        if errors:
+            sys.exit(1)
+        print(f"Checked {len(files)} files.", flush=True)
+
+
 def cmd_clippy(args: argparse.Namespace) -> None:
     with group("cargo clippy"):
         run(["cargo", "clippy", "--locked", "--all-targets", "--", "-Dwarnings"])
@@ -277,6 +321,9 @@ def main() -> None:
     sub.add_parser("fmt", help="check formatting").set_defaults(func=cmd_fmt)
     sub.add_parser("license", help="check license headers").set_defaults(
         func=cmd_license
+    )
+    sub.add_parser("slint", help="check Slint library boundaries").set_defaults(
+        func=cmd_slint
     )
     sub.add_parser("clippy", help="run clippy").set_defaults(func=cmd_clippy)
     sub.add_parser("docs", help="run cargo doc").set_defaults(func=cmd_docs)

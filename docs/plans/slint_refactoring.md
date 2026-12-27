@@ -3,7 +3,7 @@
 Status: in progress:
 - Step 1: done
 - Step 2: done
-- Step 3: pending
+- Step 3: done
 - Step 4: pending
 - Step 5: pending
 - Step 6: pending

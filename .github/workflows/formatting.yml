@@ -23,3 +23,7 @@ jobs:
       - name: Check license headers
         if: always()
         run: python .github/ci.py license
+
+      - name: Check Slint library boundaries
+        if: always()
+        run: python .github/ci.py slint
