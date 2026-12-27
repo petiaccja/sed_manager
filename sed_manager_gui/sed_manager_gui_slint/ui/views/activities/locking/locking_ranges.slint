@@ -16,6 +16,7 @@ import {
     Geometry,
     Alignment,
     Uid,
+    DeviceFeatures,
 } from "../../../data/lib.slint";
 import { SectorLib } from "../../../algorithm/sector.slint";
 import { LockingRangeLib } from "../../../algorithm/locking_range.slint";
@@ -23,16 +24,13 @@ import {
     Detached,
     Cell,
     HeaderCell,
-    PaletteExtra,
-    CyclicColor,
     ToastQueue,
     ToastLevel,
     IconButton,
     ConfirmPopup,
+    MainWindowGeometry,
 } from "../../../widgets/lib.slint";
-import { Icons } from "../../../resources/lib.slint";
-import { MainWindowGeometry } from "../../../main_window_geometry.slint";
-import { DeviceFeatures } from "../../../data/device.slint";
+import { PaletteExtra, CyclicColor, Icons } from "../../../resources/lib.slint";
 
 component LockingRangeTable {
     preferred-width: table.preferred-width;

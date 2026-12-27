@@ -177,35 +177,3 @@ export struct Device {
     admin-sp: SecurityProvider,
     locking-sp: SecurityProvider,
 }
-
-export global SscLib {
-    public pure function accent-color(ssc: Ssc) -> color {
-        if ssc == Ssc.enterprise {
-            #105DC7
-        }
-        else if ssc == Ssc.opal-1 {
-            #4EBEF2
-        }
-        else if ssc == Ssc.opal-2 {
-            #4EBEF2
-        }
-        else if ssc == Ssc.opalite {
-            #71D1B8
-        }
-        else if ssc == Ssc.pyrite-1 {
-            #CFB959
-        }
-        else if ssc == Ssc.pyrite-2 {
-            #CFB959
-        }
-        else if ssc == Ssc.ruby {
-            #C4316A
-        }
-        else if ssc == Ssc.key-per-io {
-            #913500
-        }
-        else {
-            #B0B0B0
-        }
-    }
-}

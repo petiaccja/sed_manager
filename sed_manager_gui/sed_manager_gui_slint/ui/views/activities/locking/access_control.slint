@@ -10,18 +10,20 @@ import {
     CheckBox,
     Palette,
 } from "std-widgets.slint";
-import { CommandStatus, LockingRangeAccess } from "../../../data/lib.slint";
-import { Icons } from "../../../resources/lib.slint";
 import {
-    PaletteExtra,
+    CommandStatus,
+    LockingRangeAccess,
+    AccessControl,
+    MbrAccess,
+} from "../../../data/lib.slint";
+import { Icons, PaletteExtra, CyclicColor } from "../../../resources/lib.slint";
+import {
     Detached,
     HeaderCell,
     Cell,
-    CyclicColor,
     ToastQueue,
     ToastLevel,
 } from "../../../widgets/lib.slint";
-import { AccessControl, MbrAccess } from "../../../data/device.slint";
 import { AccessControlLib } from "../../../algorithm/access_control.slint";
 
 

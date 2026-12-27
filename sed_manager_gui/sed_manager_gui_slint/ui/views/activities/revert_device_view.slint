@@ -4,11 +4,33 @@
 //L-----------------------------------------------------------------------------
 
 import { ComboBox, LineEdit, Button } from "std-widgets.slint";
-import { ConfirmPopup } from "../../widgets/lib.slint";
-import { RevertScope, RevertAuthority, CommandStatus } from "../../data/lib.slint";
-import { DeviceFeatures } from "../../data/device.slint";
-import { RevertScopeLib, RevertAuthorityLib } from "../../data/activity.slint";
-import { MainWindowGeometry } from "../../main_window_geometry.slint";
+import { ConfirmPopup, MainWindowGeometry } from "../../widgets/lib.slint";
+import {
+    RevertScope,
+    RevertAuthority,
+    CommandStatus,
+    DeviceFeatures,
+} from "../../data/lib.slint";
+
+global RevertScopeLib {
+    public pure function to-string(scope: RevertScope, secondary-sp-name: string) -> string {
+        if scope == secondary {
+            @tr("{} configuration", secondary-sp-name)
+        } else {
+            @tr("Entire device")
+        }
+    }
+}
+
+global RevertAuthorityLib {
+    public pure function to-string(authority: RevertAuthority) -> string {
+        if authority == sid {
+            @tr("Owner (SID)")
+        } else {
+            @tr("Physical owner (PSID)")
+        }
+    }
+}
 
 export component RevertDeviceView {
     in property <DeviceFeatures> features;
