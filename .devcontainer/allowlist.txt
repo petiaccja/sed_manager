@@ -22,8 +22,9 @@ objects.githubusercontent.com
 raw.githubusercontent.com
 release-assets.githubusercontent.com
 
-# npm
+# npm & Node
 registry.npmjs.org
+nodejs.org
 
 # Editors (remote server and extension downloads)
 zed.dev
