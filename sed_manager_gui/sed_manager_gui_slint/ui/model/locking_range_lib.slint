@@ -18,7 +18,7 @@ export global LockingRangeLib {
     }
 
     stripe-width-normalized(index, locking-ranges, geometry) => {
-        (10000 * (locking-ranges[index].end.value.value - locking-ranges[index].start.value.value) / geometry.logical-sector-count.value) / 10000.0
+        (10000 * locking-ranges[index].length.value.value / geometry.logical-sector-count.value) / 10000.0
     }
 
     is-any-dirty => { true }

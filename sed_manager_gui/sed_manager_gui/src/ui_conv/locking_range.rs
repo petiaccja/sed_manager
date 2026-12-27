@@ -22,16 +22,12 @@ impl FromBackendName<&LockingRange> for ui::LockingRange {
         sp: Option<SecurityProviderRef>,
     ) -> Self {
         let uid = value.uid.unwrap_or(INVALID_LOCKING_RANGE);
-        let end = match (value.range_start, value.range_length) {
-            (Some(start), Some(length)) => Some(start.saturating_add(length)),
-            _ => None,
-        };
         ui::LockingRange {
             common_name: value.common_name.as_deref().into_ui(),
             name: SharedString::from_backend_name(&uid, features, sp),
             uid: ui::Uid::from_backend(&uid),
             start: value.range_start.into_ui(),
-            end: end.into_ui(),
+            length: value.range_length.into_ui(),
             read_lock_enabled: value.read_lock_enabled.into_ui(),
             write_lock_enabled: value.write_lock_enabled.into_ui(),
             read_locked: value.read_locked.into_ui(),
@@ -45,18 +41,12 @@ impl TryFromUi<&ui::LockingRange> for LockingRange {
     type Error = ConversionError;
 
     fn try_from_ui(value: &ui::LockingRange) -> Result<Self, Self::Error> {
-        let start = (&value.start).into_backend();
-        let end = (&value.end).into_backend();
-        let length = match (start, end) {
-            (Some(start), Some(end)) => Some(end.saturating_sub(start)),
-            _ => None,
-        };
         Ok(Self {
             uid: Some((&value.uid).try_into_backend()?),
             name: None, // The name of the UI object is based on the UID, not on this field.
             common_name: (&value.common_name).into_backend(),
-            range_start: if !value.is_global_range { start } else { None },
-            range_length: if !value.is_global_range { length } else { None },
+            range_start: if !value.is_global_range { (&value.start).into_backend() } else { None },
+            range_length: if !value.is_global_range { (&value.length).into_backend() } else { None },
             read_lock_enabled: (&value.read_lock_enabled).into_backend(),
             write_lock_enabled: (&value.write_lock_enabled).into_backend(),
             read_locked: (&value.read_locked).into_backend(),

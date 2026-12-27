@@ -122,7 +122,20 @@ component LockingRangeTable {
                         opacity: !locking-range.is-global-range ? 1.0 : 0.5;
                         accepted => {
                             if SectorLib.is-valid(self.text, geometry) {
-                                locking-range.start.value = SectorLib.align(SectorLib.min(SectorLib.parse(self.text, geometry), geometry.logical-sector-count), alignment);
+                                // Align the start sector.
+                                locking-range.start.value = SectorLib.align_and_cap(
+                                    SectorLib.parse(self.text, geometry),
+                                    alignment,
+                                    geometry,
+                                );
+
+                                // Re-align the length. Changing the start might require length realignment.
+                                locking-range.length.value = SectorLib.align_and_cap_len(
+                                    locking-range.length.value,
+                                    locking-range.start.value,
+                                    alignment,
+                                    geometry,
+                                );
                                 self.text = SectorLib.to-string(locking-range.start.value, geometry);
                             }
                         }
@@ -134,18 +147,23 @@ component LockingRangeTable {
                 col: 3;
                 Cell {
                     TextInput {
-                        accessible-id: "locking-range-end-" + index;
+                        accessible-id: "locking-range-length-" + index;
                         accessible-role: text-input;
                         accessible-value: self.text;
-                        text: !locking-range.is-global-range ? SectorLib.to-string(locking-range.end.value, geometry) : "∞";
+                        text: !locking-range.is-global-range ? SectorLib.to-string(locking-range.length.value, geometry) : "∞";
                         color: SectorLib.is-valid(self.text, geometry) || locking-range.is-global-range ? Palette.control-foreground : PaletteExtra.error-foreground;
                         vertical-alignment: center;
                         enabled: !locking-range.is-global-range;
                         opacity: !locking-range.is-global-range ? 1.0 : 0.5;
                         accepted => {
                             if SectorLib.is-valid(self.text, geometry) {
-                                locking-range.end.value = SectorLib.align(SectorLib.min(SectorLib.parse(self.text, geometry), geometry.logical-sector-count), alignment);
-                                self.text = SectorLib.to-string(locking-range.end.value, geometry);
+                                locking-range.length.value = SectorLib.align_and_cap_len(
+                                    SectorLib.parse(self.text, geometry),
+                                    locking-range.start.value,
+                                    alignment,
+                                    geometry,
+                                );
+                                self.text = SectorLib.to-string(locking-range.length.value, geometry);
                             }
                         }
                     }
@@ -210,7 +228,7 @@ component LockingRangeStripe inherits Rectangle {
     in property <Geometry> geometry;
 
     for locking-range[index] in locking-ranges: Rectangle {
-        if index != 0 && locking-range.end.value.value - locking-range.start.value.value > 0ms: Rectangle {
+        if index != 0 && locking-range.length.value.value > 0ms: Rectangle {
             x: root.width * LockingRangeLib.stripe-x-normalized(index, locking-ranges, geometry);
             y: 0;
             width: root.width * LockingRangeLib.stripe-width-normalized(index, locking-ranges, geometry);
