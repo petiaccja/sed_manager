@@ -95,7 +95,7 @@ fn revert_wrong_password(#[case] ssc: Ssc, #[case] scope: &'static str) {
         // Nothing was reverted, so the device is still owned and activated.
         ui.check_enabled("revert-submit").await.unwrap();
         assert!(ui.find_unique("activity-take-ownership").is_err());
-        assert!(ui.find_unique("activity-activate").is_err());
+        assert!(ui.find_unique("activity-activate-secondary-sp").is_err());
 
         app.close().await;
     });
@@ -141,14 +141,14 @@ async fn take_ownership_rejected(ui: &Driver<ui::MainWindow>, password: &str) {
 
 /// Tries to activate locking with the password, and expects it to fail.
 async fn activate_locking_rejected(ui: &Driver<ui::MainWindow>, password: &str) {
-    select_activity(ui, "activity-activate").await;
-    ui.enter_text("activate-locking-password", password).await.unwrap();
-    ui.invoke_when_enabled("activate-locking-submit").await.unwrap();
+    select_activity(ui, "activity-activate-secondary-sp").await;
+    ui.enter_text("activate-secondary-sp-password", password).await.unwrap();
+    ui.invoke_when_enabled("activate-secondary-sp-submit").await.unwrap();
     ui.check_appearance_toast(ACTIVATE_SECONDARY_SP_FAIL).await.unwrap();
 
     // The form stays, and becomes usable again.
-    ui.check_enabled("activate-locking-submit").await.unwrap();
-    ui.find_unique("activity-activate").unwrap();
+    ui.check_enabled("activate-secondary-sp-submit").await.unwrap();
+    ui.find_unique("activity-activate-secondary-sp").unwrap();
 }
 
 /// Fills in the "Revert device" form and confirms the revert in the popup. The authority is

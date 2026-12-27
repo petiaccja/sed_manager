@@ -87,7 +87,7 @@ export component DeviceActivityBar {
 
             if !setup-state.secondary-sp-enabled && feature-support.activate-supported: ActivityButton {
                 text: @tr("Activate {}", feature-support.secondary-sp-name);
-                accessible-id: "activity-activate";
+                accessible-id: "activity-activate-secondary-sp";
                 icon: Icons.activate-secondary-sp;
                 icon-color: ActivityColors.activate-secondary-sp;
                 activity: DeviceActivity.activate-secondary-sp;
@@ -131,7 +131,7 @@ export component DeviceActivityBar {
 
             ActivityButton {
                 text: "Stack status";
-                accessible-id: "activity-stack-status";
+                accessible-id: "activity-stack-state";
                 icon: Icons.com-id-status;
                 icon-color: ActivityColors.query-status;
                 activity: DeviceActivity.stack-state;

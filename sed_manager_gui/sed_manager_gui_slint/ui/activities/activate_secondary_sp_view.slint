@@ -20,12 +20,12 @@ export component ActivateSecondarySpView {
 
         password := LineEdit {
             input-type: InputType.password;
-            accessible-id: "activate-locking-password";
+            accessible-id: "activate-secondary-sp-password";
         }
 
         Button {
             text: "Activate locking";
-            accessible-id: "activate-locking-submit";
+            accessible-id: "activate-secondary-sp-submit";
             primary: true;
             clicked => {
                 SetupCommands.activate-secondary-sp(device-path, password.text)

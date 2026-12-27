@@ -73,11 +73,13 @@ pub async fn take_ownership(ui: &Driver<ui::MainWindow>) {
 
 pub async fn activate_locking(ui: &Driver<ui::MainWindow>) {
     // Switch to the "Activate locking" activity and submit the owner password.
-    select_activity(ui, "activity-activate").await;
-    ui.enter_text("activate-locking-password", str::from_utf8(&NEW_PASSWORD).unwrap()).await.unwrap();
-    ui.invoke_when_enabled("activate-locking-submit").await.unwrap();
+    select_activity(ui, "activity-activate-secondary-sp").await;
+    ui.enter_text("activate-secondary-sp-password", str::from_utf8(&NEW_PASSWORD).unwrap())
+        .await
+        .unwrap();
+    ui.invoke_when_enabled("activate-secondary-sp-submit").await.unwrap();
     ui.check_appearance_toast(ACTIVATE_SECONDARY_SP_SUCCESS).await.unwrap();
-    ui.check_disappearance("activate-locking-password").await.unwrap();
+    ui.check_disappearance("activate-secondary-sp-password").await.unwrap();
 }
 
 pub async fn revert_admin_sp(ui: &Driver<ui::MainWindow>) {
@@ -109,7 +111,7 @@ pub async fn revert_locking_sp(ui: &Driver<ui::MainWindow>) {
     ui.check_disappearance("confirm-popup-submit").await.unwrap();
     ui.check_disappearance("revert-password").await.unwrap();
     // Reverting the locking SP disables locking again, so "Activate locking" reappears.
-    ui.check_appearance("activity-activate").await.unwrap();
+    ui.check_appearance("activity-activate-secondary-sp").await.unwrap();
 }
 
 /// Logs in to the locking SP as the authority via the "Configure locking" activity. On failure,

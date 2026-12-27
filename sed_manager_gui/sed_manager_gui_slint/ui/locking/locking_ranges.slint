@@ -306,7 +306,8 @@ export component LockingRangesTab {
             EditActionBar {
                 device-path: device-path;
                 command-status: command-status;
-                apply-id: "save-ranges-submit";
+                apply-id: "save-locking-ranges-submit";
+                discard-id: "discard-locking-ranges-submit";
                 can-apply: LockingRangeLib.is-any-dirty(locking-ranges);
                 can-discard: LockingRangeLib.is-any-dirty(locking-ranges);
 
