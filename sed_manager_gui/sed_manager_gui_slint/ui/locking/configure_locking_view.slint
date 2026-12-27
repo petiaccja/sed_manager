@@ -6,7 +6,6 @@
 import {
     CommandStatus,
     SecurityProvider,
-    Uid,
     Alignment,
     Geometry,
     FeatureSupport,
@@ -20,36 +19,22 @@ import { AccessControlTab } from "access_control.slint";
 
 
 export component ConfigureLockingView {
+    in property <string> device-path;
     in property <FeatureSupport> feature-support;
     in property <Geometry> geometry;
     in property <Alignment> alignment;
     in property <CommandStatus> command-status;
     in-out property <SecurityProvider> secondary-sp;
 
-    callback login(authority: Uid, password: string);
-    callback logout();
-    callback commit-locking-ranges();
-    callback erase-locking-range(locking-range: Uid);
-    callback commit-authorities();
-    callback change-password(authority: Uid, password: string);
-    callback commit-access-control();
-    callback commit-mbr-control();
-    callback write-mbr(path: string);
-    callback pick-and-write-mbr();
-    callback cancel-mbr-write();
-
     if !command-status.secondary-session-active: VerticalLayout {
         alignment: start;
         HorizontalLayout {
             alignment: center;
             LoginPanel {
+                device-path: device-path;
                 preferred-width: 16rem;
                 command-status: command-status;
                 secondary-sp: secondary-sp;
-
-                login(authority, password) => {
-                    login(authority, password)
-                }
             }
         }
     }
@@ -62,23 +47,12 @@ export component ConfigureLockingView {
                 padding-top: StyleMetrics.layout-spacing;
 
                 LockingRangesTab {
+                    device-path: device-path;
                     feature-support: feature-support;
                     geometry: geometry;
                     alignment: alignment;
                     locking-ranges <=> secondary-sp.locking-ranges;
                     command-status: command-status;
-
-                    commit-locking-ranges => {
-                        commit-locking-ranges()
-                    }
-
-                    erase-locking-range(locking-range) => {
-                        erase-locking-range(locking-range)
-                    }
-
-                    logout() => {
-                        logout()
-                    }
                 }
             }
         }
@@ -90,21 +64,10 @@ export component ConfigureLockingView {
                 padding-top: StyleMetrics.layout-spacing;
 
                 AuthoritiesTab {
+                    device-path: device-path;
                     authorities <=> secondary-sp.authorities;
                     command-status: command-status;
                     mbr: secondary-sp.mbr;
-
-                    commit-authorities => {
-                        commit-authorities()
-                    }
-
-                    change-password(authority, password) => {
-                        change-password(authority, password)
-                    }
-
-                    logout() => {
-                        logout()
-                    }
                 }
             }
         }
@@ -116,16 +79,9 @@ export component ConfigureLockingView {
                 padding-top: StyleMetrics.layout-spacing;
 
                 AccessControlTab {
+                    device-path: device-path;
                     command-status: command-status;
                     access-control: secondary-sp.access-control;
-
-                    commit-access-control => {
-                        commit-access-control()
-                    }
-
-                    logout() => {
-                        logout()
-                    }
                 }
             }
         }
@@ -137,29 +93,10 @@ export component ConfigureLockingView {
                 padding-top: StyleMetrics.layout-spacing;
 
                 ShadowMbrTab {
+                    device-path: device-path;
                     geometry: geometry;
                     command-status: command-status;
                     mbr <=> secondary-sp.mbr;
-
-                    commit-mbr-control() => {
-                        commit-mbr-control()
-                    }
-
-                    write-mbr(path) => {
-                        write-mbr(path)
-                    }
-
-                    pick-and-write-mbr() => {
-                        pick-and-write-mbr()
-                    }
-
-                    cancel-mbr-write() => {
-                        cancel-mbr-write()
-                    }
-
-                    logout() => {
-                        logout()
-                    }
                 }
             }
         }

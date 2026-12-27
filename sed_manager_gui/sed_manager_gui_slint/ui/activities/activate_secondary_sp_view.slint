@@ -4,12 +4,11 @@
 //L-----------------------------------------------------------------------------
 
 import { LineEdit, Button } from "std-widgets.slint";
-import { CommandStatus } from "@model";
+import { CommandStatus, SetupCommands } from "@model";
 
 export component ActivateSecondarySpView {
+    in property <string> device-path;
     in property <CommandStatus> command-status;
-
-    callback activate-locking(password: string);
 
     VerticalLayout {
         spacing: 0.5rem;
@@ -29,7 +28,7 @@ export component ActivateSecondarySpView {
             accessible-id: "activate-locking-submit";
             primary: true;
             clicked => {
-                activate-locking(password.text)
+                SetupCommands.activate-secondary-sp(device-path, password.text)
             }
             enabled: !command-status.session-busy && !command-status.tper-busy;
         }

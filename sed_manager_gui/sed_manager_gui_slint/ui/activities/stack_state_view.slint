@@ -5,7 +5,7 @@
 
 import { Island } from "@widgets";
 import { PaletteExtra } from "@theme";
-import { StackState, CommandStatus } from "@model";
+import { StackState, CommandStatus, TperCommands } from "@model";
 import { Button, ScrollView } from "std-widgets.slint";
 
 component Cell {
@@ -29,10 +29,9 @@ component Cell {
 
 
 export component StackStateView {
+    in property <string> device-path;
     in property <CommandStatus> command-status;
     in property <StackState> stack-state;
-
-    callback query-stack-status();
 
     VerticalLayout {
         spacing: 1.2rem;
@@ -92,7 +91,7 @@ export component StackStateView {
                         text: "Refresh";
                         enabled: !command-status.session-busy && !command-status.tper-busy;
                         clicked => {
-                            query-stack-status()
+                            TperCommands.get-stack-state(device-path)
                         }
                     }
                 }

@@ -7,9 +7,7 @@ import {
     Device,
     Identity,
     Outcome,
-    RevertScope,
-    RevertAuthority,
-    Uid,
+    SetupCommands,
 } from "@model";
 import {
     Island,
@@ -197,25 +195,6 @@ component Header inherits Island {
 export component DeviceView {
     in-out property <Device> device;
 
-    callback take-owneship(password: string);
-    callback activate-locking(password: string);
-    callback change-password(sp: Uid, authority: Uid, current-password: string, new-password: string);
-    callback list-admin-authorities(silent: bool);
-    callback list-locking-authorities(silent: bool);
-    callback login(authority: Uid, password: string);
-    callback logout();
-    callback commit-locking-ranges();
-    callback erase-locking-range(locking-range: Uid);
-    callback commit-authorities();
-    callback change-locking-password(authority: Uid, password: string);
-    callback commit-mbr-control();
-    callback write-mbr(path: string);
-    callback pick-and-write-mbr();
-    callback cancel-mbr-write();
-    callback revert-device(scope: RevertScope, authority: RevertAuthority, password: string);
-    callback query-stack-status();
-    callback reset-stack();
-
     VerticalLayout {
         spacing: 1.6rem;
 
@@ -228,29 +207,26 @@ export component DeviceView {
             vertical-stretch: 1.0;
 
             activity-bar := DeviceActivityBar {
+                device-path: device.identity.path;
                 command-status: device.command-status;
                 feature-support: device.feature-support;
                 setup-state: device.setup-state;
                 horizontal-stretch: 0.0;
 
-                reset-stack => {
-                    reset-stack()
-                }
-
                 changed selected-activity => {
                     if self.selected-activity == DeviceActivity.change-password {
                         if device.admin-sp.authorities.length == 0 {
-                            root.list-admin-authorities(true)
+                            SetupCommands.list-admin-authorities(device.identity.path, true)
                         }
                         if device.secondary-sp.authorities.length == 0 && device.setup-state.secondary-sp-enabled {
-                            root.list-locking-authorities(true)
+                            SetupCommands.list-secondary-sp-authorities(device.identity.path, true)
                         }
                     }
                     if self.selected-activity == DeviceActivity.configure-locking
                         && device.secondary-sp.authorities.length == 0
                         && device.setup-state.secondary-sp-enabled
                         && !device.command-status.secondary-session-active {
-                        root.list-locking-authorities(true)
+                        SetupCommands.list-secondary-sp-authorities(device.identity.path, true)
                     }
                 }
             }
@@ -265,11 +241,9 @@ export component DeviceView {
                 alignment: center;
 
                 ownership-view := TakeOwnershipView {
+                    device-path: device.identity.path;
                     command-status: device.command-status;
                     preferred-width: 16rem;
-                    take-ownership(password) => {
-                        take-owneship(password)
-                    }
                 }
             }
 
@@ -278,11 +252,9 @@ export component DeviceView {
                 alignment: center;
 
                 ActivateSecondarySpView {
+                    device-path: device.identity.path;
                     command-status: device.command-status;
                     preferred-width: 16rem;
-                    activate-locking(password) => {
-                        activate-locking(password)
-                    }
                 }
             }
 
@@ -293,62 +265,24 @@ export component DeviceView {
                     alignment: center;
 
                     ChangePasswordView {
+                        device-path: device.identity.path;
                         command-status: device.command-status;
                         admin-sp: device.admin-sp;
                         secondary-sp: device.secondary-sp;
                         setup-state: device.setup-state;
                         preferred-width: 16rem;
-                        change-password(sp, authority, current-password, new-password) => {
-                            change-password(sp, authority, current-password, new-password)
-                        }
-                        list-authorities => {
-                            list-admin-authorities(false);
-                            if device.setup-state.secondary-sp-enabled {
-                                list-locking-authorities(false);
-                            }
-                        }
                     }
                 }
             }
 
             if activity-bar.selected-activity == DeviceActivity.configure-locking: ConfigureLockingView {
+                device-path: device.identity.path;
                 preferred-width: 16rem;
                 command-status: device.command-status;
                 secondary-sp <=> device.secondary-sp;
                 feature-support: device.feature-support;
                 geometry: device.geometry;
                 alignment: device.alignment;
-
-                login(authority, password) => {
-                    login(authority, password)
-                }
-                logout => {
-                    logout()
-                }
-                commit-locking-ranges => {
-                    commit-locking-ranges()
-                }
-                erase-locking-range(locking-range) => {
-                    erase-locking-range(locking-range)
-                }
-                commit-authorities => {
-                    commit-authorities()
-                }
-                change-password(authority, password) => {
-                    change-locking-password(authority, password);
-                }
-                commit-mbr-control => {
-                    commit-mbr-control()
-                }
-                write-mbr(path) => {
-                    write-mbr(path)
-                }
-                pick-and-write-mbr() => {
-                    pick-and-write-mbr()
-                }
-                cancel-mbr-write() => {
-                    cancel-mbr-write()
-                }
             }
 
             if activity-bar.selected-activity == DeviceActivity.revert-device: ScrollView {
@@ -358,23 +292,19 @@ export component DeviceView {
                     alignment: center;
 
                     RevertDeviceView {
+                        device-path: device.identity.path;
                         feature-support: device.feature-support;
                         command-status: device.command-status;
                         preferred-width: 16rem;
-                        revert-device(scope, authority, password) => {
-                            revert-device(scope, authority, password)
-                        }
                     }
                 }
             }
 
             if activity-bar.selected-activity == DeviceActivity.stack-state: StackStateView {
+                device-path: device.identity.path;
                 command-status: device.command-status;
                 horizontal-stretch: 1.0;
                 stack-state: device.stack-state;
-                query-stack-status => {
-                    query-stack-status()
-                }
             }
         }
 

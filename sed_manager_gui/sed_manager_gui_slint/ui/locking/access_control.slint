@@ -15,6 +15,7 @@ import {
     LockingRangeAccess,
     AccessControl,
     MbrAccess,
+    LockingCommands,
     AccessControlLib,
 } from "@model";
 import { Icons, PaletteExtra, CyclicColor } from "@theme";
@@ -186,11 +187,9 @@ component AccessControlTable {
 }
 
 export component AccessControlTab {
+    in property <string> device-path;
     in property <CommandStatus> command-status;
     in-out property <AccessControl> access-control;
-
-    callback commit-access-control();
-    callback logout();
 
     VerticalLayout {
         spacing: StyleMetrics.layout-spacing;
@@ -223,7 +222,7 @@ export component AccessControlTab {
                     preferred-width: 7rem;
 
                     clicked => {
-                        commit-access-control();
+                        LockingCommands.commit-access-control(device-path);
                     }
                 }
 
@@ -259,7 +258,7 @@ export component AccessControlTab {
                     enabled: !command-status.session-busy;
 
                     clicked => {
-                        logout();
+                        LockingCommands.logout(device-path);
                     }
                 }
             }

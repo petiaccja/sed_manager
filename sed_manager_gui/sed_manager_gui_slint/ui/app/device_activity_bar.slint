@@ -7,7 +7,12 @@ import { ScrollView } from "std-widgets.slint";
 import { IconButton, TextPlacement } from "@widgets";
 import { Icons, PaletteExtra } from "@theme";
 import { ActivityColors } from "activity_colors.slint";
-import { SetupState, CommandStatus, FeatureSupport } from "@model";
+import {
+    SetupState,
+    CommandStatus,
+    FeatureSupport,
+    TperCommands,
+} from "@model";
 
 export enum DeviceActivity {
     discovery,
@@ -22,14 +27,13 @@ export enum DeviceActivity {
 
 
 export component DeviceActivityBar {
+    in property <string> device-path;
     in property <FeatureSupport> feature-support;
     in property <SetupState> setup-state;
     in property <CommandStatus> command-status;
     out property <DeviceActivity> selected-activity: discovery;
 
     private property <length> button-height: 2.8rem;
-
-    callback reset-stack();
 
     changed setup-state => {
         selected-activity = DeviceActivity.discovery;
@@ -81,9 +85,9 @@ export component DeviceActivityBar {
             if !setup-state.secondary-sp-enabled && feature-support.activate-supported: IconButton {
                 text: @tr("Activate {}", feature-support.secondary-sp-name);
                 accessible-id: "activity-activate";
-                icon: Icons.activate-locking;
+                icon: Icons.activate-secondary-sp;
                 preferred-height: button-height;
-                icon-color: ActivityColors.activate-locking;
+                icon-color: ActivityColors.activate-secondary-sp;
                 text-placement: TextPlacement.right;
                 has-background: true;
                 has-idle-background: false;
@@ -173,7 +177,7 @@ export component DeviceActivityBar {
                 is-selected: false; // One-click action, nothing to display.
                 enabled: !command-status.tper-busy;
                 clicked => {
-                    reset-stack()
+                    TperCommands.reset-stack(device-path)
                 }
             }
         }

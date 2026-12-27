@@ -10,6 +10,7 @@ import {
     RevertAuthority,
     CommandStatus,
     FeatureSupport,
+    SetupCommands,
 } from "@model";
 
 global RevertScopeLib {
@@ -33,10 +34,9 @@ global RevertAuthorityLib {
 }
 
 export component RevertDeviceView {
+    in property <string> device-path;
     in property <FeatureSupport> feature-support;
     in property <CommandStatus> command-status;
-
-    callback revert-device(scope: RevertScope, authority: RevertAuthority, password: string);
 
     private property <[RevertScope]> no-revert-scopes: [];
     private property <[RevertScope]> revert-scopes: {
@@ -129,7 +129,7 @@ export component RevertDeviceView {
             message: "Your configuration will be lost. If your drive is currently encrypted, your data will be crypto-shredded and cannot be restored in any way.";
 
             confirmed => {
-                revert-device(revert-scope, revert-authority, password.text)
+                SetupCommands.revert-device(device-path, revert-scope, revert-authority, password.text)
             }
         }
 

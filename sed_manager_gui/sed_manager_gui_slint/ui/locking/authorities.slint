@@ -14,7 +14,7 @@ import {
     Authority,
     CommandStatus,
     Mbr,
-    Uid,
+    LockingCommands,
     AuthorityLib,
 } from "@model";
 import {
@@ -150,14 +150,11 @@ component AuthorityTable {
 
 
 export component AuthoritiesTab {
+    in property <string> device-path;
     in-out property <[Authority]> authorities;
     in property <CommandStatus> command-status;
     in property <Mbr> mbr;
     private property <int> password-index;
-
-    callback commit-authorities();
-    callback logout();
-    callback change-password(authority: Uid, password: string);
 
     password-entry := PasswordPopup {
         x: -root.absolute-position.x;
@@ -167,7 +164,7 @@ export component AuthoritiesTab {
         title: @tr("Change password for {}?", authorities[password-index].name);
 
         set(password) => {
-            change-password(authorities[password-index].uid, password);
+            LockingCommands.change-locking-password(device-path, authorities[password-index].uid, password);
         }
     }
 
@@ -198,7 +195,7 @@ export component AuthoritiesTab {
                 preferred-width: 7rem;
 
                 clicked => {
-                    commit-authorities();
+                    LockingCommands.commit-authorities(device-path);
                 }
             }
 
@@ -234,7 +231,7 @@ export component AuthoritiesTab {
                 enabled: !command-status.session-busy;
 
                 clicked => {
-                    logout();
+                    LockingCommands.logout(device-path);
                 }
             }
         }

@@ -3,7 +3,7 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-import { Outcome } from "@model";
+import { Outcome, DeviceListCommands } from "@model";
 import { Icons } from "@theme";
 import { Spinner } from "std-widgets.slint";
 import { IconButton } from "@widgets";
@@ -13,8 +13,6 @@ export component DeviceScanButton {
 
     in property <Outcome> outcome;
 
-    callback clicked <=> button.clicked;
-
     button := IconButton {
         has-background: true;
         icon: Icons.feature-search;
@@ -22,6 +20,10 @@ export component DeviceScanButton {
         visible: outcome != Outcome.pending;
         accessible-label: "Scan for devices";
         accessible-id: "scan-button";
+
+        clicked => {
+            DeviceListCommands.scan-devices()
+        }
     }
 
     Spinner {

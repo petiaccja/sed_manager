@@ -15,7 +15,7 @@ import {
     CommandStatus,
     Geometry,
     Alignment,
-    Uid,
+    LockingCommands,
     FeatureSupport,
     SectorLib,
     LockingRangeLib,
@@ -279,16 +279,13 @@ component LockingRangeStripe inherits Rectangle {
 }
 
 export component LockingRangesTab {
+    in property <string> device-path;
     in property <FeatureSupport> feature-support;
     in property <Geometry> geometry;
     in property <Alignment> alignment;
     in-out property <[LockingRange]> locking-ranges;
     in property <CommandStatus> command-status;
     private property <int> erase-index;
-
-    callback commit-locking-ranges();
-    callback erase-locking-range(locking-range: Uid);
-    callback logout();
 
     VerticalLayout {
         spacing: StyleMetrics.layout-spacing * 1.4;
@@ -302,7 +299,7 @@ export component LockingRangesTab {
             message: "The range's data will be crypto-shredded and cannot be restored in any way.";
 
             confirmed => {
-                erase-locking-range(locking-ranges[erase-index].uid);
+                LockingCommands.erase-locking-range(device-path, locking-ranges[erase-index].uid);
             }
         }
 
@@ -362,7 +359,7 @@ export component LockingRangesTab {
                         && LockingRangeLib.is-any-dirty(locking-ranges);
 
                     clicked => {
-                        commit-locking-ranges()
+                        LockingCommands.commit-locking-ranges(device-path)
                     }
                 }
 
@@ -397,7 +394,7 @@ export component LockingRangesTab {
                     enabled: !command-status.session-busy;
 
                     clicked => {
-                        logout();
+                        LockingCommands.logout(device-path);
                     }
                 }
             }
