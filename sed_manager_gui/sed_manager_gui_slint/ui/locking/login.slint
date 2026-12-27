@@ -4,7 +4,12 @@
 //L-----------------------------------------------------------------------------
 
 import { LineEdit, ComboBox, StyleMetrics, Button } from "std-widgets.slint";
-import { CommandStatus, SecurityProvider, LockingCommands } from "@model";
+import {
+    CommandStatus,
+    SecurityProvider,
+    LockingCommands,
+    CommandStatusLib,
+} from "@model";
 import { Icons } from "@theme";
 
 export component LoginPanel {
@@ -37,7 +42,7 @@ export component LoginPanel {
             text: "Login";
             icon: Icons.login;
             colorize-icon: true;
-            enabled: !command-status.tper-busy && !command-status.session-busy && !command-status.secondary-session-active;
+            enabled: !CommandStatusLib.is-busy(command-status) && !command-status.secondary-session-active;
 
             clicked => {
                 LockingCommands.login(device-path, secondary-sp.individual-authority-uids[authority.current-index], password.text)

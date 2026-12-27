@@ -8,6 +8,7 @@ import {
     Identity,
     Outcome,
     SetupCommands,
+    CommandStatusLib,
 } from "@model";
 import {
     Island,
@@ -365,7 +366,7 @@ export component DeviceView {
         }
     }
 
-    if device.command-status.tper-busy || device.command-status.session-busy: Spinner {
+    if CommandStatusLib.is-busy(device.command-status): Spinner {
         x: root.width - self.width - 1rem;
         y: root.height - self.height - 1rem;
         width: 6rem;

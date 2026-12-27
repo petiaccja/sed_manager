@@ -5,7 +5,7 @@
 
 import { PasswordForm } from "@widgets";
 import { Button } from "std-widgets.slint";
-import { CommandStatus, SetupCommands } from "@model";
+import { CommandStatus, SetupCommands, CommandStatusLib } from "@model";
 
 export component TakeOwnershipView {
     in property <string> device-path;
@@ -21,7 +21,7 @@ export component TakeOwnershipView {
             text: "Take owneship";
             accessible-id: "take-ownership-submit";
             primary: true;
-            enabled: form.matches && !command-status.session-busy && !command-status.tper-busy;
+            enabled: form.matches && !CommandStatusLib.is-busy(command-status);
             clicked => {
                 SetupCommands.take-ownership(device-path, form.password)
             }

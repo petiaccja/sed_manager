@@ -25,6 +25,23 @@ export enum DeviceActivity {
     stack-reset,
 }
 
+component ActivityBarButton inherits IconButton {
+    preferred-height: 2.8rem;
+    text-placement: TextPlacement.right;
+    has-background: true;
+    has-idle-background: false;
+}
+
+// Selects the activity when clicked.
+component ActivityButton inherits ActivityBarButton {
+    in property <DeviceActivity> activity;
+    in-out property <DeviceActivity> selected-activity;
+
+    is-selected: selected-activity == activity;
+    clicked => {
+        selected-activity = activity;
+    }
+}
 
 export component DeviceActivityBar {
     in property <string> device-path;
@@ -32,8 +49,6 @@ export component DeviceActivityBar {
     in property <SetupState> setup-state;
     in property <CommandStatus> command-status;
     out property <DeviceActivity> selected-activity: discovery;
-
-    private property <length> button-height: 2.8rem;
 
     changed setup-state => {
         selected-activity = DeviceActivity.discovery;
@@ -48,132 +63,86 @@ export component DeviceActivityBar {
             spacing: 0.4rem;
             alignment: start;
 
-            IconButton {
+            ActivityButton {
                 text: "Discovery";
                 accessible-id: "activity-discovery";
                 icon: Icons.info;
-                preferred-height: button-height;
                 icon-color: PaletteExtra.info-foreground;
-                text-placement: TextPlacement.right;
-                has-background: true;
-                has-idle-background: false;
-                is-selected: selected-activity == DeviceActivity.discovery;
-                clicked => {
-                    selected-activity = DeviceActivity.discovery;
-                }
+                activity: DeviceActivity.discovery;
+                selected-activity <=> root.selected-activity;
             }
 
             Rectangle {
                 height: 0.2rem;
             }
 
-            if !setup-state.sid-msid-pin-differ: IconButton {
+            if !setup-state.sid-msid-pin-differ: ActivityButton {
                 text: "Take ownership";
                 accessible-id: "activity-take-ownership";
                 icon: Icons.take-ownership;
-                preferred-height: button-height;
                 icon-color: ActivityColors.take-ownership;
-                text-placement: TextPlacement.right;
-                has-background: true;
-                has-idle-background: false;
-                is-selected: selected-activity == DeviceActivity.take-ownership;
-                clicked => {
-                    selected-activity = DeviceActivity.take-ownership;
-                }
+                activity: DeviceActivity.take-ownership;
+                selected-activity <=> root.selected-activity;
             }
 
-            if !setup-state.secondary-sp-enabled && feature-support.activate-supported: IconButton {
+            if !setup-state.secondary-sp-enabled && feature-support.activate-supported: ActivityButton {
                 text: @tr("Activate {}", feature-support.secondary-sp-name);
                 accessible-id: "activity-activate";
                 icon: Icons.activate-secondary-sp;
-                preferred-height: button-height;
                 icon-color: ActivityColors.activate-secondary-sp;
-                text-placement: TextPlacement.right;
-                has-background: true;
-                has-idle-background: false;
-                is-selected: selected-activity == DeviceActivity.activate-secondary-sp;
-                clicked => {
-                    selected-activity = DeviceActivity.activate-secondary-sp;
-                }
+                activity: DeviceActivity.activate-secondary-sp;
+                selected-activity <=> root.selected-activity;
             }
 
-            IconButton {
+            ActivityButton {
                 text: "Change password";
                 accessible-id: "activity-change-password";
                 icon: Icons.change-password;
-                preferred-height: button-height;
                 icon-color: ActivityColors.change-password;
-                text-placement: TextPlacement.right;
-                has-background: true;
-                has-idle-background: false;
-                is-selected: selected-activity == DeviceActivity.change-password;
-                clicked => {
-                    selected-activity = DeviceActivity.change-password;
-                }
+                activity: DeviceActivity.change-password;
+                selected-activity <=> root.selected-activity;
             }
 
-            if setup-state.secondary-sp-enabled && feature-support.locking-supported: IconButton {
+            if setup-state.secondary-sp-enabled && feature-support.locking-supported: ActivityButton {
                 text: "Configure locking";
                 accessible-id: "activity-configure-locking";
                 icon: Icons.configure-locking;
-                preferred-height: button-height;
                 icon-color: ActivityColors.configure-locking;
-                text-placement: TextPlacement.right;
-                has-background: true;
-                has-idle-background: false;
-                is-selected: selected-activity == DeviceActivity.configure-locking;
-                clicked => {
-                    selected-activity = DeviceActivity.configure-locking;
-                }
+                activity: DeviceActivity.configure-locking;
+                selected-activity <=> root.selected-activity;
             }
 
             Rectangle {
                 height: 0.2rem;
             }
 
-            if feature-support.psid-supported || feature-support.revert-by-sid-supported: IconButton {
+            if feature-support.psid-supported || feature-support.revert-by-sid-supported: ActivityButton {
                 text: "Revert device";
                 accessible-id: "activity-revert-device";
                 icon: Icons.revert-device;
-                preferred-height: button-height;
                 icon-color: ActivityColors.revert-device;
-                text-placement: TextPlacement.right;
-                has-background: true;
-                has-idle-background: false;
-                is-selected: selected-activity == DeviceActivity.revert-device;
-                clicked => {
-                    selected-activity = DeviceActivity.revert-device;
-                }
+                activity: DeviceActivity.revert-device;
+                selected-activity <=> root.selected-activity;
             }
 
             Rectangle {
                 height: 0.2rem;
             }
 
-            IconButton {
+            ActivityButton {
                 text: "Stack status";
                 accessible-id: "activity-stack-status";
                 icon: Icons.com-id-status;
-                preferred-height: button-height;
                 icon-color: ActivityColors.query-status;
-                text-placement: TextPlacement.right;
-                has-background: true;
-                has-idle-background: false;
-                is-selected: selected-activity == DeviceActivity.stack-state;
-                clicked => {
-                    selected-activity = DeviceActivity.stack-state;
-                }
+                activity: DeviceActivity.stack-state;
+                selected-activity <=> root.selected-activity;
             }
 
-            IconButton {
+            ActivityBarButton {
                 text: "Reset stack";
                 accessible-id: "activity-reset-stack";
                 icon: Icons.stack-reset;
-                preferred-height: button-height;
                 icon-color: ActivityColors.stack-reset;
-                text-placement: TextPlacement.right;
-                has-background: true;
-                has-idle-background: false;
                 is-selected: false; // One-click action, nothing to display.
                 enabled: !command-status.tper-busy;
                 clicked => {

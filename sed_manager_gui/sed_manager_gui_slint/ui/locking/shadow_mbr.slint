@@ -9,6 +9,7 @@ import {
     Geometry,
     SectorLib,
     LockingCommands,
+    CommandStatusLib,
 } from "@model";
 import { Island } from "@widgets";
 import {
@@ -21,7 +22,7 @@ import {
     ScrollView,
 } from "std-widgets.slint";
 import { PaletteExtra, Icons } from "@theme";
-
+import { LogoutButton } from "edit_action_bar.slint";
 
 export component ShadowMbrTab {
     in property <string> device-path;
@@ -101,7 +102,7 @@ export component ShadowMbrTab {
                                     row: 2;
                                     col: 1;
                                     checked <=> mbr.enabled;
-                                    enabled: mbr.supported && !command-status.tper-busy && !command-status.session-busy;
+                                    enabled: mbr.supported && !CommandStatusLib.is-busy(command-status);
 
                                     toggled => {
                                         LockingCommands.commit-mbr-control(device-path)
@@ -113,7 +114,7 @@ export component ShadowMbrTab {
                                     row: 3;
                                     col: 1;
                                     checked <=> mbr.done;
-                                    enabled: mbr.supported && !command-status.tper-busy && !command-status.session-busy;
+                                    enabled: mbr.supported && !CommandStatusLib.is-busy(command-status);
 
                                     toggled => {
                                         LockingCommands.commit-mbr-control(device-path)
@@ -142,7 +143,7 @@ export component ShadowMbrTab {
                             text: !mbr.is-writing ? "Upload" : "Cancel";
                             colorize-icon: true;
                             primary: true;
-                            enabled: (!command-status.session-busy && !command-status.tper-busy && mbr.supported) || mbr.is-writing;
+                            enabled: (!CommandStatusLib.is-busy(command-status) && mbr.supported) || mbr.is-writing;
 
                             clicked => {
                                 if !mbr.is-writing && !use-file-picker {
@@ -159,7 +160,7 @@ export component ShadowMbrTab {
                             accessible-id: "mbr-toggle-file-picker";
                             icon: !use-file-picker ? Icons.file-open : Icons.text-fields;
                             colorize-icon: true;
-                            enabled: !command-status.session-busy && !command-status.tper-busy && mbr.supported;
+                            enabled: !CommandStatusLib.is-busy(command-status) && mbr.supported;
 
                             clicked => {
                                 use-file-picker = !use-file-picker;
@@ -181,17 +182,9 @@ export component ShadowMbrTab {
             HorizontalLayout {
                 alignment: end;
 
-                Button {
-                    accessible-id: "logout-submit";
-                    text: "Logout";
-                    icon: Icons.logout;
-                    colorize-icon: true;
-                    preferred-width: 7rem;
-                    enabled: !command-status.session-busy;
-
-                    clicked => {
-                        LockingCommands.logout(device-path);
-                    }
+                LogoutButton {
+                    device-path: device-path;
+                    command-status: command-status;
                 }
             }
         }

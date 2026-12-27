@@ -11,6 +11,7 @@ import {
     CommandStatus,
     FeatureSupport,
     SetupCommands,
+    CommandStatusLib,
 } from "@model";
 
 global RevertScopeLib {
@@ -137,7 +138,7 @@ export component RevertDeviceView {
             text: @tr("Revert");
             accessible-id: "revert-submit";
             primary: true;
-            enabled: !command-status.session-busy && !command-status.tper-busy && revert-scopes.length != 0 && revert-authorities.length != 0;
+            enabled: !CommandStatusLib.is-busy(command-status) && revert-scopes.length != 0 && revert-authorities.length != 0;
             clicked => {
                 confirm-revert.show()
             }

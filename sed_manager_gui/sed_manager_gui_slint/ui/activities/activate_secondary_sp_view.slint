@@ -4,7 +4,7 @@
 //L-----------------------------------------------------------------------------
 
 import { LineEdit, Button } from "std-widgets.slint";
-import { CommandStatus, SetupCommands } from "@model";
+import { CommandStatus, SetupCommands, CommandStatusLib } from "@model";
 
 export component ActivateSecondarySpView {
     in property <string> device-path;
@@ -30,7 +30,7 @@ export component ActivateSecondarySpView {
             clicked => {
                 SetupCommands.activate-secondary-sp(device-path, password.text)
             }
-            enabled: !command-status.session-busy && !command-status.tper-busy;
+            enabled: !CommandStatusLib.is-busy(command-status);
         }
     }
 }

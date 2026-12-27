@@ -1,0 +1,13 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { CommandStatus } from "device.slint";
+
+export global CommandStatusLib {
+    // Whether the device is executing a command, and can't accept another one.
+    public pure function is-busy(status: CommandStatus) -> bool {
+        status.tper-busy || status.session-busy
+    }
+}

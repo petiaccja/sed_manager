@@ -3,13 +3,7 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-import {
-    Button,
-    StyleMetrics,
-    ScrollView,
-    CheckBox,
-    Palette,
-} from "std-widgets.slint";
+import { StyleMetrics, CheckBox, Palette } from "std-widgets.slint";
 import {
     CommandStatus,
     LockingRangeAccess,
@@ -18,16 +12,14 @@ import {
     LockingCommands,
     AccessControlLib,
 } from "@model";
-import { Icons, PaletteExtra, CyclicColor } from "@theme";
+import { PaletteExtra, CyclicColor } from "@theme";
 import {
+    TableFrame,
     Detached,
     HeaderCell,
     Cell,
-    ToastQueue,
-    ToastLevel,
 } from "@widgets";
-
-
+import { EditActionBar } from "edit_action_bar.slint";
 
 component AccessControlTable {
     preferred-width: table.preferred-width;
@@ -41,143 +33,111 @@ component AccessControlTable {
 
     callback change-password(authority-index: int);
 
-    viewport := ScrollView {
-        GridLayout {
-            Rectangle {
-                background: PaletteExtra.separator.with-alpha(0.25);
-                clip: true;
-                border-radius: 0.6rem;
-                border-width: 0.1rem;
-                border-color: self.background;
-
-                table := GridLayout {
-                    spacing: 0.1rem;
-
-                    Detached {
-                        row: 0;
-                        col: 0;
-                        z: 2;
-                        offset-x: -viewport.content-x;
-                        offset-y: -viewport.content-y;
-                        HeaderCell { }
+    viewport := TableFrame {
+        table := GridLayout {
+            spacing: 0.1rem;
+            Detached {
+                row: 0;
+                col: 0;
+                z: 2;
+                offset-x: -viewport.content-x;
+                offset-y: -viewport.content-y;
+                HeaderCell { }
+            }
+            if mbr-supported: Detached {
+                row: 0;
+                col: 1;
+                z: 1;
+                offset-y: -viewport.content-y;
+                HeaderCell {
+                    Text {
+                        text: "MBR control";
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        color: PaletteExtra.make-accented(#4060FF, Palette.control-foreground, Palette.control-background);
                     }
-
-                    if mbr-supported: Detached {
-                        row: 0;
-                        col: 1;
-                        z: 1;
-                        offset-y: -viewport.content-y;
-
-                        HeaderCell {
-                            Text {
-                                text: "MBR control";
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                                color: PaletteExtra.make-accented(#4060FF, Palette.control-foreground, Palette.control-background);
-                            }
+                }
+            }
+            for locking-range-name[index] in locking-range-names: Detached {
+                row: 0;
+                col: index + (mbr-supported ? 2 : 1);
+                z: 1;
+                offset-y: -viewport.content-y;
+                HeaderCell {
+                    Text {
+                        text: locking-range-name;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        color: CyclicColor.foreground(index);
+                    }
+                }
+            }
+            for authority-name[index] in authority-names: Detached {
+                row: index + 1;
+                col: 0;
+                offset-x: -viewport.content-x;
+                z: 1;
+                HeaderCell {
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: authority-name;
+                            vertical-alignment: center;
                         }
                     }
-
-                    for locking-range-name[index] in locking-range-names: Detached {
-                        row: 0;
-                        col: index + (mbr-supported ? 2 : 1);
-                        z: 1;
-                        offset-y: -viewport.content-y;
-
-                        HeaderCell {
-                            Text {
-                                text: locking-range-name;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                                color: CyclicColor.foreground(index);
-                            }
+                }
+            }
+            for mbr-access[index] in mbr-accesses: Cell {
+                row: index + 1;
+                col: 1;
+                HorizontalLayout {
+                    spacing: StyleMetrics.layout-spacing / 2;
+                    alignment: center;
+                    Text {
+                        text: "Done";
+                    }
+                    CheckBox {
+                        accessible-id: "mbr-access-done-" + authority-names[index];
+                        checked <=> mbr-access.set-done;
+                    }
+                }
+            }
+            for locking-range-access[index] in locking-range-accesses: Cell {
+                property <int> authority-idx: index / locking-range-names.length;
+                property <int> locking-range-idx: index.mod(locking-range-names.length);
+                row: authority-idx + 1;
+                col: locking-range-idx + (mbr-supported ? 2 : 1);
+                HorizontalLayout {
+                    spacing: StyleMetrics.layout-spacing * 1.5;
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: StyleMetrics.layout-spacing / 2;
+                        Text {
+                            text: "R";
+                        }
+                        CheckBox {
+                            accessible-id: "locking-range-access-rd-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
+                            checked <=> locking-range-access.read-unlock;
                         }
                     }
-
-                    for authority-name[index] in authority-names: Detached {
-                        row: index + 1;
-                        col: 0;
-                        offset-x: -viewport.content-x;
-                        z: 1;
-
-                        HeaderCell {
-                            HorizontalLayout {
-                                alignment: space-between;
-
-                                Text {
-                                    text: authority-name;
-                                    vertical-alignment: center;
-                                }
-                            }
+                    HorizontalLayout {
+                        spacing: StyleMetrics.layout-spacing / 2;
+                        Text {
+                            text: "W";
+                        }
+                        CheckBox {
+                            accessible-id: "locking-range-access-wr-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
+                            checked <=> locking-range-access.write-unlock;
                         }
                     }
-
-                    for mbr-access[index] in mbr-accesses: Cell {
-                        row: index + 1;
-                        col: 1;
-
-                        HorizontalLayout {
-                            spacing: StyleMetrics.layout-spacing / 2;
-                            alignment: center;
-
-                            Text {
-                                text: "Done";
-                            }
-
-                            CheckBox {
-                                accessible-id: "mbr-access-done-" + authority-names[index];
-                                checked <=> mbr-access.set-done;
-                            }
+                    HorizontalLayout {
+                        spacing: StyleMetrics.layout-spacing / 2;
+                        Text {
+                            text: "E";
                         }
-                    }
-
-                    for locking-range-access[index] in locking-range-accesses: Cell {
-                        property <int> authority-idx: index / locking-range-names.length;
-                        property <int> locking-range-idx: index.mod(locking-range-names.length);
-
-                        row: authority-idx + 1;
-                        col: locking-range-idx + (mbr-supported ? 2 : 1);
-
-                        HorizontalLayout {
-                            spacing: StyleMetrics.layout-spacing * 1.5;
-                            alignment: center;
-
-                            HorizontalLayout {
-                                spacing: StyleMetrics.layout-spacing / 2;
-
-                                Text {
-                                    text: "R";
-                                }
-
-                                CheckBox {
-                                    accessible-id: "locking-range-access-rd-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
-                                    checked <=> locking-range-access.read-unlock;
-                                }
-                            }
-
-                            HorizontalLayout {
-                                spacing: StyleMetrics.layout-spacing / 2;
-                                Text {
-                                    text: "W";
-                                }
-
-                                CheckBox {
-                                    accessible-id: "locking-range-access-wr-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
-                                    checked <=> locking-range-access.write-unlock;
-                                }
-                            }
-
-                            HorizontalLayout {
-                                spacing: StyleMetrics.layout-spacing / 2;
-                                Text {
-                                    text: "E";
-                                }
-
-                                CheckBox {
-                                    accessible-id: "locking-range-access-rm-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
-                                    checked <=> locking-range-access.erase;
-                                }
-                            }
+                        CheckBox {
+                            accessible-id: "locking-range-access-rm-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
+                            checked <=> locking-range-access.erase;
                         }
                     }
                 }
@@ -208,58 +168,20 @@ export component AccessControlTab {
         VerticalLayout {
             alignment: end;
 
-            HorizontalLayout {
-                alignment: stretch;
-                spacing: StyleMetrics.layout-spacing;
+            EditActionBar {
+                device-path: device-path;
+                command-status: command-status;
+                apply-id: "save-access-control-submit";
+                discard-id: "discard-access-control-submit";
+                can-apply: AccessControlLib.is-any-dirty(access-control);
+                can-discard: true; // TODO: check dirty!
 
-                Button {
-                    accessible-id: "save-access-control-submit";
-                    text: "Apply";
-                    primary: true;
-                    enabled: !command-status.session-busy && AccessControlLib.is-any-dirty(access-control);
-                    icon: Icons.check;
-                    colorize-icon: true;
-                    preferred-width: 7rem;
-
-                    clicked => {
-                        LockingCommands.commit-access-control(device-path);
-                    }
+                apply => {
+                    LockingCommands.commit-access-control(device-path);
                 }
 
-                Button {
-                    accessible-id: "discard-access-control-submit";
-                    text: "Discard";
-                    enabled: true; // TODO: check dirty!
-                    icon: Icons.cancel;
-                    colorize-icon: true;
-                    preferred-width: 7rem;
-
-                    clicked => {
-                        if !AccessControlLib.discard(access-control) {
-                            ToastQueue.push({
-                                level: ToastLevel.error,
-                                title: "Could not discard changes",
-                                message: "You won't be able to discard your changes, but you can keep working and save them. This is a bug, please report it.",
-                            })
-                        }
-                    }
-                }
-
-                Rectangle {
-                    horizontal-stretch: 100%;
-                }
-
-                Button {
-                    accessible-id: "logout-submit";
-                    text: "Logout";
-                    icon: Icons.logout;
-                    colorize-icon: true;
-                    preferred-width: 7rem;
-                    enabled: !command-status.session-busy;
-
-                    clicked => {
-                        LockingCommands.logout(device-path);
-                    }
+                discard => {
+                    AccessControlLib.discard(access-control)
                 }
             }
         }

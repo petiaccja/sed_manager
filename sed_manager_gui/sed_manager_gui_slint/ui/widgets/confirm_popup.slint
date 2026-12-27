@@ -3,8 +3,8 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-import { Palette, Button, StyleMetrics } from "std-widgets.slint";
-import { Island } from "island.slint";
+import { StyleMetrics } from "std-widgets.slint";
+import { PopupFrame } from "popup_frame.slint";
 import { PaletteExtra, Icons } from "@theme";
 
 export component ConfirmPopup inherits PopupWindow {
@@ -15,72 +15,39 @@ export component ConfirmPopup inherits PopupWindow {
 
     callback confirmed();
 
-    Rectangle {
-        background: Palette.background.with-alpha(0.9);
+    PopupFrame {
         width: 100%;
         height: 100%;
-    }
+        accent: PaletteExtra.warning-foreground;
+        submit-id: "confirm-popup-submit";
 
-    VerticalLayout {
-        alignment: center;
-        preferred-width: min(root.width, max(root.width / 3, 16rem));
+        submitted => {
+            confirmed();
+            root.close();
+        }
+
+        cancelled => { root.close(); }
 
         HorizontalLayout {
-            alignment: center;
-            padding: StyleMetrics.layout-padding;
+            spacing: StyleMetrics.layout-spacing;
 
-            Island {
-                background: Palette.background;
-                border-color: PaletteExtra.warning-foreground.mix(Palette.background, 0.5);
-
-                VerticalLayout {
-                    spacing: StyleMetrics.layout-spacing;
-                    padding: StyleMetrics.layout-padding;
-
-                    HorizontalLayout {
-                        spacing: StyleMetrics.layout-spacing;
-
-                        Image {
-                            source: Icons.warning;
-                            colorize: PaletteExtra.warning-foreground;
-                            width: 2.0rem;
-                            height: 2.0rem;
-                        }
-
-                        Text {
-                            text: title;
-                            wrap: word-wrap;
-                            color: PaletteExtra.warning-foreground;
-                        }
-                    }
-
-                    Text {
-                        text: message;
-                        wrap: word-wrap;
-                    }
-
-                    HorizontalLayout {
-                        alignment: end;
-                        spacing: StyleMetrics.layout-spacing;
-
-                        Button {
-                            accessible-id: "confirm-popup-submit";
-                            text: "Continue";
-
-                            clicked => {
-                                confirmed();
-                                root.close();
-                            }
-                        }
-
-                        Button {
-                            text: "Cancel";
-
-                            clicked => { root.close(); }
-                        }
-                    }
-                }
+            Image {
+                source: Icons.warning;
+                colorize: PaletteExtra.warning-foreground;
+                width: 2.0rem;
+                height: 2.0rem;
             }
+
+            Text {
+                text: title;
+                wrap: word-wrap;
+                color: PaletteExtra.warning-foreground;
+            }
+        }
+
+        Text {
+            text: message;
+            wrap: word-wrap;
         }
     }
 }
