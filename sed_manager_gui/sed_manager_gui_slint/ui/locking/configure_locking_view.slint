@@ -26,16 +26,13 @@ export component ConfigureLockingView {
     in property <CommandStatus> command-status;
     in-out property <SecurityProvider> secondary-sp;
 
-    if !command-status.secondary-session-active: VerticalLayout {
-        alignment: start;
-        HorizontalLayout {
-            alignment: center;
-            LoginPanel {
-                device-path: device-path;
-                preferred-width: 16rem;
-                command-status: command-status;
-                secondary-sp: secondary-sp;
-            }
+    if !command-status.secondary-session-active: HorizontalLayout {
+        alignment: center;
+        LoginPanel {
+            device-path: device-path;
+            preferred-width: 16rem;
+            command-status: command-status;
+            secondary-sp: secondary-sp;
         }
     }
 

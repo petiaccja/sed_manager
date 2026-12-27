@@ -277,6 +277,7 @@ export component DeviceView {
             }
 
             if activity-bar.selected-activity == DeviceActivity.configure-locking: ConfigureLockingView {
+                horizontal-stretch: 1.0;
                 device-path: device.identity.path;
                 preferred-width: 16rem;
                 command-status: device.command-status;
