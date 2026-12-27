@@ -43,6 +43,18 @@ of crates that have a lower level of abstraction.
 | `sed_manager_gui/sed_manager_gui_slint` | The location of the `.slint` UI files. This crate contains no Rust code or logic, and is responsible purely for the presentation. The Slint files are compiled by `build.rs` and reexported.                                                                                                                                                                           |
 | `sed_manager_gui/sed_manager_gui`       | The logic that drives the UI. This crate is essentially a bridge that marshals data and commands between the `sed_manager` and the `sed_manager_gui_slint` crates.                                                                                                                                                                                                     |
 
+The Slint code in `sed_manager_gui_slint` follows a similar pattern. It is split into multiple
+Slint libraries, each with its own `slint-project.json`:
+
+| Library      | Role                                                                                                                                                                           | Depends on                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| `theme`      | Generic theme-related utilities reused across the UI. Includes palettes, colors, and images.                                                                                   | -                           |
+| `model`      | The interface between the UI and the backend: the data to display, the commands the UI can issue, and helper functions implemented by the backend. Also includes preview data. | -                           |
+| `widgets`    | Generic widgets that are reused across the rest of the UI.                                                                                                                     | `theme`                     |
+| `activities` | Activities related to the device's lifecycle, feature set, and protocol state.                                                                                                 | `theme`, `model`, `widgets` |
+| `locking`    | The locking configuration activity's views. These handle displaying and editing the Locking SP's configuration.                                                                | `theme`, `model`, `widgets` |
+| `app`        | Combines the activities and the locking configuration views into the main window.                                                                                              | All of the above            |
+
 ## Build, test, and lint
 
 ### Prerequisites
@@ -104,6 +116,12 @@ licensesnip # Add license headers to all files that don't already have one.
 licensesnip check # Check if all files have the correct license header.
 ```
 
+The boundaries between the Slint libraries (see [GUI](#gui)) are also checked on the CI:
+
+```sh
+python .github/ci.py slint
+```
+
 ### Continuous integration
 
 The CI logic lives in [.github/ci.py](.github/ci.py), and the GitHub workflows only call into it. The same
@@ -158,6 +176,13 @@ list of commands.
 - The `sed_manager_gui_slint` should have no logic and no Rust code aside from the export stub and build scripts.
 - The Slint files should not depend on the callbacks driving them, and should provide a near-complete preview of
   the GUI with only the dummy data.
+- Import other libraries by name, e.g. `import { Device } from "@model";`. Never use a relative path that leaves
+  the library, e.g. `../model/device.slint`: it compiles, but bypasses the library, and the CI rejects it.
+  Within a library, import the files directly by relative path.
+- Only what the library's main file exports is visible to other libraries. The main file is `lib.slint`, except
+  for `app`, where it is `main_window.slint`.
+- The smoke tests find UI elements by their `accessible-id`. When changing one, update the tests as well: tests that
+  expect an element to be missing pass silently with an outdated ID.
 
 ### Code generation
 
