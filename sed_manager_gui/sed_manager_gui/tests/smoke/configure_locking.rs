@@ -13,13 +13,16 @@ use sed_manager_gui::application::locking_session_commands::{
     COMMIT_LOCKING_RANGES_FAIL, COMMIT_LOCKING_RANGES_SUCCESS, COMMIT_MBR_CONTROL_SUCCESS, ERASE_LOCKING_RANGE_SUCCESS,
     WRITE_MBR_FAIL, WRITE_MBR_SUCCESS,
 };
+use sed_manager_gui::application::setup_session_commands::LIST_SECONDARY_SP_AUTHORITIES_SUCCESS;
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
 use sed_virtual_device::credentials::*;
 use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
-use crate::shared_steps::{activate_locking, login_as, logout, scan_devices, select_virtual_device, take_ownership};
+use crate::shared_steps::{
+    activate_locking, login_as, logout, scan_devices, select_activity, select_virtual_device, take_ownership,
+};
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
@@ -45,6 +48,31 @@ fn login_wrong_password(#[case] ssc: Ssc) {
         login_as(ui, "Admin1", str::from_utf8(&WRONG_PASSWORD).unwrap(), false).await;
 
         // The failed attempt must not prevent logging in with the right password.
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        logout(ui).await;
+
+        app.close().await;
+    });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn refresh_login_authorities(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+
+        // The toast only appears for the refresh, not for the initial loading of the authorities.
+        select_activity(ui, "activity-configure-locking").await;
+        ui.invoke_when_enabled("login-refresh").await.unwrap();
+        ui.check_appearance_toast(LIST_SECONDARY_SP_AUTHORITIES_SUCCESS).await.unwrap();
+
+        // The refreshed authorities can be used to log in.
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
         logout(ui).await;
 

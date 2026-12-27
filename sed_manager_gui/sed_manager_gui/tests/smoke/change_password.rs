@@ -4,14 +4,17 @@
 //L-----------------------------------------------------------------------------
 
 use rstest::rstest;
-use sed_manager_gui::application::setup_session_commands::{CHANGE_PASSWORD_FAIL, CHANGE_PASSWORD_SUCCESS};
+use sed_manager_gui::application::setup_session_commands::{
+    CHANGE_PASSWORD_FAIL, CHANGE_PASSWORD_SUCCESS, LIST_ADMIN_AUTHORITIES_SUCCESS,
+    LIST_SECONDARY_SP_AUTHORITIES_SUCCESS,
+};
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
 use sed_virtual_device::credentials::*;
 use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
-use crate::shared_steps::{scan_devices, select_activity, select_virtual_device};
+use crate::shared_steps::{activate_locking, scan_devices, select_activity, select_virtual_device, take_ownership};
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
@@ -69,6 +72,31 @@ fn change_password_too_long(#[case] ssc: Ssc) {
         let initial_sid_password = str::from_utf8(&initial_sid_password).unwrap();
         enter_matching_password(ui, initial_sid_password, TOO_LONG_PASSWORD).await;
         submit_change_password(ui, false).await;
+
+        app.close().await;
+    });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
+fn refresh_authorities(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        select_action_change_password(ui).await;
+
+        // Refreshing must be possible even while the new passwords don't match.
+        ui.enter_text("new-password", str::from_utf8(&NEW_PASSWORD).unwrap()).await.unwrap();
+        ui.invoke_when_enabled("change-password-refresh").await.unwrap();
+
+        // The toasts only appear for the refresh, not for the initial loading of the authorities.
+        ui.check_appearance_toast(LIST_ADMIN_AUTHORITIES_SUCCESS).await.unwrap();
+        ui.check_appearance_toast(LIST_SECONDARY_SP_AUTHORITIES_SUCCESS).await.unwrap();
 
         app.close().await;
     });

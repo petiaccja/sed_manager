@@ -55,6 +55,7 @@ export component LoginPanel {
             }
 
             Button {
+                accessible-id: "login-refresh";
                 icon: Icons.refresh;
                 enabled: !CommandStatusLib.is-busy(command-status);
                 horizontal-stretch: 0.0;
