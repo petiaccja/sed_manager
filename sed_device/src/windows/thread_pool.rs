@@ -322,7 +322,9 @@ mod tests {
     }
 
     fn create_pipes() -> (Handle, Handle) {
-        let name = HSTRING::from(format!(r"\\.\pipe\test-async-io-{}", PIPE_ID.fetch_add(1, Ordering::Relaxed)));
+        let pid = std::process::id();
+        let pipe_id = PIPE_ID.fetch_add(1, Ordering::Relaxed);
+        let name = HSTRING::from(format!(r"\\.\pipe\test-async-io-{pid}-{pipe_id}"));
 
         let read_handle = unsafe {
             CreateNamedPipeW(
