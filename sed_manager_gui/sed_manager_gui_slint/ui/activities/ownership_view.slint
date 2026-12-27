@@ -18,7 +18,7 @@ export component TakeOwnershipView {
         form := PasswordForm { }
 
         Button {
-            text: "Take owneship";
+            text: "Take ownership";
             accessible-id: "take-ownership-submit";
             primary: true;
             enabled: form.matches && !CommandStatusLib.is-busy(command-status);
