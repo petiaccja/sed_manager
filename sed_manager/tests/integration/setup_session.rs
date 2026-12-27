@@ -54,7 +54,7 @@ async fn take_ownership(#[case] ssc: Ssc) {
     let block_sid_before = device.discover().get::<BlockSIDAuthDescriptor>().unwrap().clone();
     assert_that!(block_sid_before.sid_msid_pin_differ, eq(false));
 
-    let result = session.take_owneship(NEW_PASSWORD).await;
+    let result = session.take_ownership(NEW_PASSWORD).await;
     assert_that!(result, ok(anything()));
 
     let block_sid_after = device.discover().get::<BlockSIDAuthDescriptor>().unwrap().clone();
@@ -87,8 +87,8 @@ async fn take_ownership(#[case] ssc: Ssc) {
 async fn take_ownership_already_owned(#[case] ssc: Ssc) {
     let (session, _device) = setup(ssc).await;
 
-    session.take_owneship(NEW_PASSWORD).await.unwrap();
-    let result = session.take_owneship(NEW_PASSWORD).await;
+    session.take_ownership(NEW_PASSWORD).await.unwrap();
+    let result = session.take_ownership(NEW_PASSWORD).await;
     assert_that!(result, err(eq(&Error::AlreadyOwned)));
 }
 
@@ -154,7 +154,7 @@ async fn revert_tper_with_sid_supported(#[case] ssc: Ssc) {
     let new_sid_password = NEW_PASSWORD;
     let (session, device) = setup(ssc).await;
 
-    session.take_owneship(new_sid_password.clone()).await.unwrap();
+    session.take_ownership(new_sid_password.clone()).await.unwrap();
     session.activate_secondary_sp(new_sid_password.clone()).await.unwrap();
     assert_that!(device.discover().is_secondary_sp_enabled(), some(eq(true)));
 
@@ -175,7 +175,7 @@ async fn revert_tper_with_sid_unsupported(#[case] ssc: Ssc) {
     let new_sid_password = NEW_PASSWORD;
     let (session, device) = setup(ssc).await;
 
-    session.take_owneship(new_sid_password.clone()).await.unwrap();
+    session.take_ownership(new_sid_password.clone()).await.unwrap();
     assert_that!(device.discover().is_secondary_sp_enabled(), some(eq(true)));
 
     let result = session.revert_tper(admin::authority::SID, new_sid_password).await;
@@ -195,7 +195,7 @@ async fn revert_tper_with_psid_supported(#[case] ssc: Ssc) {
     let new_sid_password = NEW_PASSWORD;
     let (session, device) = setup(ssc).await;
 
-    session.take_owneship(new_sid_password.clone()).await.unwrap();
+    session.take_ownership(new_sid_password.clone()).await.unwrap();
     session.activate_secondary_sp(new_sid_password).await.unwrap();
     assert_that!(device.discover().is_secondary_sp_enabled(), some(eq(true)));
 
@@ -218,7 +218,7 @@ async fn revert_tper_with_psid_unsupported(#[case] ssc: Ssc) {
     let new_sid_password = NEW_PASSWORD;
     let (session, device) = setup(ssc).await;
 
-    session.take_owneship(new_sid_password.clone()).await.unwrap();
+    session.take_ownership(new_sid_password.clone()).await.unwrap();
     if ssc.activate_supported() {
         session.activate_secondary_sp(new_sid_password).await.unwrap();
     }
@@ -247,7 +247,7 @@ async fn revert_secondary_sp_supported(#[case] ssc: Ssc) {
     let new_sid_password = NEW_PASSWORD;
     let (session, device) = setup(ssc).await;
 
-    session.take_owneship(new_sid_password.clone()).await.unwrap();
+    session.take_ownership(new_sid_password.clone()).await.unwrap();
     session.activate_secondary_sp(new_sid_password.clone()).await.unwrap();
     assert_that!(device.discover().is_secondary_sp_enabled(), some(eq(true)));
 
@@ -271,7 +271,7 @@ async fn revert_secondary_sp_unsupported(#[case] ssc: Ssc) {
     let new_sid_password = NEW_PASSWORD;
     let (session, device) = setup(ssc).await;
 
-    session.take_owneship(new_sid_password.clone()).await.unwrap();
+    session.take_ownership(new_sid_password.clone()).await.unwrap();
     assert_that!(device.discover().is_secondary_sp_enabled(), some(eq(true)));
 
     let result = session.revert_secondary_sp(new_sid_password).await;
@@ -291,7 +291,7 @@ async fn revert_secondary_sp_unsupported(#[case] ssc: Ssc) {
 async fn revert_secondary_sp_ex_supported(#[case] ssc: Ssc) {
     let (session, device) = setup(ssc).await;
 
-    session.take_owneship(NEW_PASSWORD).await.unwrap();
+    session.take_ownership(NEW_PASSWORD).await.unwrap();
     session.activate_secondary_sp(NEW_PASSWORD).await.unwrap();
     assert_that!(device.discover().is_secondary_sp_enabled(), some(eq(true)));
 
@@ -316,7 +316,7 @@ async fn revert_secondary_sp_ex_supported(#[case] ssc: Ssc) {
 async fn revert_secondary_sp_ex_unsupported(#[case] ssc: Ssc) {
     let (session, device) = setup(ssc).await;
 
-    session.take_owneship(NEW_PASSWORD).await.unwrap();
+    session.take_ownership(NEW_PASSWORD).await.unwrap();
     if ssc.activate_supported() {
         session.activate_secondary_sp(NEW_PASSWORD).await.unwrap();
     }
@@ -430,7 +430,7 @@ async fn list_authorities_admin(#[case] ssc: Ssc) {
 #[case::kpio(Ssc::KeyPerIO)]
 async fn list_authorities_locking(#[case] ssc: Ssc) {
     let (session, device) = setup(ssc).await;
-    session.take_owneship(NEW_PASSWORD).await.unwrap();
+    session.take_ownership(NEW_PASSWORD).await.unwrap();
     if ssc.activate_supported() {
         session.activate_secondary_sp(NEW_PASSWORD).await.unwrap();
     }

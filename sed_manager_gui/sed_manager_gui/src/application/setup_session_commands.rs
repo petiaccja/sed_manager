@@ -84,7 +84,7 @@ pub async fn get_feature_support(mut ctx: SessionContext<'_, Session>) {
 pub async fn take_ownership(mut ctx: SessionContext<'_, SetupSession>, new_password: MaxBytes<32>) {
     let result = async {
         let session = ctx.session()?;
-        session.take_owneship(new_password).await.map_err(Error::from)
+        session.take_ownership(new_password).await.map_err(Error::from)
     }
     .await;
     match result {
