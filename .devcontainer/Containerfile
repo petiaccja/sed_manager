@@ -25,7 +25,7 @@ RUN rm -f /etc/sudoers.d/* && SUDO_FORCE_REMOVE=yes apt-get purge -y sudo
 
 # Install Rust utilities.
 USER ${USERNAME}
-RUN cargo install --locked licensesnip cargo-nextest
+RUN cargo install --locked licensesnip cargo-nextest slint-lsp@=1.19.1
 COPY config.toml $CARGO_HOME/config.toml
 
 ENV CLAUDE_CONFIG_DIR=/home/${USERNAME}/.claude
