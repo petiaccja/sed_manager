@@ -26,6 +26,7 @@ opentelemetry-semantic-conventions.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [] }
+windows-registry = { workspace = true, features = [] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["system"] }
@@ -36,3 +37,4 @@ rstest.workspace = true
 sed_packet.workspace = true
 sorbit.workspace = true
 sed_telemetry_macros.workspace = true
+sed_telemetry = { workspace = true, features = ["test-utils"] }

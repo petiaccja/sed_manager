@@ -61,7 +61,8 @@ proc-macro2 = { version = "1.0.106" }
 prettyplease = { version = "0.2.37" }
 
 # -- Operating systems
-windows = { version = "0.62.2" }
+windows = "0.101"
+windows-registry = "0.101"
 rustix = "1.1.4"
 
 # -- Testing

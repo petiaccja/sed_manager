@@ -230,7 +230,7 @@ mod ioctl {
         } else {
             None
         };
-        let is_removable = descriptor.RemovableMedia;
+        let is_removable = descriptor.RemovableMedia != 0;
         DeviceDesc { interface, model_number, serial_number, firmware_revision, is_removable }
     }
 }

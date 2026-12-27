@@ -21,7 +21,7 @@ use windows::Win32::System::Threading::{
     TrySubmitThreadpoolCallback, WaitForThreadpoolIoCallbacks,
 };
 use windows::Win32::System::WindowsProgramming::{FILE_SKIP_COMPLETION_PORT_ON_SUCCESS, FILE_SKIP_SET_EVENT_ON_HANDLE};
-use windows::core::{Error as WindowsError, HRESULT};
+use windows::core::{Error as WindowsError, HRESULT, WIN32_ERROR};
 
 #[derive(Debug)]
 pub enum ThreadPoolError {
@@ -231,7 +231,7 @@ where
                         unsafe { drop(Arc::from_raw(raw_context)) };
                         (OverlappedIo::Done, Poll::Ready(Ok(value)))
                     }
-                    Err(err) if err.code() == HRESULT::from_win32(ERROR_IO_PENDING.0) => {
+                    Err(err) if err.code() == HRESULT::from(ERROR_IO_PENDING) => {
                         (OverlappedIo::Running(context), Poll::Pending)
                     }
                     Err(err) => {
@@ -276,10 +276,12 @@ extern "system" fn overlapped_io_callback(
     num_bytes_transferred: usize,
     _io: PTP_IO,
 ) {
+    let win32_result = WIN32_ERROR(win32_result);
     let context = unsafe { Arc::from_raw(overlapped as *const OverlappedIoContext) };
-    let result = match win32_result {
-        0 => Ok(num_bytes_transferred as u32),
-        error => Err(WindowsError::from_hresult(HRESULT::from_win32(error))),
+    let result = if win32_result.is_ok() {
+        Ok(num_bytes_transferred as u32)
+    } else {
+        Err(WindowsError::from_hresult(HRESULT::from(win32_result)))
     };
 
     let mut state = match context.state.lock() {
