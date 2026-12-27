@@ -6,6 +6,7 @@
 import { Status } from "status.slint";
 import { Uid } from "uid.slint";
 import { Sector } from "sector.slint";
+import { OptionalString, OptionalSector, OptionalBool } from "optional.slint";
 
 export enum Ssc {
     none,
@@ -103,13 +104,13 @@ export struct CommandStatus {
 export struct LockingRange {
     uid: Uid,
     name: string,
-    common-name: string,
-    start: Sector,
-    end: Sector,
-    read-lock-enabled: bool,
-    write-lock-enabled: bool,
-    read-locked: bool,
-    write-locked: bool,
+    common-name: OptionalString,
+    start: OptionalSector,
+    end: OptionalSector,
+    read-lock-enabled: OptionalBool,
+    write-lock-enabled: OptionalBool,
+    read-locked: OptionalBool,
+    write-locked: OptionalBool,
     is-global-range: bool,
 }
 
@@ -136,8 +137,8 @@ export struct AccessControl {
 export struct Authority {
     uid: Uid,
     name: string,
-    common-name: string,
-    enabled: bool,
+    common-name: OptionalString,
+    enabled: OptionalBool,
     is-class: bool,
     has-password: bool,
     is-admin: bool,

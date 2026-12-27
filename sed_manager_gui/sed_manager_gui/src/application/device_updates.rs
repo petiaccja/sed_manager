@@ -177,7 +177,8 @@ fn display_authorities(
     // panels. These reflect the state on the device, so the uncommitted edits
     // are not visible. TODO: move this into Slint when feature is available.
     let individual_authorities = Rc::from(
-        CommittedModel::new(authorities.clone()).filter(|authority| authority.has_password && authority.enabled),
+        CommittedModel::new(authorities.clone())
+            .filter(|authority| authority.has_password && (authority.enabled.value || !authority.enabled.is_some)),
     );
     let individual_authority_names = individual_authorities.clone().map(|auth| auth.name);
     let individual_authority_uids = individual_authorities.clone().map(|auth| auth.uid);

@@ -10,9 +10,11 @@ use sed_packet::discovery::FeatureDescriptor;
 use sed_spec::objects::{Authority, AuthorityRef, SecurityProviderRef};
 use sed_spec::types::AuthMethod;
 use sed_spec::uid_registry::common::{admin, locking};
-use slint::{SharedString, ToSharedString};
+use slint::SharedString;
 
-use crate::ui_conv::{ConversionError, FromBackend, FromBackendName, TryFromUi, TryIntoBackend as _};
+use crate::ui_conv::{
+    ConversionError, FromBackend, FromBackendName, IntoBackend, IntoUi, TryFromUi, TryIntoBackend as _,
+};
 
 const INVALID_AUTHORITY: AuthorityRef = AuthorityRef::from_half(NonZero::new(0xFFFF_FFFF).unwrap());
 const ADMIN_CLASSES: [AuthorityRef; 2] = [admin::authority::ADMINS, locking::authority::ADMINS];
@@ -23,11 +25,8 @@ impl FromBackendName<&Authority> for ui::Authority {
         ui::Authority {
             uid: ui::Uid::from_backend(&uid),
             name: SharedString::from_backend_name(&uid, features, sp),
-            common_name: value.common_name.as_deref().unwrap_or("").to_shared_string(),
-            // Assume enabled. This will give us an error from the TPer when
-            // trying to modify the authority, which is better than hiding the authority
-            // from the UI.
-            enabled: value.enabled.unwrap_or(true),
+            common_name: (&value.common_name).into_ui(),
+            enabled: value.enabled.into_ui(),
             // Assume NOT a class. This will give us an error from the TPer if
             // we try to authenticate, but it's better than hiding it from the
             // UI.
@@ -45,8 +44,8 @@ impl TryFromUi<&ui::Authority> for Authority {
         Ok(Self {
             uid: Some((&value.uid).try_into_backend()?),
             name: None, // The name of the UI object is based on the UID, not on this field.
-            common_name: Some(value.common_name.to_string()),
-            enabled: Some(value.enabled),
+            common_name: (&value.common_name).into_backend(),
+            enabled: (&value.enabled).into_backend(),
             ..Default::default()
         })
     }

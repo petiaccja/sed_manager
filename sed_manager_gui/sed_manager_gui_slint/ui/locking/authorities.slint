@@ -100,7 +100,7 @@ component AuthorityTable {
                 Cell {
                     TextInput {
                         accessible-id: "authority-common-name-" + authority.name;
-                        text <=> authority.common-name;
+                        text <=> authority.common-name.value;
                         vertical-alignment: center;
                     }
                 }
@@ -111,7 +111,7 @@ component AuthorityTable {
                 Cell {
                     CheckBox {
                         accessible-id: "authority-enabled-" + authority.name;
-                        checked <=> authority.enabled;
+                        checked <=> authority.enabled.value;
                         enabled: !authority.is-class;
                     }
                 }

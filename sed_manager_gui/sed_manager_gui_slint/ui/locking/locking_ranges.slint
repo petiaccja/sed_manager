@@ -102,7 +102,7 @@ component LockingRangeTable {
                 Cell {
                     TextInput {
                         accessible-id: "locking-range-common-name-" + index;
-                        text <=> locking-range.common-name;
+                        text <=> locking-range.common-name.value;
                         vertical-alignment: center;
                     }
                 }
@@ -115,15 +115,15 @@ component LockingRangeTable {
                         accessible-id: "locking-range-start-" + index;
                         accessible-role: text-input;
                         accessible-value: self.text;
-                        text: SectorLib.to-string(locking-range.start, geometry);
+                        text: SectorLib.to-string(locking-range.start.value, geometry);
                         color: SectorLib.is-valid(self.text, geometry) ? Palette.control-foreground : PaletteExtra.error-foreground;
                         vertical-alignment: center;
                         enabled: !locking-range.is-global-range;
                         opacity: !locking-range.is-global-range ? 1.0 : 0.5;
                         accepted => {
                             if SectorLib.is-valid(self.text, geometry) {
-                                locking-range.start = SectorLib.align(SectorLib.min(SectorLib.parse(self.text, geometry), geometry.logical-sector-count), alignment);
-                                self.text = SectorLib.to-string(locking-range.start, geometry);
+                                locking-range.start.value = SectorLib.align(SectorLib.min(SectorLib.parse(self.text, geometry), geometry.logical-sector-count), alignment);
+                                self.text = SectorLib.to-string(locking-range.start.value, geometry);
                             }
                         }
                     }
@@ -137,15 +137,15 @@ component LockingRangeTable {
                         accessible-id: "locking-range-end-" + index;
                         accessible-role: text-input;
                         accessible-value: self.text;
-                        text: !locking-range.is-global-range ? SectorLib.to-string(locking-range.end, geometry) : "∞";
+                        text: !locking-range.is-global-range ? SectorLib.to-string(locking-range.end.value, geometry) : "∞";
                         color: SectorLib.is-valid(self.text, geometry) || locking-range.is-global-range ? Palette.control-foreground : PaletteExtra.error-foreground;
                         vertical-alignment: center;
                         enabled: !locking-range.is-global-range;
                         opacity: !locking-range.is-global-range ? 1.0 : 0.5;
                         accepted => {
                             if SectorLib.is-valid(self.text, geometry) {
-                                locking-range.end = SectorLib.align(SectorLib.min(SectorLib.parse(self.text, geometry), geometry.logical-sector-count), alignment);
-                                self.text = SectorLib.to-string(locking-range.end, geometry);
+                                locking-range.end.value = SectorLib.align(SectorLib.min(SectorLib.parse(self.text, geometry), geometry.logical-sector-count), alignment);
+                                self.text = SectorLib.to-string(locking-range.end.value, geometry);
                             }
                         }
                     }
@@ -158,7 +158,7 @@ component LockingRangeTable {
                     horizontal-alignment: space-around;
                     CheckBox {
                         accessible-id: "locking-range-read-lock-enabled-" + index;
-                        checked <=> locking-range.read-lock-enabled;
+                        checked <=> locking-range.read-lock-enabled.value;
                     }
                 }
             }
@@ -169,7 +169,7 @@ component LockingRangeTable {
                     horizontal-alignment: space-around;
                     CheckBox {
                         accessible-id: "locking-range-write-lock-enabled-" + index;
-                        checked <=> locking-range.write-lock-enabled;
+                        checked <=> locking-range.write-lock-enabled.value;
                     }
                 }
             }
@@ -180,7 +180,7 @@ component LockingRangeTable {
                     horizontal-alignment: space-around;
                     CheckBox {
                         accessible-id: "locking-range-read-locked-" + index;
-                        checked <=> locking-range.read-locked;
+                        checked <=> locking-range.read-locked.value;
                     }
                 }
             }
@@ -191,7 +191,7 @@ component LockingRangeTable {
                     horizontal-alignment: space-around;
                     CheckBox {
                         accessible-id: "locking-range-write-locked-" + index;
-                        checked <=> locking-range.write-locked;
+                        checked <=> locking-range.write-locked.value;
                     }
                 }
             }
@@ -210,7 +210,7 @@ component LockingRangeStripe inherits Rectangle {
     in property <Geometry> geometry;
 
     for locking-range[index] in locking-ranges: Rectangle {
-        if index != 0 && locking-range.end.value - locking-range.start.value > 0ms: Rectangle {
+        if index != 0 && locking-range.end.value.value - locking-range.start.value.value > 0ms: Rectangle {
             x: root.width * LockingRangeLib.stripe-x-normalized(index, locking-ranges, geometry);
             y: 0;
             width: root.width * LockingRangeLib.stripe-width-normalized(index, locking-ranges, geometry);
