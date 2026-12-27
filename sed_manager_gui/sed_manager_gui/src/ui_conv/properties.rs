@@ -43,7 +43,6 @@ impl FromBackend<&CombinedProperties> for VecModel<ui::ProtocolProperty> {
     fn from_backend(value: &CombinedProperties) -> Self {
         let properties = vec![
             display_property!(max_methods, &value.host, &value.device, &value.outbound, &value.inbound),
-            display_property!(max_methods, &value.host, &value.device, &value.outbound, &value.inbound),
             display_property!(max_subpackets, &value.host, &value.device, &value.outbound, &value.inbound),
             display_property!(max_gross_packet_size, &value.host, &value.device, &value.outbound, &value.inbound),
             display_property!(max_packets, &value.host, &value.device, &value.outbound, &value.inbound),

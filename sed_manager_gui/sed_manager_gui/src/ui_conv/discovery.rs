@@ -35,7 +35,7 @@ fn duration(duration: Duration) -> String {
     if duration < Duration::from_secs(1) {
         format!("{} ms", duration.as_millis())
     } else if duration < Duration::from_secs(120) {
-        format!("{} s", duration.as_millis())
+        format!("{} s", duration.as_secs())
     } else if duration < Duration::from_secs(7200) {
         format!("{} min", duration.as_secs().div_ceil(60))
     } else {

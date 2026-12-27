@@ -9,6 +9,7 @@ import {
     SecurityProvider,
     LockingCommands,
     CommandStatusLib,
+    SetupCommands,
 } from "@model";
 import { Icons } from "@theme";
 
@@ -36,16 +37,31 @@ export component LoginPanel {
             accessible-id: "login-password";
         }
 
-        Button {
-            accessible-id: "login-submit";
-            primary: true;
-            text: "Login";
-            icon: Icons.login;
-            colorize-icon: true;
-            enabled: !CommandStatusLib.is-busy(command-status) && !command-status.secondary-session-active;
+        HorizontalLayout {
+            spacing: StyleMetrics.layout-spacing;
 
-            clicked => {
-                LockingCommands.login(device-path, secondary-sp.individual-authority-uids[authority.current-index], password.text)
+            Button {
+                accessible-id: "login-submit";
+                primary: true;
+                text: "Login";
+                icon: Icons.login;
+                colorize-icon: true;
+                enabled: !CommandStatusLib.is-busy(command-status) && !command-status.secondary-session-active;
+                horizontal-stretch: 1.0;
+
+                clicked => {
+                    LockingCommands.login(device-path, secondary-sp.individual-authority-uids[authority.current-index], password.text)
+                }
+            }
+
+            Button {
+                accessible-id: "login-refresh";
+                icon: Icons.refresh;
+                enabled: !CommandStatusLib.is-busy(command-status);
+                horizontal-stretch: 0.0;
+                clicked => {
+                    SetupCommands.list-secondary-sp-authorities(device-path, false);
+                }
             }
         }
     }

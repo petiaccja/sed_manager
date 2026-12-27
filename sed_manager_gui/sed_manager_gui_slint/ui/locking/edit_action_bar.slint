@@ -4,7 +4,7 @@
 //L-----------------------------------------------------------------------------
 
 import { Button, StyleMetrics } from "std-widgets.slint";
-import { CommandStatus, LockingCommands } from "@model";
+import { CommandStatus, CommandStatusLib, LockingCommands } from "@model";
 import { ToastQueue, ToastLevel } from "@widgets";
 import { Icons } from "@theme";
 
@@ -45,7 +45,7 @@ export component EditActionBar {
             accessible-id: apply-id;
             text: "Apply";
             primary: true;
-            enabled: !command-status.session-busy && can-apply;
+            enabled: !CommandStatusLib.is-busy(command-status) && can-apply;
             icon: Icons.check;
             colorize-icon: true;
             preferred-width: 7rem;
