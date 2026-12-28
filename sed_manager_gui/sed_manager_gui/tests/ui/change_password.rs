@@ -14,7 +14,9 @@ use sed_virtual_device::credentials::*;
 use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
-use crate::shared_steps::{scan_devices, select_activity, select_virtual_device, set_up_locking};
+use crate::shared_steps::{
+    activate_secondary_sp_if_supported, scan_devices, select_activity, select_virtual_device, take_ownership,
+};
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
@@ -114,7 +116,8 @@ fn refresh_authorities(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         select_action_change_password(ui).await;
 
         // Refreshing must be possible even while the new passwords don't match.

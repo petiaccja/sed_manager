@@ -21,8 +21,8 @@ use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
 use crate::shared_steps::{
-    erase_authority, login_as, logout, range_authority, scan_devices, select_activity, select_virtual_device,
-    set_up_locking,
+    activate_secondary_sp_if_supported, erase_authority, login_as, logout, range_authority, scan_devices,
+    select_activity, select_virtual_device, take_ownership,
 };
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
@@ -57,7 +57,8 @@ fn login_wrong_password(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
 
         login_as(ui, &range_authority(ssc, 0), str::from_utf8(&WRONG_PASSWORD).unwrap(), false).await;
 
@@ -84,7 +85,8 @@ fn refresh_login_authorities(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
 
         // The toast only appears for the refresh, not for the initial loading of the authorities.
         select_activity(ui, "activity-configure-locking").await;
@@ -123,7 +125,8 @@ fn set_locking_range_parameters(
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, &range_authority(ssc, range_idx), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         set_locking_range_parameters_(
@@ -190,7 +193,8 @@ fn overlapping_locking_ranges(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, &range_authority(ssc, 1), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // The ranges are [1000, 2000) and [1536, 2560) in LBAs.
@@ -224,7 +228,8 @@ fn locking_range_beyond_capacity(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, &range_authority(ssc, 1), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // The virtual device has 4 TiB of capacity, so the end is clamped to
@@ -258,7 +263,8 @@ fn set_locking_range_start_caps_length(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, &range_authority(ssc, 1), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("1 TiB"), Some("3 TiB")).await;
@@ -285,7 +291,8 @@ fn erase_locking_range(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, erase_authority(ssc), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Erase the global range.
@@ -309,7 +316,8 @@ fn erase_non_global_range(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, &range_authority(ssc, 1), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("1000"), Some("2000")).await;
@@ -346,7 +354,8 @@ fn set_authority_parameters(#[case] ssc: Ssc, #[case] common_name: Option<&'stat
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab.
@@ -389,7 +398,8 @@ fn discard_authority_parameters(#[case] ssc: Ssc, #[case] common_name: Option<&'
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab.
@@ -428,7 +438,8 @@ fn change_password(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, &range_authority(ssc, 0), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab
@@ -461,7 +472,8 @@ fn change_password_too_long(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, &range_authority(ssc, 0), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab
@@ -492,7 +504,8 @@ fn login_as_user1(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Enable "User1" and give it a password.
@@ -524,7 +537,8 @@ fn uncommitted_authority_not_in_login(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Enable "User1", but don't commit it.
@@ -561,7 +575,8 @@ fn configure_mbr_control(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
@@ -601,7 +616,8 @@ fn mbr_not_supported(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, "BandMaster0", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // The MBR status is loaded right after the locking ranges in the same
@@ -647,7 +663,8 @@ fn upload_mbr(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
@@ -681,7 +698,8 @@ fn upload_mbr_empty_image(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
@@ -714,7 +732,8 @@ fn upload_mbr_missing_file(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
@@ -750,7 +769,8 @@ fn upload_mbr_too_big(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
@@ -795,7 +815,8 @@ fn cancel_mbr_upload(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        set_up_locking(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_secondary_sp_if_supported(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;

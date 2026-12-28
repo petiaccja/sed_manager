@@ -71,8 +71,8 @@ pub async fn take_ownership(ui: &Driver<ui::MainWindow>) {
     ui.check_disappearance("new-password").await.unwrap();
 }
 
-pub async fn activate_locking(ui: &Driver<ui::MainWindow>) {
-    // Switch to the "Activate locking" activity and submit the owner password.
+pub async fn activate_secondary_sp(ui: &Driver<ui::MainWindow>) {
+    // Switch to the "Activate Locking / Key per I/O" activity and submit the owner password.
     select_activity(ui, "activity-activate-secondary-sp").await;
     ui.enter_text("activate-secondary-sp-password", str::from_utf8(&NEW_PASSWORD).unwrap())
         .await
@@ -82,12 +82,11 @@ pub async fn activate_locking(ui: &Driver<ui::MainWindow>) {
     ui.check_disappearance("activate-secondary-sp-password").await.unwrap();
 }
 
-/// Takes ownership, and activates the secondary SP if the SSC needs it. On Enterprise, the locking
-/// SP is active from the factory.
-pub async fn set_up_locking(ui: &Driver<ui::MainWindow>, ssc: Ssc) {
-    take_ownership(ui).await;
+/// Activates the secondary SP if the SSC uses `Activate`. On Enterprise, the
+/// Locking SP is active from the factory.
+pub async fn activate_secondary_sp_if_supported(ui: &Driver<ui::MainWindow>, ssc: Ssc) {
     if ssc.activate_supported() {
-        activate_locking(ui).await;
+        activate_secondary_sp(ui).await;
     }
 }
 

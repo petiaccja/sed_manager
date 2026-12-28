@@ -14,7 +14,7 @@ use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
 use crate::shared_steps::{
-    activate_locking, revert_admin_sp, revert_secondary_sp, scan_devices, secondary_revert_scope, select_activity,
+    activate_secondary_sp, revert_admin_sp, revert_secondary_sp, scan_devices, secondary_revert_scope, select_activity,
     select_virtual_device, take_ownership,
 };
 use crate::test_application::TestApplication;
@@ -36,7 +36,7 @@ fn cycle_ownership(#[case] ssc: Ssc) {
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
-        activate_locking(ui).await;
+        activate_secondary_sp(ui).await;
         revert_secondary_sp(ui, ssc).await;
         revert_admin_sp(ui).await;
 
@@ -88,7 +88,7 @@ fn activate_locking_wrong_password(#[case] ssc: Ssc) {
         activate_locking_rejected(ui, str::from_utf8(&WRONG_PASSWORD).unwrap()).await;
 
         // The locking SP is still inactive, so it can be activated.
-        activate_locking(ui).await;
+        activate_secondary_sp(ui).await;
 
         app.close().await;
     });
@@ -113,7 +113,7 @@ fn revert_wrong_password(
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
-        activate_locking(ui).await;
+        activate_secondary_sp(ui).await;
 
         let scope = match scope {
             RevertScope::Secondary => secondary_revert_scope(ssc),
@@ -146,7 +146,7 @@ fn revert_with_psid(#[case] ssc: Ssc) {
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
-        activate_locking(ui).await;
+        activate_secondary_sp(ui).await;
 
         let psid_password = PSID_PASSWORD;
         let psid_password = str::from_utf8(&psid_password).unwrap();
