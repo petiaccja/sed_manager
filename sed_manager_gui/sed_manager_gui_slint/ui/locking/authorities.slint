@@ -102,6 +102,8 @@ component AuthorityTable {
                         accessible-id: "authority-common-name-" + authority.name;
                         text <=> authority.common-name.value;
                         vertical-alignment: center;
+                        enabled: authority.common-name.is-some;
+                        opacity: self.enabled ? 1 : 0.5;
                     }
                 }
             }
@@ -112,7 +114,7 @@ component AuthorityTable {
                     CheckBox {
                         accessible-id: "authority-enabled-" + authority.name;
                         checked <=> authority.enabled.value;
-                        enabled: !authority.is-class;
+                        enabled: !authority.is-class && authority.enabled.is-some;
                     }
                 }
             }

@@ -38,7 +38,9 @@ impl LockingRangePlanner {
     /// Check if the desired value of all ranges respectes alignment requirements.
     pub fn check_alignment(&self, alignment: &Alignment) -> Result<(), LockingRangePlanError> {
         for (uid, LockingRangeChange { desired, .. }) in &self.locking_ranges {
-            if !is_aligned(desired, alignment).expect("missing range span") {
+            if !is_aligned(desired, alignment)
+                .unwrap_or(desired.range_start.is_none() && desired.range_length.is_none())
+            {
                 return Err(LockingRangePlanError::IncorrectAlignment { uid: *uid });
             }
         }
@@ -48,7 +50,9 @@ impl LockingRangePlanner {
     /// Check if the desired value of all ranges is within the capacity of the device.
     pub fn check_within_capacity(&self, capacity: u64) -> Result<(), LockingRangePlanError> {
         for (uid, LockingRangeChange { desired, .. }) in &self.locking_ranges {
-            if !is_within_capacity(desired, capacity).expect("missing range span") {
+            if !is_within_capacity(desired, capacity)
+                .unwrap_or(desired.range_start.is_none() && desired.range_length.is_none())
+            {
                 return Err(LockingRangePlanError::ExceedsCapacity { uid: *uid });
             }
         }
@@ -119,12 +123,26 @@ impl From<PlanError<LockingRangeRef>> for LockingRangePlanError {
     }
 }
 
-/// If a `desired` value is missing the `range_start` or `range_end` fields,
-/// they are filled in from the `current` values. This ensures that all
-/// `desired` ranges specify their span and can be checked for overlaps.
+/// Copy `range_start` and `range_length` values from the current locking ranges
+/// to the desired ones.
+///
+/// In order to check the desired ranges for overlaps, we have to know the exact
+/// span of each.
+///
+/// # Errors
+///
+/// When the span of any of the desired ranges could not be fully determined.
+/// When none of the desired ranges specify a (partial) span, no error is
+/// returned.
 fn fill_in_missing_spans(
     locking_ranges: &mut BTreeMap<LockingRangeRef, LockingRangeChange>,
 ) -> Result<(), LockingRangePlanError> {
+    if locking_ranges
+        .iter()
+        .all(|(_, change)| change.desired.range_start.is_none() && change.desired.range_length.is_none())
+    {
+        return Ok(());
+    }
     for (uid, LockingRangeChange { current, desired }) in locking_ranges {
         let uid = *uid;
         if desired.range_start.is_none() {
@@ -161,7 +179,14 @@ fn check_overlap<'a>(locking_ranges: impl IntoIterator<Item = &'a LockingRange>)
     // overlapping with another as per the specification.
     let mut entries: Vec<_> =
         locking_ranges.into_iter().filter(|locking_range| locking_range.range_length != Some(0)).collect();
+
+    // If none of the ranges change the span, we can accept the ranges.
+    if entries.iter().all(|range| range.range_start.is_none() && range.range_length.is_none()) {
+        return Ok(());
+    }
+
     entries.sort_by_key(|locking_range| locking_range.range_start.expect("missing range span"));
+
     for window in entries.windows(2) {
         let first = window[0];
         let second = window[1];

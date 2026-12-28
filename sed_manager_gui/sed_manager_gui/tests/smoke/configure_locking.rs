@@ -215,6 +215,30 @@ fn locking_range_beyond_capacity(#[case] ssc: Ssc) {
 
 #[rstest]
 #[case::opal_2(Ssc::OpalV2)]
+fn set_locking_range_start_caps_length(#[case] ssc: Ssc) {
+    run_test(move || async move {
+        let app = TestApplication::new();
+        let ui = app.driver();
+
+        scan_devices(ui).await;
+        select_virtual_device(ui, ssc).await;
+        take_ownership(ui).await;
+        activate_locking(ui).await;
+        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+
+        set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("1 TiB"), Some("3 TiB")).await;
+        set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("2 TiB"), None).await;
+        ui.check_condition("locking-range-length-1", |element| element.accessible_value().as_deref() == Some("2 TiB"))
+            .await
+            .unwrap();
+
+        logout(ui).await;
+        app.close().await;
+    });
+}
+
+#[rstest]
+#[case::opal_2(Ssc::OpalV2)]
 fn erase_locking_range(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
