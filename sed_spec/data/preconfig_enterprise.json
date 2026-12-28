@@ -1290,7 +1290,7 @@
             "$Locking::Locking::GlobalRange": {
                 "uid": "$Locking::Locking::GlobalRange",
                 "name": "Global_Range",
-                "common_name": "Locking",
+                "common_name": "",
                 "range_start": 0,
                 "range_length": 0,
                 "read_lock_enabled": false,
@@ -1303,7 +1303,7 @@
             "$Locking::Locking::Band1": {
                 "uid": "$Locking::Locking::Band1",
                 "name": "Band1",
-                "common_name": "Locking",
+                "common_name": "",
                 "range_start": 0,
                 "range_length": 0,
                 "read_lock_enabled": false,
@@ -1316,7 +1316,7 @@
             "$Locking::Locking::Band2": {
                 "uid": "$Locking::Locking::Band2",
                 "name": "Band2",
-                "common_name": "Locking",
+                "common_name": "",
                 "range_start": 0,
                 "range_length": 0,
                 "read_lock_enabled": false,
@@ -1329,7 +1329,7 @@
             "$Locking::Locking::Band3": {
                 "uid": "$Locking::Locking::Band3",
                 "name": "Band3",
-                "common_name": "Locking",
+                "common_name": "",
                 "range_start": 0,
                 "range_length": 0,
                 "read_lock_enabled": false,
@@ -1342,7 +1342,7 @@
             "$Locking::Locking::Band4": {
                 "uid": "$Locking::Locking::Band4",
                 "name": "Band4",
-                "common_name": "Locking",
+                "common_name": "",
                 "range_start": 0,
                 "range_length": 0,
                 "read_lock_enabled": false,
@@ -1355,7 +1355,7 @@
             "$Locking::Locking::Band5": {
                 "uid": "$Locking::Locking::Band5",
                 "name": "Band5",
-                "common_name": "Locking",
+                "common_name": "",
                 "range_start": 0,
                 "range_length": 0,
                 "read_lock_enabled": false,
@@ -1368,7 +1368,7 @@
             "$Locking::Locking::Band6": {
                 "uid": "$Locking::Locking::Band6",
                 "name": "Band6",
-                "common_name": "Locking",
+                "common_name": "",
                 "range_start": 0,
                 "range_length": 0,
                 "read_lock_enabled": false,
@@ -1381,7 +1381,7 @@
             "$Locking::Locking::Band7": {
                 "uid": "$Locking::Locking::Band7",
                 "name": "Band7",
-                "common_name": "Locking",
+                "common_name": "",
                 "range_start": 0,
                 "range_length": 0,
                 "read_lock_enabled": false,
@@ -1394,7 +1394,7 @@
             "$Locking::Locking::Band8": {
                 "uid": "$Locking::Locking::Band8",
                 "name": "Band8",
-                "common_name": "Locking",
+                "common_name": "",
                 "range_start": 0,
                 "range_length": 0,
                 "read_lock_enabled": false,
