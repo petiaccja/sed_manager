@@ -31,10 +31,25 @@ pub const CHANGE_PASSWORD_SUCCESS: &str = "Password changed";
 pub const CHANGE_PASSWORD_FAIL: &str = "Could not change password";
 pub const LIST_ADMIN_AUTHORITIES_SUCCESS: &str = "Admin authorities updated";
 pub const LIST_ADMIN_AUTHORITIES_FAIL: &str = "Failed to list admin authorities";
-pub const LIST_SECONDARY_SP_AUTHORITIES_SUCCESS: &str = "Locking authorities updated";
-pub const LIST_SECONDARY_SP_AUTHORITIES_FAIL: &str = "Failed to list locking authorities";
 pub const REVERT_DEVICE_SUCCESS: &str = "Reverted device successfully";
 pub const REVERT_DEVICE_FAIL: &str = "Reverting device failed";
+
+fn secondary_sp_name(ssc: Option<Ssc>) -> &'static str {
+    match ssc {
+        Some(Ssc::KeyPerIO) => "Key per I/O",
+        Some(_) => "Locking",
+        None => "Secondary SP",
+    }
+}
+
+pub fn list_secondary_sp_authorities_success(ssc: Option<Ssc>) -> String {
+    let sp_name = secondary_sp_name(ssc);
+    format!("{sp_name} authorities updated")
+}
+pub fn list_secondary_sp_authorities_fail(ssc: Option<Ssc>) -> String {
+    let sp_name = secondary_sp_name(ssc);
+    format!("Failed to list {sp_name} authorities")
+}
 
 #[instrument(skip(ctx))]
 pub async fn get_feature_support(mut ctx: SessionContext<'_, Session>) {
@@ -191,13 +206,15 @@ pub async fn list_secondary_sp_authorities(mut ctx: SessionContext<'_, SetupSess
         Ok(authorities)
     }
     .await;
+    let ssc = ctx.device().spec().map(|spec| spec.ssc()).ok();
     match result {
         Ok(authorities) => {
             if !silent {
-                ctx.update_general(|ctx| toast_success(ctx, LIST_SECONDARY_SP_AUTHORITIES_SUCCESS, "")).await;
+                ctx.update_general(move |ctx| toast_success(ctx, list_secondary_sp_authorities_success(ssc), ""))
+                    .await;
             }
             ctx.update_device(move |ctx| set_secondary_sp_authorities(ctx, authorities)).await;
         }
-        Err(err) => ctx.update_general(move |ctx| toast_error(ctx, LIST_SECONDARY_SP_AUTHORITIES_FAIL, err)).await,
+        Err(err) => ctx.update_general(move |ctx| toast_error(ctx, list_secondary_sp_authorities_fail(ssc), err)).await,
     }
 }

@@ -28,9 +28,9 @@ use crate::application::locking_session_commands::{
     commit_locking_ranges, commit_mbr_control, erase_locking_range, login, logout, write_mbr,
 };
 use crate::application::setup_session_commands::{
-    ACTIVATE_SECONDARY_SP_FAIL, CHANGE_PASSWORD_FAIL, LIST_ADMIN_AUTHORITIES_FAIL, LIST_SECONDARY_SP_AUTHORITIES_FAIL,
-    REVERT_DEVICE_FAIL, TAKE_OWNERSHIP_FAIL, activate_secondary_sp, change_password, list_admin_authorities,
-    list_secondary_sp_authorities, revert_device, take_ownership,
+    ACTIVATE_SECONDARY_SP_FAIL, CHANGE_PASSWORD_FAIL, LIST_ADMIN_AUTHORITIES_FAIL, REVERT_DEVICE_FAIL,
+    TAKE_OWNERSHIP_FAIL, activate_secondary_sp, change_password, list_admin_authorities, list_secondary_sp_authorities,
+    list_secondary_sp_authorities_fail, revert_device, take_ownership,
 };
 use crate::application::tper_commands::{GET_STACK_STATE_FAIL, RESET_STACK_FAIL, get_stack_state, reset_stack};
 use crate::associative_model::AssociativeModel;
@@ -239,7 +239,7 @@ fn register_setup_session_callbacks(main_window: &ui::MainWindow, dispatcher: &D
         commands.on_list_secondary_sp_authorities(move |path, silent| {
             let _span = info_span!("on_list_secondary_sp_authorities", %path, silent).entered();
             let path = PathBuf::from(String::from(path));
-            dispatcher.dispatch(LIST_SECONDARY_SP_AUTHORITIES_FAIL, || {
+            dispatcher.dispatch(list_secondary_sp_authorities_fail(None), || {
                 Ok(Command::session(path, async move |ctx: SessionContext<'_, SetupSession>| {
                     list_secondary_sp_authorities(ctx, silent).await
                 }))

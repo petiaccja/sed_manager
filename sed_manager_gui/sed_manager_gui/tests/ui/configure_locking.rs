@@ -13,7 +13,7 @@ use sed_manager_gui::application::locking_session_commands::{
     COMMIT_LOCKING_RANGES_FAIL, COMMIT_LOCKING_RANGES_SUCCESS, COMMIT_MBR_CONTROL_SUCCESS, ERASE_LOCKING_RANGE_SUCCESS,
     WRITE_MBR_FAIL, WRITE_MBR_SUCCESS,
 };
-use sed_manager_gui::application::setup_session_commands::LIST_SECONDARY_SP_AUTHORITIES_SUCCESS;
+use sed_manager_gui::application::setup_session_commands::list_secondary_sp_authorities_success;
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
 use sed_virtual_device::credentials::*;
@@ -91,7 +91,7 @@ fn refresh_login_authorities(#[case] ssc: Ssc) {
         // The toast only appears for the refresh, not for the initial loading of the authorities.
         select_activity(ui, "activity-configure-locking").await;
         ui.invoke_when_enabled("login-refresh").await.unwrap();
-        ui.check_appearance_toast(LIST_SECONDARY_SP_AUTHORITIES_SUCCESS).await.unwrap();
+        ui.check_appearance_toast(&list_secondary_sp_authorities_success(Some(ssc))).await.unwrap();
 
         // The refreshed authorities can be used to log in.
         login_as(ui, &range_authority(ssc, 0), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;

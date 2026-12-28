@@ -6,7 +6,7 @@
 use rstest::rstest;
 use sed_manager_gui::application::setup_session_commands::{
     CHANGE_PASSWORD_FAIL, CHANGE_PASSWORD_SUCCESS, LIST_ADMIN_AUTHORITIES_SUCCESS,
-    LIST_SECONDARY_SP_AUTHORITIES_SUCCESS,
+    list_secondary_sp_authorities_success,
 };
 use sed_manager_gui_slint as ui;
 use sed_spec::ssc::Ssc;
@@ -126,7 +126,7 @@ fn refresh_authorities(#[case] ssc: Ssc) {
 
         // The toasts only appear for the refresh, not for the initial loading of the authorities.
         ui.check_appearance_toast(LIST_ADMIN_AUTHORITIES_SUCCESS).await.unwrap();
-        ui.check_appearance_toast(LIST_SECONDARY_SP_AUTHORITIES_SUCCESS).await.unwrap();
+        ui.check_appearance_toast(&list_secondary_sp_authorities_success(Some(ssc))).await.unwrap();
 
         app.close().await;
     });
