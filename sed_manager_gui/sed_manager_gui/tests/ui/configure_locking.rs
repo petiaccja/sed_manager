@@ -387,8 +387,8 @@ fn set_authority_parameters(#[case] ssc: Ssc, #[case] common_name: Option<&'stat
 #[rstest]
 #[case::opal_1(Ssc::OpalV1, None)]
 #[case::opal_2(Ssc::OpalV2, Some("Discarded"))]
-#[case::opalite(Ssc::Opalite, None)]
-#[case::pyrite_1(Ssc::PyriteV1, None)]
+#[case::opalite(Ssc::Opalite, Some("Discarded"))]
+#[case::pyrite_1(Ssc::PyriteV1, Some("Discarded"))]
 #[case::pyrite_2(Ssc::PyriteV2, Some("Discarded"))]
 #[case::ruby(Ssc::Ruby, Some("Discarded"))]
 fn discard_authority_parameters(#[case] ssc: Ssc, #[case] common_name: Option<&'static str>) {
@@ -410,8 +410,11 @@ fn discard_authority_parameters(#[case] ssc: Ssc, #[case] common_name: Option<&'
         assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
         assert_eq!(ui.accessible_enabled("discard-authorities-submit").unwrap(), Some(false));
 
-        // Discard the changes and see if they were restored.
+        // Edits to disabled fields are ignored, so make sure there is something to discard.
         set_authority_parameters_(ui, "User1", common_name, Some(true)).await;
+        check_authority_parameters(ui, "User1", common_name, Some(true)).await;
+
+        // Discard the changes and see if they were restored.
         discard_authorities(ui).await;
         check_authority_parameters(ui, "User1", common_name.map(|_| ""), Some(false)).await;
         assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));

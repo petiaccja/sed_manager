@@ -628,6 +628,7 @@
             "$Locking::Authority::Anybody": {
                 "uid": "$Locking::Authority::Anybody",
                 "name": "Anybody",
+                "common_name": "",
                 "is_class": false,
                 "class": "$General::Null",
                 "enabled": true,
@@ -642,6 +643,7 @@
             "$Locking::Authority::Admins": {
                 "uid": "$Locking::Authority::Admins",
                 "name": "Admins",
+                "common_name": "",
                 "is_class": true,
                 "class": "$General::Null",
                 "enabled": true,
@@ -656,6 +658,7 @@
             "$Locking::Authority::Admin1": {
                 "uid": "$Locking::Authority::Admin1",
                 "name": "Admin1",
+                "common_name": "",
                 "is_class": false,
                 "class": "$Locking::Authority::Admins",
                 "enabled": true,
@@ -670,6 +673,7 @@
             "$Locking::Authority::Users": {
                 "uid": "$Locking::Authority::Users",
                 "name": "Users",
+                "common_name": "",
                 "is_class": true,
                 "class": "$General::Null",
                 "enabled": true,
@@ -684,6 +688,7 @@
             "$Locking::Authority::User1": {
                 "uid": "$Locking::Authority::User1",
                 "name": "User1",
+                "common_name": "",
                 "is_class": false,
                 "class": "$Locking::Authority::Users",
                 "enabled": false,
@@ -698,6 +703,7 @@
             "$Locking::Authority::User2": {
                 "uid": "$Locking::Authority::User2",
                 "name": "User2",
+                "common_name": "",
                 "is_class": false,
                 "class": "$Locking::Authority::Users",
                 "enabled": false,
@@ -810,6 +816,7 @@
             "$Locking::Locking::GlobalRange": {
                 "uid": "$Locking::Locking::GlobalRange",
                 "name": "Locking_GlobalRange",
+                "common_name": "",
                 "range_start": 0,
                 "range_length": 0,
                 "read_lock_enabled": false,
