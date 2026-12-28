@@ -23,11 +23,21 @@ export global SectorLib {
     // INCOMPLETE: override with host code.
     pure callback align(sector: Sector, alignment: Alignment) -> Sector;
 
+    // Align and cap the sector according to the requirements.
+    pure callback align_and_cap(sector: Sector, alignment: Alignment, geometry: Geometry) -> Sector;
+
+    // Align and cap the sector count, considering where the interval starts.
+    pure callback align_and_cap_len(len: Sector, start: Sector, alignment: Alignment, geometry: Geometry) -> Sector;
+
     // Return the smallest of the two sectors.
     pure callback min(lhs: Sector, rhs: Sector) -> Sector;
 
     // Return the biggest of the two sectors.
     pure callback max(lhs: Sector, rhs: Sector) -> Sector;
+
+    pure callback add(lhs: Sector, rhs: Sector) -> Sector;
+
+    pure callback sub(lhs: Sector, rhs: Sector) -> Sector;
 
     to-string(sector) => {
         sector.value / 1ms
@@ -45,11 +55,36 @@ export global SectorLib {
         sector
     }
 
+    align_and_cap(sector, alignment, geometry) => {
+        align(min(sector, geometry.logical-sector-count), alignment)
+    }
+
+    align_and_cap_len(len, start, alignment, geometry) => {
+        sub(
+            align(
+                min(
+                    add(align(start, alignment), len), // == end
+                    geometry.logical-sector-count,
+                ), // capped end
+                alignment,
+            ), // == aligned capped end
+            align(start, alignment),
+        ) // aligned capped length
+    }
+
     min(lhs, rhs) => {
         { value: lhs.value.min(rhs.value) }
     }
 
     max(lhs, rhs) => {
         { value: lhs.value.max(rhs.value) }
+    }
+
+    add(lhs, rhs) => {
+        { value: lhs.value + rhs.value }
+    }
+
+    sub(lhs, rhs) => {
+        { value: lhs.value - rhs.value }
     }
 }
