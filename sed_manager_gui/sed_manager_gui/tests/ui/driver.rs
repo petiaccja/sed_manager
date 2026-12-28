@@ -121,42 +121,7 @@ impl<Root: ElementRoot + ComponentHandle> Driver<Root> {
     }
 
     /// Selects an item from a combo box's popup, which must already be open.
-    ///
-    /// `i-slint-backend-testing` reports the position of elements inside a popup relative to the
-    /// popup's own origin rather than to the window, so a plain `ElementHandle::single_click()` on
-    /// the popup item misses it. Composing the combo box's own (correctly reported) absolute position
-    /// with the item's (incorrectly relative) position happens to cancel out the error and land back
-    /// on the right spot.
     pub fn select_combo_box_item(&self, combo_box_id: &str, item_label: &str) -> Result<(), Error> {
-        let combo_box_pos = self.find_unique(combo_box_id)?.absolute_position();
-        let Some(item) = ElementHandle::find_by_accessible_label(&self.root, item_label).next() else {
-            // The popup only shows a few items of a long list, and the clipped ones cannot be found.
-            return self.select_combo_box_item_by_keyboard(combo_box_id, item_label);
-        };
-        let item_pos = item.absolute_position();
-        let item_size = item.size();
-        let click_pos = slint::LogicalPosition::new(
-            combo_box_pos.x + item_pos.x + item_size.width / 2.0,
-            combo_box_pos.y + item_pos.y + item_size.height / 2.0,
-        );
-
-        let window = self.root.window();
-        window.dispatch_event(slint::platform::WindowEvent::PointerMoved { position: click_pos });
-        window.dispatch_event(slint::platform::WindowEvent::PointerPressed {
-            position: click_pos,
-            button: PointerEventButton::Left,
-        });
-        window.dispatch_event(slint::platform::WindowEvent::PointerReleased {
-            position: click_pos,
-            button: PointerEventButton::Left,
-        });
-
-        Ok(())
-    }
-
-    /// Steps through the items of a combo box with the arrow keys until the item is selected, then
-    /// closes the popup, which must already be open.
-    fn select_combo_box_item_by_keyboard(&self, combo_box_id: &str, item_label: &str) -> Result<(), Error> {
         let window = self.root.window();
         // Go to the first item, then look for the requested one downwards. The selection stops
         // changing at both ends of the list.
