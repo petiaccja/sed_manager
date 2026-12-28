@@ -21,20 +21,35 @@ use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
 use crate::shared_steps::{
-    activate_locking, login_as, logout, scan_devices, select_activity, select_virtual_device, take_ownership,
+    erase_authority, login_as, logout, range_authority, scan_devices, select_activity, select_virtual_device,
+    set_up_locking,
 };
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
-/// The size of the shadow MBR table in the Opal 2 preconfiguration of the virtual device.
+/// The size of the shadow MBR table in the preconfigurations of the virtual device.
 const MBR_SIZE: u64 = 128 * 1024 * 1024;
+
+/// The start and length displayed for LBAs 1001 and 1002 if the device has an alignment requirement
+/// of 8 LBAs.
+const ALIGNED_SPAN: (&str, &str) = ("500 KiB", "500 KiB");
+
+/// The start and length displayed for LBAs 1001 and 1002 if the device doesn't report alignment
+/// requirements.
+const UNALIGNED_SPAN: (&str, &str) = ("500.5 KiB", "501 KiB");
 
 //------------------------------------------------------------------------------
 // Login
 //------------------------------------------------------------------------------
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
 fn login_wrong_password(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -42,13 +57,12 @@ fn login_wrong_password(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
+        set_up_locking(ui, ssc).await;
 
-        login_as(ui, "Admin1", str::from_utf8(&WRONG_PASSWORD).unwrap(), false).await;
+        login_as(ui, &range_authority(ssc, 0), str::from_utf8(&WRONG_PASSWORD).unwrap(), false).await;
 
         // The failed attempt must not prevent logging in with the right password.
-        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        login_as(ui, &range_authority(ssc, 0), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
         logout(ui).await;
 
         app.close().await;
@@ -56,7 +70,13 @@ fn login_wrong_password(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
 fn refresh_login_authorities(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -64,8 +84,7 @@ fn refresh_login_authorities(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
+        set_up_locking(ui, ssc).await;
 
         // The toast only appears for the refresh, not for the initial loading of the authorities.
         select_activity(ui, "activity-configure-locking").await;
@@ -73,7 +92,7 @@ fn refresh_login_authorities(#[case] ssc: Ssc) {
         ui.check_appearance_toast(LIST_SECONDARY_SP_AUTHORITIES_SUCCESS).await.unwrap();
 
         // The refreshed authorities can be used to log in.
-        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        login_as(ui, &range_authority(ssc, 0), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
         logout(ui).await;
 
         app.close().await;
@@ -85,28 +104,38 @@ fn refresh_login_authorities(#[case] ssc: Ssc) {
 //------------------------------------------------------------------------------
 
 #[rstest]
-#[case::opal_2(Ssc::OpalV2)]
-fn set_locking_range_parameters(#[case] ssc: Ssc) {
+#[case::enterprise(Ssc::Enterprise, 1, None, Some(UNALIGNED_SPAN))]
+#[case::opal_1(Ssc::OpalV1, 1, None, Some(UNALIGNED_SPAN))]
+#[case::opal_2(Ssc::OpalV2, 1, Some(COMMON_NAME_ALICE_RANGE), Some(ALIGNED_SPAN))]
+#[case::opalite(Ssc::Opalite, 0, None, None)]
+#[case::pyrite_1(Ssc::PyriteV1, 0, None, None)]
+#[case::pyrite_2(Ssc::PyriteV2, 0, None, None)]
+#[case::ruby(Ssc::Ruby, 1, Some(COMMON_NAME_ALICE_RANGE), Some(ALIGNED_SPAN))]
+fn set_locking_range_parameters(
+    #[case] ssc: Ssc,
+    #[case] range_idx: usize,
+    #[case] common_name: Option<&'static str>,
+    #[case] expected_span: Option<(&'static str, &'static str)>,
+) {
     run_test(move || async move {
         let app = TestApplication::new();
         let ui = app.driver();
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
-        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        set_up_locking(ui, ssc).await;
+        login_as(ui, &range_authority(ssc, range_idx), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         set_locking_range_parameters_(
             ui,
-            1,
+            range_idx,
             Some(true),
             Some(true),
             Some(true),
             Some(true),
-            Some(COMMON_NAME_ALICE_RANGE),
-            Some("1001"),
-            Some("1002"),
+            common_name,
+            expected_span.map(|_| "1001"),
+            expected_span.map(|_| "1002"),
         )
         .await;
 
@@ -114,32 +143,32 @@ fn set_locking_range_parameters(#[case] ssc: Ssc) {
 
         check_locking_range_parameters(
             ui,
-            1,
+            range_idx,
             Some(true),
             Some(true),
             Some(true),
             Some(true),
-            Some(COMMON_NAME_ALICE_RANGE),
-            Some("500 KiB"),
-            Some("500 KiB"),
+            common_name,
+            expected_span.map(|(start, _)| start),
+            expected_span.map(|(_, length)| length),
         )
         .await;
 
         // Log out and back in, so that the locking ranges are read from the
         // device in a fresh session.
         logout(ui).await;
-        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        login_as(ui, &range_authority(ssc, range_idx), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         check_locking_range_parameters(
             ui,
-            1,
+            range_idx,
             Some(true),
             Some(true),
             Some(true),
             Some(true),
-            Some(COMMON_NAME_ALICE_RANGE),
-            Some("500 KiB"),
-            Some("500 KiB"),
+            common_name,
+            expected_span.map(|(start, _)| start),
+            expected_span.map(|(_, length)| length),
         )
         .await;
 
@@ -150,7 +179,10 @@ fn set_locking_range_parameters(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::ruby(Ssc::Ruby)]
 fn overlapping_locking_ranges(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -158,9 +190,8 @@ fn overlapping_locking_ranges(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
-        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        set_up_locking(ui, ssc).await;
+        login_as(ui, &range_authority(ssc, 1), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // The ranges are [1000, 2000) and [1536, 2560) in LBAs.
         set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("1000"), Some("1000")).await;
@@ -182,7 +213,10 @@ fn overlapping_locking_ranges(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::ruby(Ssc::Ruby)]
 fn locking_range_beyond_capacity(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -190,9 +224,8 @@ fn locking_range_beyond_capacity(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
-        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        set_up_locking(ui, ssc).await;
+        login_as(ui, &range_authority(ssc, 1), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // The virtual device has 4 TiB of capacity, so the end is clamped to
         // that as soon as it's entered.
@@ -204,7 +237,7 @@ fn locking_range_beyond_capacity(#[case] ssc: Ssc) {
         // Log out and back in, so that the locking ranges are read from the
         // device in a fresh session.
         logout(ui).await;
-        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        login_as(ui, &range_authority(ssc, 1), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
         check_locking_range_parameters(ui, 1, None, None, None, None, None, Some("1 TiB"), Some("3 TiB")).await;
 
         logout(ui).await;
@@ -214,7 +247,10 @@ fn locking_range_beyond_capacity(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::ruby(Ssc::Ruby)]
 fn set_locking_range_start_caps_length(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -222,9 +258,8 @@ fn set_locking_range_start_caps_length(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
-        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        set_up_locking(ui, ssc).await;
+        login_as(ui, &range_authority(ssc, 1), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("1 TiB"), Some("3 TiB")).await;
         set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("2 TiB"), None).await;
@@ -238,7 +273,11 @@ fn set_locking_range_start_caps_length(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::ruby(Ssc::Ruby)]
 fn erase_locking_range(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -246,9 +285,8 @@ fn erase_locking_range(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
-        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        set_up_locking(ui, ssc).await;
+        login_as(ui, erase_authority(ssc), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Erase the global range.
         erase_locking_range_(ui, 0).await;
@@ -260,7 +298,10 @@ fn erase_locking_range(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::ruby(Ssc::Ruby)]
 fn erase_non_global_range(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -268,13 +309,17 @@ fn erase_non_global_range(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
-        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        set_up_locking(ui, ssc).await;
+        login_as(ui, &range_authority(ssc, 1), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         set_locking_range_parameters_(ui, 1, None, None, None, None, None, Some("1000"), Some("2000")).await;
         commit_locking_ranges(ui, true).await;
 
+        // On Enterprise, the band master can configure the band, but only the erase master can erase it.
+        if range_authority(ssc, 1) != erase_authority(ssc) {
+            logout(ui).await;
+            login_as(ui, erase_authority(ssc), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        }
         erase_locking_range_(ui, 1).await;
 
         logout(ui).await;
@@ -288,37 +333,41 @@ fn erase_non_global_range(#[case] ssc: Ssc) {
 //------------------------------------------------------------------------------
 
 #[rstest]
-#[case::opal_2(Ssc::OpalV2)]
-fn set_authority_parameters(#[case] ssc: Ssc) {
+#[case::opal_1(Ssc::OpalV1, None)]
+#[case::opal_2(Ssc::OpalV2, Some(COMMON_NAME_ALICE))]
+#[case::opalite(Ssc::Opalite, None)]
+#[case::pyrite_1(Ssc::PyriteV1, None)]
+#[case::pyrite_2(Ssc::PyriteV2, None)]
+#[case::ruby(Ssc::Ruby, Some(COMMON_NAME_ALICE))]
+fn set_authority_parameters(#[case] ssc: Ssc, #[case] common_name: Option<&'static str>) {
     run_test(move || async move {
         let app = TestApplication::new();
         let ui = app.driver();
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
+        set_up_locking(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab.
         open_authorities_tab(ui).await;
 
         // User1 is disabled by default, and there are no pending changes.
-        check_authority_parameters(ui, "User1", Some(""), Some(false)).await;
+        check_authority_parameters(ui, "User1", common_name.map(|_| ""), Some(false)).await;
         assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
 
-        set_authority_parameters_(ui, "User1", Some(COMMON_NAME_ALICE), Some(true)).await;
+        set_authority_parameters_(ui, "User1", common_name, Some(true)).await;
         commit_authorities(ui, true).await;
 
         // Check if the parameters of the authorities are as we set them after they were reloaded.
-        check_authority_parameters(ui, "User1", Some(COMMON_NAME_ALICE), Some(true)).await;
+        check_authority_parameters(ui, "User1", common_name, Some(true)).await;
 
         // Log out and back in, so that the authorities are read from the
         // device in a fresh session.
         logout(ui).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
         open_authorities_tab(ui).await;
-        check_authority_parameters(ui, "User1", Some(COMMON_NAME_ALICE), Some(true)).await;
+        check_authority_parameters(ui, "User1", common_name, Some(true)).await;
 
         logout(ui).await;
 
@@ -327,30 +376,34 @@ fn set_authority_parameters(#[case] ssc: Ssc) {
 }
 
 #[rstest]
-#[case::opal_2(Ssc::OpalV2)]
-fn discard_authority_parameters(#[case] ssc: Ssc) {
+#[case::opal_1(Ssc::OpalV1, None)]
+#[case::opal_2(Ssc::OpalV2, Some("Discarded"))]
+#[case::opalite(Ssc::Opalite, None)]
+#[case::pyrite_1(Ssc::PyriteV1, None)]
+#[case::pyrite_2(Ssc::PyriteV2, Some("Discarded"))]
+#[case::ruby(Ssc::Ruby, Some("Discarded"))]
+fn discard_authority_parameters(#[case] ssc: Ssc, #[case] common_name: Option<&'static str>) {
     run_test(move || async move {
         let app = TestApplication::new();
         let ui = app.driver();
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
+        set_up_locking(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab.
         open_authorities_tab(ui).await;
 
         // User1 is disabled by default, and there are no pending changes.
-        check_authority_parameters(ui, "User1", Some(""), Some(false)).await;
+        check_authority_parameters(ui, "User1", common_name.map(|_| ""), Some(false)).await;
         assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
         assert_eq!(ui.accessible_enabled("discard-authorities-submit").unwrap(), Some(false));
 
         // Discard the changes and see if they were restored.
-        set_authority_parameters_(ui, "User1", Some("Discarded"), Some(true)).await;
+        set_authority_parameters_(ui, "User1", common_name, Some(true)).await;
         discard_authorities(ui).await;
-        check_authority_parameters(ui, "User1", Some(""), Some(false)).await;
+        check_authority_parameters(ui, "User1", common_name.map(|_| ""), Some(false)).await;
         assert_eq!(ui.accessible_enabled("save-authorities-submit").unwrap(), Some(false));
         assert_eq!(ui.accessible_enabled("discard-authorities-submit").unwrap(), Some(false));
 
@@ -361,7 +414,13 @@ fn discard_authority_parameters(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
 fn change_password(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -369,19 +428,18 @@ fn change_password(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
-        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        set_up_locking(ui, ssc).await;
+        login_as(ui, &range_authority(ssc, 0), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab
         open_authorities_tab(ui).await;
-        change_authority_password(ui, "Admin1", str::from_utf8(&SECOND_PASSWORD).unwrap(), true).await;
+        change_authority_password(ui, &range_authority(ssc, 0), str::from_utf8(&SECOND_PASSWORD).unwrap(), true).await;
 
         logout(ui).await;
 
-        // Logging in as "Admin1" with the new password confirms that the
+        // Logging in as the same authority with the new password confirms that the
         // password change went through.
-        login_as(ui, "Admin1", str::from_utf8(&SECOND_PASSWORD).unwrap(), true).await;
+        login_as(ui, &range_authority(ssc, 0), str::from_utf8(&SECOND_PASSWORD).unwrap(), true).await;
         logout(ui).await;
 
         app.close().await;
@@ -389,7 +447,13 @@ fn change_password(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
 fn change_password_too_long(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -397,18 +461,17 @@ fn change_password_too_long(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
-        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        set_up_locking(ui, ssc).await;
+        login_as(ui, &range_authority(ssc, 0), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Switch to the "Authorities" tab
         open_authorities_tab(ui).await;
-        change_authority_password(ui, "Admin1", TOO_LONG_PASSWORD, false).await;
+        change_authority_password(ui, &range_authority(ssc, 0), TOO_LONG_PASSWORD, false).await;
 
         logout(ui).await;
 
         // The password must not have changed.
-        login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
+        login_as(ui, &range_authority(ssc, 0), str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
         logout(ui).await;
 
         app.close().await;
@@ -416,7 +479,12 @@ fn change_password_too_long(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
 fn login_as_user1(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -424,8 +492,7 @@ fn login_as_user1(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
+        set_up_locking(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Enable "User1" and give it a password.
@@ -444,7 +511,12 @@ fn login_as_user1(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
 fn uncommitted_authority_not_in_login(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -452,8 +524,7 @@ fn uncommitted_authority_not_in_login(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
+        set_up_locking(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // Enable "User1", but don't commit it.
@@ -477,7 +548,12 @@ fn uncommitted_authority_not_in_login(#[case] ssc: Ssc) {
 //------------------------------------------------------------------------------
 
 #[rstest]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
 fn configure_mbr_control(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -485,8 +561,7 @@ fn configure_mbr_control(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
+        set_up_locking(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
@@ -526,7 +601,7 @@ fn mbr_not_supported(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
+        set_up_locking(ui, ssc).await;
         login_as(ui, "BandMaster0", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         // The MBR status is loaded right after the locking ranges in the same
@@ -550,7 +625,12 @@ fn mbr_not_supported(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
 fn upload_mbr(#[case] ssc: Ssc) {
     // The image spans multiple of the UI's 1 MiB chunks. Its size is a prime
     // number, so it can't line up with the chunks, or any other power-of-two
@@ -567,8 +647,7 @@ fn upload_mbr(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
+        set_up_locking(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
@@ -587,7 +666,12 @@ fn upload_mbr(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
 fn upload_mbr_empty_image(#[case] ssc: Ssc) {
     let (image_file, image_path) = write_temp_image(&[]);
 
@@ -597,8 +681,7 @@ fn upload_mbr_empty_image(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
+        set_up_locking(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
@@ -615,7 +698,12 @@ fn upload_mbr_empty_image(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
 fn upload_mbr_missing_file(#[case] ssc: Ssc) {
     let dir = tempfile::Builder::new().prefix(FILE_PATH_MARKER).tempdir().unwrap();
     let image_path = dir.path().join(format!("{FILE_PATH_MARKER}_missing.img")).to_str().unwrap().to_owned();
@@ -626,8 +714,7 @@ fn upload_mbr_missing_file(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
+        set_up_locking(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
@@ -644,7 +731,12 @@ fn upload_mbr_missing_file(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
 fn upload_mbr_too_big(#[case] ssc: Ssc) {
     // The file is sparse, so it takes no space on the disk. The size is checked
     // before reading anything from the file.
@@ -658,8 +750,7 @@ fn upload_mbr_too_big(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
+        set_up_locking(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;
@@ -677,7 +768,12 @@ fn upload_mbr_too_big(#[case] ssc: Ssc) {
 
 #[cfg(target_os = "linux")]
 #[rstest]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
 fn cancel_mbr_upload(#[case] ssc: Ssc) {
     let dir = tempfile::Builder::new().prefix(FILE_PATH_MARKER).tempdir().unwrap();
     let fifo_path = dir.path().join(format!("{FILE_PATH_MARKER}_image.fifo"));
@@ -699,8 +795,7 @@ fn cancel_mbr_upload(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
+        set_up_locking(ui, ssc).await;
         login_as(ui, "Admin1", str::from_utf8(&NEW_PASSWORD).unwrap(), true).await;
 
         open_mbr_tab(ui).await;

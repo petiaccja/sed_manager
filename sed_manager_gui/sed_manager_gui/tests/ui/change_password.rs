@@ -14,12 +14,19 @@ use sed_virtual_device::credentials::*;
 use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
-use crate::shared_steps::{activate_locking, scan_devices, select_activity, select_virtual_device, take_ownership};
+use crate::shared_steps::{scan_devices, select_activity, select_virtual_device, set_up_locking};
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
+#[case::kpio(Ssc::KeyPerIO)]
 fn change_password(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -39,7 +46,14 @@ fn change_password(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
+#[case::kpio(Ssc::KeyPerIO)]
 fn change_password_wrong_password(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -58,7 +72,14 @@ fn change_password_wrong_password(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
+#[case::kpio(Ssc::KeyPerIO)]
 fn change_password_too_long(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -78,7 +99,14 @@ fn change_password_too_long(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
+#[case::kpio(Ssc::KeyPerIO)]
 fn refresh_authorities(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -86,8 +114,7 @@ fn refresh_authorities(#[case] ssc: Ssc) {
 
         scan_devices(ui).await;
         select_virtual_device(ui, ssc).await;
-        take_ownership(ui).await;
-        activate_locking(ui).await;
+        set_up_locking(ui, ssc).await;
         select_action_change_password(ui).await;
 
         // Refreshing must be possible even while the new passwords don't match.

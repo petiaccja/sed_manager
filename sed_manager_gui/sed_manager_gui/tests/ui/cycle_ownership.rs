@@ -7,22 +7,28 @@ use rstest::rstest;
 use sed_manager_gui::application::setup_session_commands::{
     ACTIVATE_SECONDARY_SP_FAIL, REVERT_DEVICE_FAIL, REVERT_DEVICE_SUCCESS, TAKE_OWNERSHIP_FAIL,
 };
-use sed_manager_gui_slint as ui;
+use sed_manager_gui_slint::{self as ui, RevertScope};
 use sed_spec::ssc::Ssc;
 use sed_virtual_device::credentials::*;
 use slint::platform::PointerEventButton::Left;
 
 use crate::driver::Driver;
 use crate::shared_steps::{
-    activate_locking, revert_admin_sp, revert_locking_sp, scan_devices, select_activity, select_virtual_device,
-    take_ownership,
+    activate_locking, revert_admin_sp, revert_secondary_sp, scan_devices, secondary_revert_scope, select_activity,
+    select_virtual_device, take_ownership,
 };
 use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
 #[rstest]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
-fn cycle_ownership_opal_family(#[case] ssc: Ssc) {
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
+#[case::kpio(Ssc::KeyPerIO)]
+fn cycle_ownership(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
         let ui = app.driver();
@@ -31,7 +37,7 @@ fn cycle_ownership_opal_family(#[case] ssc: Ssc) {
         select_virtual_device(ui, ssc).await;
         take_ownership(ui).await;
         activate_locking(ui).await;
-        revert_locking_sp(ui).await;
+        revert_secondary_sp(ui, ssc).await;
         revert_admin_sp(ui).await;
 
         app.close().await;
@@ -39,7 +45,14 @@ fn cycle_ownership_opal_family(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
+#[case::kpio(Ssc::KeyPerIO)]
 fn take_ownership_password_too_long(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -57,7 +70,13 @@ fn take_ownership_password_too_long(#[case] ssc: Ssc) {
 }
 
 #[rstest]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
+#[case::kpio(Ssc::KeyPerIO)]
 fn activate_locking_wrong_password(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();
@@ -76,9 +95,17 @@ fn activate_locking_wrong_password(#[case] ssc: Ssc) {
 }
 
 #[rstest]
-#[case::locking_sp(Ssc::OpalV2, "Locking configuration")]
-#[case::entire_device(Ssc::OpalV2, "Entire device")]
-fn revert_wrong_password(#[case] ssc: Ssc, #[case] scope: &'static str) {
+#[case::opal_1(Ssc::OpalV1)]
+#[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
+#[case::kpio(Ssc::KeyPerIO)]
+fn revert_wrong_password(
+    #[case] ssc: Ssc,
+    #[values(RevertScope::Secondary, RevertScope::Everything)] scope: RevertScope,
+) {
     run_test(move || async move {
         let app = TestApplication::new();
         let ui = app.driver();
@@ -88,6 +115,10 @@ fn revert_wrong_password(#[case] ssc: Ssc, #[case] scope: &'static str) {
         take_ownership(ui).await;
         activate_locking(ui).await;
 
+        let scope = match scope {
+            RevertScope::Secondary => secondary_revert_scope(ssc),
+            RevertScope::Everything => "Entire device",
+        };
         submit_revert(ui, scope, None, str::from_utf8(&WRONG_PASSWORD).unwrap()).await;
         ui.check_appearance_toast(REVERT_DEVICE_FAIL).await.unwrap();
         ui.check_disappearance("confirm-popup-submit").await.unwrap();
@@ -103,6 +134,10 @@ fn revert_wrong_password(#[case] ssc: Ssc, #[case] scope: &'static str) {
 
 #[rstest]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
+#[case::kpio(Ssc::KeyPerIO)]
 fn revert_with_psid(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();

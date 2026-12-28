@@ -129,7 +129,10 @@ impl<Root: ElementRoot + ComponentHandle> Driver<Root> {
     /// on the right spot.
     pub fn select_combo_box_item(&self, combo_box_id: &str, item_label: &str) -> Result<(), Error> {
         let combo_box_pos = self.find_unique(combo_box_id)?.absolute_position();
-        let item = ElementHandle::find_by_accessible_label(&self.root, item_label).next().unwrap();
+        let Some(item) = ElementHandle::find_by_accessible_label(&self.root, item_label).next() else {
+            // The popup only shows a few items of a long list, and the clipped ones cannot be found.
+            return self.select_combo_box_item_by_keyboard(combo_box_id, item_label);
+        };
         let item_pos = item.absolute_position();
         let item_size = item.size();
         let click_pos = slint::LogicalPosition::new(
@@ -149,6 +152,29 @@ impl<Root: ElementRoot + ComponentHandle> Driver<Root> {
         });
 
         Ok(())
+    }
+
+    /// Steps through the items of a combo box with the arrow keys until the item is selected, then
+    /// closes the popup, which must already be open.
+    fn select_combo_box_item_by_keyboard(&self, combo_box_id: &str, item_label: &str) -> Result<(), Error> {
+        let window = self.root.window();
+        // Go to the first item, then look for the requested one downwards. The selection stops
+        // changing at both ends of the list.
+        for key in [Key::UpArrow, Key::DownArrow] {
+            loop {
+                let previous = self.accessible_value(combo_box_id)?;
+                if previous.as_deref() == Some(item_label) {
+                    tap(window, Key::Return.into());
+                    return Ok(());
+                }
+                tap(window, key.into());
+                if self.accessible_value(combo_box_id)? == previous {
+                    break;
+                }
+            }
+        }
+        tap(window, Key::Escape.into());
+        Err(Error::LabelNotFound { label: item_label.into() })
     }
 
     /// Check if the element has appeared within the timeout.
