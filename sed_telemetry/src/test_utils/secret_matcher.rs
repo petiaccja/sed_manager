@@ -52,13 +52,21 @@ impl Secret {
 
 impl From<&str> for Secret {
     fn from(value: &str) -> Self {
-        Self::from(value.as_bytes().to_owned())
+        Self { bytes: value.as_bytes().to_owned() }
     }
 }
 
-impl From<Vec<u8>> for Secret {
-    fn from(bytes: Vec<u8>) -> Self {
-        Self { bytes }
+impl TryFrom<Vec<u8>> for Secret {
+    type Error = Vec<u8>;
+
+    /// Takes the bytes as a secret as-is.
+    ///
+    /// # Errors
+    ///
+    /// If the bytes contain the byte `0xFF`, an error is returned. The byte
+    /// `0xFF` is reserved for internal processing.
+    fn try_from(bytes: Vec<u8>) -> Result<Self, Self::Error> {
+        if bytes.contains(&0xFF) { Err(bytes) } else { Ok(Self { bytes }) }
     }
 }
 
@@ -83,9 +91,9 @@ impl From<&[Option<u8>]> for Pattern {
         Self {
             symbols: value
                 .iter()
-                .flat_map(|value| match value {
-                    Some(value) => [1, *value],
-                    None => [0, 0],
+                .map(|value| match value {
+                    Some(value) => *value,
+                    None => 0xFF,
                 })
                 .collect(),
         }
@@ -106,9 +114,9 @@ pub struct Sample {
 
 impl Sample {
     pub fn new(content: &str) -> Self {
-        let words = content.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
-        let (decimal_words, hex_words): (Vec<Option<u8>>, Vec<Option<u8>>) =
-            words.map(|word| (word.parse().ok(), parse_hex_byte(word))).unzip();
+        let words: Vec<_> = content.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
+        let decimal_words: Vec<_> = words.iter().map(|word| word.parse().ok()).collect();
+        let hex_words: Vec<_> = words.iter().map(|word| parse_hex_byte(word)).collect();
         let direct = Pattern::from(content.as_bytes());
         let decimal_words = Pattern::from(decimal_words.as_slice());
         let hex_words = Pattern::from(hex_words.as_slice());
