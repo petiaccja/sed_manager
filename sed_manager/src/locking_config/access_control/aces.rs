@@ -20,7 +20,7 @@ use tracing::instrument;
 
 use crate::Error;
 use crate::locking_config::access_control::ace_expr::AceExpr;
-use crate::ssc::Ssc;
+use sed_spec::ssc::Ssc;
 
 /// The access control settings of the device.
 ///
