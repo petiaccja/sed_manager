@@ -26,10 +26,7 @@ pub struct SecretLeakDetector {
 
 impl SecretLeakDetector {
     pub fn new(known_secrets: Vec<Secret>, leak_processor: impl SecretLeakProcessor + Send + Sync + 'static) -> Self {
-        Self {
-            secret_matcher: SecretMatcher::new(known_secrets.into_iter()),
-            leak_processor: Box::new(leak_processor),
-        }
+        Self { secret_matcher: SecretMatcher::new(known_secrets), leak_processor: Box::new(leak_processor) }
     }
 
     fn check(&self, value: &str, create_leak: impl Fn(&Secret) -> SecretLeak) {

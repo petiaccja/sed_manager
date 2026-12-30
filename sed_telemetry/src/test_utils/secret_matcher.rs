@@ -1,3 +1,8 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
 use std::fmt::Display;
 
 use aho_corasick::{AhoCorasick, MatchKind};
@@ -11,6 +16,11 @@ impl Secret {
     /// Returns the length of the secret in bytes.
     pub fn len(&self) -> usize {
         self.bytes.len()
+    }
+
+    /// Returns the length of the secret in bytes.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
     /// Check if the `sample` is long enough to contain this secret.
@@ -139,7 +149,7 @@ pub struct SecretMatcher {
 
 impl SecretMatcher {
     pub fn new(secrets: impl IntoIterator<Item = Secret>) -> Self {
-        let secrets: Vec<_> = secrets.into_iter().filter(|secret| !secret.bytes.is_empty()).collect();
+        let secrets: Vec<_> = secrets.into_iter().filter(|secret| !secret.is_empty()).collect();
         let direct_patterns = secrets.iter().map(Secret::byte_direct_pattern);
         let word_patterns = secrets.iter().map(Secret::byte_word_pattern);
         let hex_string_patterns = secrets.iter().map(Secret::contiguous_hex_pattern);
