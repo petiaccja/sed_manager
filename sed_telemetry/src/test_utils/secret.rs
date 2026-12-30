@@ -17,23 +17,28 @@ use opentelemetry_sdk::{
 };
 use opentelemetry_semantic_conventions::attribute::{CODE_FILE_PATH, CODE_LINE_NUMBER};
 
+use crate::test_utils::secret_matcher::{Sample, Secret, SecretMatcher};
+
 pub struct SecretLeakDetector {
-    known_secrets: Vec<Secret>,
+    secret_matcher: SecretMatcher,
     leak_processor: Box<dyn SecretLeakProcessor + Send + Sync>,
 }
 
 impl SecretLeakDetector {
     pub fn new(known_secrets: Vec<Secret>, leak_processor: impl SecretLeakProcessor + Send + Sync + 'static) -> Self {
-        Self { known_secrets, leak_processor: Box::new(leak_processor) }
+        Self {
+            secret_matcher: SecretMatcher::new(known_secrets.into_iter()),
+            leak_processor: Box::new(leak_processor),
+        }
     }
 
     fn check(&self, value: &str, create_leak: impl Fn(&Secret) -> SecretLeak) {
         // Most values are too short for any of the secrets, so don't waste time parsing them.
-        if !self.known_secrets.iter().any(|secret| secret.fits_into(value)) {
+        if !self.secret_matcher.secrets().iter().any(|secret| secret.fits_into(value)) {
             return;
         }
-        let value = ParsedValue::new(value);
-        for secret in self.known_secrets.iter().filter(|secret| secret.is_contained_in(&value)) {
+        let sample = Sample::new(value);
+        for secret in self.secret_matcher.matches(&sample) {
             self.leak_processor.on_leak(create_leak(secret));
         }
     }
@@ -86,7 +91,7 @@ impl SpanProcessor for SecretLeakDetector {
 impl Debug for SecretLeakDetector {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SecretLeakDetector")
-            .field("known_secrets", &self.known_secrets)
+            .field("known_secrets", &self.secret_matcher.secrets())
             .field("leak_processor", &"<?>")
             .finish()
     }
@@ -191,106 +196,6 @@ pub fn create_leak_report(leaks: impl IntoIterator<Item = SecretLeak>) -> Option
         .collect();
     (!unique_leaks.is_empty())
         .then(|| format!("found {} secret leak(s) in the traces:\n\n{}", unique_leaks.len(), unique_leaks.join("\n\n")))
-}
-
-#[derive(Debug)]
-pub struct Secret {
-    bytes: Vec<u8>,
-    /// The bytes as continuous, lowercase, two-digit hexadecimal numbers.
-    hex: String,
-}
-
-impl Secret {
-    /// Checks if the secret appears in the value in any of the known formats.
-    ///
-    /// The following formats are recognized:
-    /// - plain text,
-    /// - a sequence of decimal or hexadecimal bytes, regardless of the
-    ///   separators, letter case, or `0x` prefixes,
-    /// - a continuous string of two-digit hexadecimal bytes.
-    ///
-    /// An empty secret never matches.
-    #[must_use]
-    pub fn contains_match(&self, value: &str) -> bool {
-        self.fits_into(value) && self.is_contained_in(&ParsedValue::new(value))
-    }
-
-    /// Checks if the value is long enough to contain the secret.
-    ///
-    /// Each byte takes up at least one character in every format. An empty
-    /// secret doesn't fit into anything, as it must never match.
-    fn fits_into(&self, value: &str) -> bool {
-        !self.bytes.is_empty() && value.len() >= self.bytes.len()
-    }
-
-    fn is_contained_in(&self, value: &ParsedValue) -> bool {
-        self.fits_into(value.text)
-            && (self.matches_text(value.text)
-                || self.matches_byte_sequence(&value.decimal_words)
-                || self.matches_byte_sequence(&value.hex_words)
-                || value.lowercase.contains(&self.hex))
-    }
-
-    fn matches_text(&self, value: &str) -> bool {
-        str::from_utf8(&self.bytes).is_ok_and(|text| value.contains(text))
-    }
-
-    /// Checks if the words, starting from any of them, are equal to the secret's bytes.
-    ///
-    /// Compares whole numbers instead of their text, so that `15, 101` is not
-    /// found in `115, 101`. Words that are not bytes interrupt the sequence.
-    fn matches_byte_sequence(&self, words: &[Option<u8>]) -> bool {
-        words
-            .windows(self.bytes.len())
-            .any(|candidate| candidate.iter().zip(&self.bytes).all(|(word, byte)| *word == Some(*byte)))
-    }
-}
-
-/// A traced value converted to the formats in which it's compared to the secrets.
-///
-/// The detector runs on the thread that ends the span, so it must be fast to not
-/// disturb the timing of the tests. The conversions are the expensive part, therefore
-/// they are done only once per value, and not for each secret.
-struct ParsedValue<'a> {
-    text: &'a str,
-    lowercase: String,
-    /// The words of the text as decimal bytes, `None` for words that are not.
-    decimal_words: Vec<Option<u8>>,
-    /// The words of the text as hexadecimal bytes, `None` for words that are not.
-    hex_words: Vec<Option<u8>>,
-}
-
-impl<'a> ParsedValue<'a> {
-    fn new(text: &'a str) -> Self {
-        let words = text.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
-        let (decimal_words, hex_words) = words.map(|word| (word.parse().ok(), parse_hex_byte(word))).unzip();
-        Self { text, lowercase: text.to_ascii_lowercase(), decimal_words, hex_words }
-    }
-}
-
-/// Parses a hexadecimal byte with an optional `0x` prefix.
-fn parse_hex_byte(word: &str) -> Option<u8> {
-    let digits = word.strip_prefix("0x").or_else(|| word.strip_prefix("0X")).unwrap_or(word);
-    u8::from_str_radix(digits, 16).ok()
-}
-
-impl From<&str> for Secret {
-    fn from(value: &str) -> Self {
-        Self::from(value.as_bytes().to_owned())
-    }
-}
-
-impl From<Vec<u8>> for Secret {
-    fn from(bytes: Vec<u8>) -> Self {
-        let hex = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-        Self { bytes, hex }
-    }
-}
-
-impl Display for Secret {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&String::from_utf8_lossy(&self.bytes))
-    }
 }
 
 pub trait SecretLeakProcessor {
@@ -543,44 +448,5 @@ mod tests {
     #[test]
     fn detect_no_leak_in_span_data() {
         assert_that!(find_leaked_fields(create_span_data()), is_empty());
-    }
-
-    #[rstest]
-    #[case::text("secret", "the secret is out")]
-    #[case::decimal_no_space("secret", "[115,101,99,114,101,116]")]
-    #[case::decimal_pretty("secret", &format!("{:#?}", Some(b"secret")))]
-    #[case::decimal_surrounded("secret", "[208, 6, 115, 101, 99, 114, 101, 116, 0]")]
-    #[case::hex_lowercase("jklmno", "6a 6b 6c 6d 6e 6f")]
-    #[case::hex_uppercase("jklmno", "6A 6B 6C 6D 6E 6F")]
-    #[case::hex_prefix("secret", "[0x73, 0x65, 0x63, 0x72, 0x65, 0x74]")]
-    #[case::hex_colon("secret", "73:65:63:72:65:74")]
-    #[case::hex_debug("secret", &format!("{:02x?}", b"secret"))]
-    #[case::hex_unpadded("\x01\x0a\x7f", "1, a, 7f")]
-    #[case::hex_padded("\x01\x0a\x7f", "01, 0a, 7f")]
-    #[case::hex_continuous_lowercase("jklmno", "6a6b6c6d6e6f")]
-    #[case::hex_continuous_uppercase("jklmno", "6A6B6C6D6E6F")]
-    #[case::hex_continuous_prefix("secret", "0x736563726574")]
-    #[case::hex_continuous_padded("\x01\x0a\x7f", "010a7f")]
-    #[case::non_ascii("jelszó", &format!("{:?}", "jelszó".as_bytes()))]
-    fn contains_match(#[case] secret: &str, #[case] value: &str) {
-        assert!(Secret::from(secret).contains_match(value), "`{secret:?}` should be found in `{value}`");
-    }
-
-    #[rstest]
-    #[case::empty_value("secret", "")]
-    #[case::empty_secret("", "[115, 101, 99]")]
-    #[case::empty_secret_and_value("", "")]
-    #[case::unrelated_text("secret", "take_ownership")]
-    #[case::unrelated_bytes("secret", "[1, 2, 3, 4, 5, 6, 7, 8]")]
-    #[case::text_case_differs("secret", "SECRET")]
-    #[case::truncated("secret", "[115, 101, 99, 114, 101]")]
-    #[case::reordered("secret", "[101, 115, 99, 114, 101, 116]")]
-    #[case::interrupted_by_byte("secret", "[115, 101, 99, 0, 114, 101, 116]")]
-    #[case::interrupted_by_word("secret", "[115, 101, 99], other: [114, 101, 116]")]
-    #[case::first_number_longer("\x0fe", "[115, 101]")]
-    #[case::last_number_longer("e\x0b", "[101, 116]")]
-    #[case::number_too_large("secret", "[371, 357, 355, 370, 357, 372]")]
-    fn contains_no_match(#[case] secret: &str, #[case] value: &str) {
-        assert!(!Secret::from(secret).contains_match(value), "`{secret:?}` should not be found in `{value}`");
     }
 }

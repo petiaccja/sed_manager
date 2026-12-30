@@ -108,6 +108,7 @@ rfd = { version = "0.17.2", features = ["xdg-portal"] }
 chrono = "0.4.44"
 num-integer = "0.1.47"
 heck = "0.5.0"
+aho-corasick = "1.1.5"
 
 [workspace.lints.clippy]
 correctness = { priority = -1, level = "deny" }
@@ -151,4 +152,7 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.skrifa]
+opt-level = 2
+
+[profile.dev.package.aho-corasick]
 opt-level = 2
