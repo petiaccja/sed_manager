@@ -27,9 +27,14 @@ impl SecretLeakDetector {
         Self { known_secrets, leak_processor: Box::new(leak_processor) }
     }
 
-    fn check(&self, secret: &Secret, value: &str, create_leak: impl FnOnce() -> SecretLeak) {
-        if secret.contains_match(value) {
-            self.leak_processor.on_leak(create_leak());
+    fn check(&self, value: &str, create_leak: impl Fn(&Secret) -> SecretLeak) {
+        // Most values are too short for any of the secrets, so don't waste time parsing them.
+        if !self.known_secrets.iter().any(|secret| secret.fits_into(value)) {
+            return;
+        }
+        let value = ParsedValue::new(value);
+        for secret in self.known_secrets.iter().filter(|secret| secret.is_contained_in(&value)) {
+            self.leak_processor.on_leak(create_leak(secret));
         }
     }
 }
@@ -40,34 +45,32 @@ impl SpanProcessor for SecretLeakDetector {
     fn on_end(&self, span: SpanData) {
         let SpanData { name, attributes, events, status, .. } = &span;
 
-        for secret in &self.known_secrets {
-            // Check the span name.
-            self.check(secret, name, || SecretLeak::from_span_name(&span, secret));
+        // Check the span name.
+        self.check(name, |secret| SecretLeak::from_span_name(&span, secret));
 
-            // Check the span attributes.
-            for KeyValue { key, value, .. } in attributes {
-                let create_leak = || SecretLeak::from_span_attribute(&span, secret, key);
-                self.check(secret, key.as_str(), create_leak);
-                self.check(secret, &value.as_str(), create_leak);
+        // Check the span attributes.
+        for KeyValue { key, value, .. } in attributes {
+            let create_leak = |secret: &Secret| SecretLeak::from_span_attribute(&span, secret, key);
+            self.check(key.as_str(), create_leak);
+            self.check(&value.as_str(), create_leak);
+        }
+
+        // Check the span events.
+        for (event_idx, event) in events.iter().enumerate() {
+            // Check the event name.
+            self.check(&event.name, |secret| SecretLeak::from_event_name(&span, secret, event_idx));
+
+            // Check the event attributes.
+            for KeyValue { key, value, .. } in &event.attributes {
+                let create_leak = |secret: &Secret| SecretLeak::from_event_attribute(&span, secret, event_idx, key);
+                self.check(key.as_str(), create_leak);
+                self.check(&value.as_str(), create_leak);
             }
+        }
 
-            // Check the span events.
-            for (event_idx, event) in events.iter().enumerate() {
-                // Check the event name.
-                self.check(secret, &event.name, || SecretLeak::from_event_name(&span, secret, event_idx));
-
-                // Check the event attributes.
-                for KeyValue { key, value, .. } in &event.attributes {
-                    let create_leak = || SecretLeak::from_event_attribute(&span, secret, event_idx, key);
-                    self.check(secret, key.as_str(), create_leak);
-                    self.check(secret, &value.as_str(), create_leak);
-                }
-            }
-
-            // Check the span status.
-            if let Status::Error { description } = status {
-                self.check(secret, description, || SecretLeak::from_span_status(&span, secret));
-            }
+        // Check the span status.
+        if let Status::Error { description } = status {
+            self.check(description, |secret| SecretLeak::from_span_status(&span, secret));
         }
     }
 
@@ -193,6 +196,8 @@ pub fn create_leak_report(leaks: impl IntoIterator<Item = SecretLeak>) -> Option
 #[derive(Debug)]
 pub struct Secret {
     bytes: Vec<u8>,
+    /// The bytes as continuous, lowercase, two-digit hexadecimal numbers.
+    hex: String,
 }
 
 impl Secret {
@@ -207,41 +212,59 @@ impl Secret {
     /// An empty secret never matches.
     #[must_use]
     pub fn contains_match(&self, value: &str) -> bool {
-        // The detector runs on the thread that ends the span, so it must be fast to
-        // not disturb the timing of the tests. Each byte takes up at least one
-        // character in every format, so most values are too short to match.
-        !self.bytes.is_empty()
-            && value.len() >= self.bytes.len()
-            && (self.matches_text(value) || self.matches_byte_sequence(value) || self.matches_continuous_hex(value))
+        self.fits_into(value) && self.is_contained_in(&ParsedValue::new(value))
+    }
+
+    /// Checks if the value is long enough to contain the secret.
+    ///
+    /// Each byte takes up at least one character in every format. An empty
+    /// secret doesn't fit into anything, as it must never match.
+    fn fits_into(&self, value: &str) -> bool {
+        !self.bytes.is_empty() && value.len() >= self.bytes.len()
+    }
+
+    fn is_contained_in(&self, value: &ParsedValue) -> bool {
+        self.fits_into(value.text)
+            && (self.matches_text(value.text)
+                || self.matches_byte_sequence(&value.decimal_words)
+                || self.matches_byte_sequence(&value.hex_words)
+                || value.lowercase.contains(&self.hex))
     }
 
     fn matches_text(&self, value: &str) -> bool {
         str::from_utf8(&self.bytes).is_ok_and(|text| value.contains(text))
     }
 
+    /// Checks if the words, starting from any of them, are equal to the secret's bytes.
+    ///
     /// Compares whole numbers instead of their text, so that `15, 101` is not
     /// found in `115, 101`. Words that are not bytes interrupt the sequence.
-    fn matches_byte_sequence(&self, value: &str) -> bool {
-        self.matches_words(value, |word| word.parse().ok()) || self.matches_words(value, parse_hex_byte)
+    fn matches_byte_sequence(&self, words: &[Option<u8>]) -> bool {
+        words
+            .windows(self.bytes.len())
+            .any(|candidate| candidate.iter().zip(&self.bytes).all(|(word, byte)| *word == Some(*byte)))
     }
+}
 
-    /// Checks if the words, starting from any of them, are equal to the secret's bytes.
-    fn matches_words(&self, value: &str, parse_byte: impl Fn(&str) -> Option<u8>) -> bool {
-        let mut words = value.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
-        loop {
-            let mut candidate = words.clone();
-            if self.bytes.iter().all(|byte| candidate.next().and_then(&parse_byte) == Some(*byte)) {
-                return true;
-            }
-            if words.next().is_none() {
-                return false;
-            }
-        }
-    }
+/// A traced value converted to the formats in which it's compared to the secrets.
+///
+/// The detector runs on the thread that ends the span, so it must be fast to not
+/// disturb the timing of the tests. The conversions are the expensive part, therefore
+/// they are done only once per value, and not for each secret.
+struct ParsedValue<'a> {
+    text: &'a str,
+    lowercase: String,
+    /// The words of the text as decimal bytes, `None` for words that are not.
+    decimal_words: Vec<Option<u8>>,
+    /// The words of the text as hexadecimal bytes, `None` for words that are not.
+    hex_words: Vec<Option<u8>>,
+}
 
-    fn matches_continuous_hex(&self, value: &str) -> bool {
-        let hex: String = self.bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-        value.to_ascii_lowercase().contains(&hex)
+impl<'a> ParsedValue<'a> {
+    fn new(text: &'a str) -> Self {
+        let words = text.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
+        let (decimal_words, hex_words) = words.map(|word| (word.parse().ok(), parse_hex_byte(word))).unzip();
+        Self { text, lowercase: text.to_ascii_lowercase(), decimal_words, hex_words }
     }
 }
 
@@ -253,13 +276,14 @@ fn parse_hex_byte(word: &str) -> Option<u8> {
 
 impl From<&str> for Secret {
     fn from(value: &str) -> Self {
-        Self { bytes: value.as_bytes().to_owned() }
+        Self::from(value.as_bytes().to_owned())
     }
 }
 
 impl From<Vec<u8>> for Secret {
     fn from(bytes: Vec<u8>) -> Self {
-        Self { bytes }
+        let hex = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        Self { bytes, hex }
     }
 }
 
