@@ -71,8 +71,8 @@ pub async fn take_ownership(ui: &Driver<ui::MainWindow>) {
     ui.check_disappearance("new-password").await.unwrap();
 }
 
-pub async fn activate_locking(ui: &Driver<ui::MainWindow>) {
-    // Switch to the "Activate locking" activity and submit the owner password.
+pub async fn activate_secondary_sp(ui: &Driver<ui::MainWindow>) {
+    // Switch to the "Activate Locking / Key per I/O" activity and submit the owner password.
     select_activity(ui, "activity-activate-secondary-sp").await;
     ui.enter_text("activate-secondary-sp-password", str::from_utf8(&NEW_PASSWORD).unwrap())
         .await
@@ -80,6 +80,39 @@ pub async fn activate_locking(ui: &Driver<ui::MainWindow>) {
     ui.invoke_when_enabled("activate-secondary-sp-submit").await.unwrap();
     ui.check_appearance_toast(ACTIVATE_SECONDARY_SP_SUCCESS).await.unwrap();
     ui.check_disappearance("activate-secondary-sp-password").await.unwrap();
+}
+
+/// Activates the secondary SP if the SSC uses `Activate`. On Enterprise, the
+/// Locking SP is active from the factory.
+pub async fn activate_secondary_sp_if_supported(ui: &Driver<ui::MainWindow>, ssc: Ssc) {
+    if ssc.activate_supported() {
+        activate_secondary_sp(ui).await;
+    }
+}
+
+/// The authority that can configure the locking range. Enterprise has no admins on the locking SP,
+/// each band belongs to its own band master instead.
+pub fn range_authority(ssc: Ssc, range_idx: usize) -> String {
+    match ssc {
+        Ssc::Enterprise => format!("BandMaster{range_idx}"),
+        _ => "Admin1".into(),
+    }
+}
+
+/// The authority that can erase the locking ranges.
+pub fn erase_authority(ssc: Ssc) -> &'static str {
+    match ssc {
+        Ssc::Enterprise => "EraseMaster",
+        _ => "Admin1",
+    }
+}
+
+/// The label of the revert scope that only includes the secondary SP.
+pub fn secondary_revert_scope(ssc: Ssc) -> &'static str {
+    match ssc {
+        Ssc::KeyPerIO => "Key per I/O configuration",
+        _ => "Locking configuration",
+    }
 }
 
 pub async fn revert_admin_sp(ui: &Driver<ui::MainWindow>) {
@@ -98,11 +131,11 @@ pub async fn revert_admin_sp(ui: &Driver<ui::MainWindow>) {
     ui.check_appearance("activity-take-ownership").await.unwrap();
 }
 
-pub async fn revert_locking_sp(ui: &Driver<ui::MainWindow>) {
-    // Switch to the "Revert device" activity and revert just the locking SP.
+pub async fn revert_secondary_sp(ui: &Driver<ui::MainWindow>, ssc: Ssc) {
+    // Switch to the "Revert device" activity and revert just the secondary SP.
     select_activity(ui, "activity-revert-device").await;
     ui.single_click("revert-scope", Left).await.unwrap();
-    ui.select_combo_box_item("revert-scope", "Locking configuration").unwrap();
+    ui.select_combo_box_item("revert-scope", secondary_revert_scope(ssc)).unwrap();
     ui.enter_text("revert-password", str::from_utf8(&NEW_PASSWORD).unwrap()).await.unwrap();
     ui.invoke_when_enabled("revert-submit").await.unwrap();
     // Reverting asks for confirmation in a popup before going ahead.
@@ -110,7 +143,7 @@ pub async fn revert_locking_sp(ui: &Driver<ui::MainWindow>) {
     ui.check_appearance_toast(REVERT_DEVICE_SUCCESS).await.unwrap();
     ui.check_disappearance("confirm-popup-submit").await.unwrap();
     ui.check_disappearance("revert-password").await.unwrap();
-    // Reverting the locking SP disables locking again, so "Activate locking" reappears.
+    // Reverting the secondary SP deactivates it, so its "Activate" activity reappears.
     ui.check_appearance("activity-activate-secondary-sp").await.unwrap();
 }
 

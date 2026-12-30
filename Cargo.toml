@@ -108,6 +108,7 @@ rfd = { version = "0.17.2", features = ["xdg-portal"] }
 chrono = "0.4.44"
 num-integer = "0.1.47"
 heck = "0.5.0"
+aho-corasick = "1.1.5"
 
 [workspace.lints.clippy]
 correctness = { priority = -1, level = "deny" }
@@ -121,9 +122,8 @@ large_enum_variant = "allow"                    # Simplicity and correctness is 
 new_without_default = "allow"                   # Default only makes sense for POD types.
 
 # Optimize the Slint runtime and the generated UI code even in debug builds.
-# Unoptimized, the UI is sluggish and the UI smoke tests are about 4x slower,
-# because searching the element tree is slow. Debug assertions and overflow
-# checks are still inherited from the profile.
+# Unoptimized, the UI is sluggish and the UI smoke tests are many times slower.
+# Debug assertions and overflow checks are still inherited from the profile.
 [profile.dev.package.i-slint-core]
 opt-level = 2
 
@@ -131,4 +131,28 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.sed_manager_gui_slint]
+opt-level = 2
+
+# Optimize the text shaping crates used by Slint as well. Laying out the UI needs
+# the size of the texts, and the testing backend shapes them again each time instead
+# of caching the results. This took most of the UI smoke tests' time.
+[profile.dev.package.fontique]
+opt-level = 2
+
+[profile.dev.package.harfrust]
+opt-level = 2
+
+[profile.dev.package.parley]
+opt-level = 2
+
+[profile.dev.package.parley_engine]
+opt-level = 2
+
+[profile.dev.package.read-fonts]
+opt-level = 2
+
+[profile.dev.package.skrifa]
+opt-level = 2
+
+[profile.dev.package.aho-corasick]
 opt-level = 2

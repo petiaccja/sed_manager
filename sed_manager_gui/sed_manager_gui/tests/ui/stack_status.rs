@@ -12,7 +12,14 @@ use crate::test_application::TestApplication;
 use crate::test_utils::run_test;
 
 #[rstest]
+#[case::enterprise(Ssc::Enterprise)]
+#[case::opal_1(Ssc::OpalV1)]
 #[case::opal_2(Ssc::OpalV2)]
+#[case::opalite(Ssc::Opalite)]
+#[case::pyrite_1(Ssc::PyriteV1)]
+#[case::pyrite_2(Ssc::PyriteV2)]
+#[case::ruby(Ssc::Ruby)]
+#[case::kpio(Ssc::KeyPerIO)]
 fn query_stack_status(#[case] ssc: Ssc) {
     run_test(move || async move {
         let app = TestApplication::new();

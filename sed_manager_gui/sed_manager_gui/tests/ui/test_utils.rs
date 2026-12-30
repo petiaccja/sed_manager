@@ -88,7 +88,13 @@ where
 fn init_tracing() -> &'static Tracing {
     TRACING.get_or_init(|| {
         let (leak_tx, leak_rx) = mpsc::channel();
-        let leak_detector = SecretLeakDetector::new(all_secrets().into_iter().map(Secret::from).collect(), leak_tx);
+        let leak_detector = SecretLeakDetector::new(
+            all_secrets()
+                .into_iter()
+                .map(|secret| Secret::try_from(secret).expect("secrets are utf-8 and contain no sentinel bytes"))
+                .collect(),
+            leak_tx,
+        );
         let (subscriber, flush_guard) = create_subscriber(Some(leak_detector));
         set_global_default(subscriber).expect("could not set global subscriber");
         Tracing { flush_guard, leaks: Mutex::new(leak_rx) }

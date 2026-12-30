@@ -121,34 +121,25 @@ impl<Root: ElementRoot + ComponentHandle> Driver<Root> {
     }
 
     /// Selects an item from a combo box's popup, which must already be open.
-    ///
-    /// `i-slint-backend-testing` reports the position of elements inside a popup relative to the
-    /// popup's own origin rather than to the window, so a plain `ElementHandle::single_click()` on
-    /// the popup item misses it. Composing the combo box's own (correctly reported) absolute position
-    /// with the item's (incorrectly relative) position happens to cancel out the error and land back
-    /// on the right spot.
     pub fn select_combo_box_item(&self, combo_box_id: &str, item_label: &str) -> Result<(), Error> {
-        let combo_box_pos = self.find_unique(combo_box_id)?.absolute_position();
-        let item = ElementHandle::find_by_accessible_label(&self.root, item_label).next().unwrap();
-        let item_pos = item.absolute_position();
-        let item_size = item.size();
-        let click_pos = slint::LogicalPosition::new(
-            combo_box_pos.x + item_pos.x + item_size.width / 2.0,
-            combo_box_pos.y + item_pos.y + item_size.height / 2.0,
-        );
-
         let window = self.root.window();
-        window.dispatch_event(slint::platform::WindowEvent::PointerMoved { position: click_pos });
-        window.dispatch_event(slint::platform::WindowEvent::PointerPressed {
-            position: click_pos,
-            button: PointerEventButton::Left,
-        });
-        window.dispatch_event(slint::platform::WindowEvent::PointerReleased {
-            position: click_pos,
-            button: PointerEventButton::Left,
-        });
-
-        Ok(())
+        // Go to the first item, then look for the requested one downwards. The selection stops
+        // changing at both ends of the list.
+        for key in [Key::UpArrow, Key::DownArrow] {
+            loop {
+                let previous = self.accessible_value(combo_box_id)?;
+                if previous.as_deref() == Some(item_label) {
+                    tap(window, Key::Return.into());
+                    return Ok(());
+                }
+                tap(window, key.into());
+                if self.accessible_value(combo_box_id)? == previous {
+                    break;
+                }
+            }
+        }
+        tap(window, Key::Escape.into());
+        Err(Error::LabelNotFound { label: item_label.into() })
     }
 
     /// Check if the element has appeared within the timeout.

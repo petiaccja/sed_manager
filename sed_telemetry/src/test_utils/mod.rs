@@ -4,9 +4,11 @@
 //L-----------------------------------------------------------------------------
 
 mod secret;
+mod secret_matcher;
 mod subscriber;
 mod with_tracing;
 
-pub use secret::{Secret, SecretLeak, SecretLeakDetector, SecretLeakProcessor, create_leak_report};
+pub use secret::{SecretLeak, SecretLeakDetector, SecretLeakProcessor, create_leak_report};
+pub use secret_matcher::Secret;
 pub use subscriber::create_subscriber;
 pub use with_tracing::with_tracing;
