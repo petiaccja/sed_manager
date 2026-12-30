@@ -41,7 +41,7 @@ fn list_storage_devices_sync() -> Result<Vec<PathBuf>, DeviceError> {
             )
         } {
             Ok(_) => (),
-            Err(err) if err.code() == HRESULT::from_win32(ERROR_NO_MORE_ITEMS.0) => break,
+            Err(err) if err.code() == HRESULT::from(ERROR_NO_MORE_ITEMS) => break,
             Err(err) => return Err(err.into()),
         }
 

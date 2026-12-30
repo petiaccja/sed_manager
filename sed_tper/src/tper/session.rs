@@ -10,32 +10,33 @@ use sed_packet::session_id::SessionId;
 use sed_packet::token_stream::{Command, Detokenize, Detokenizer, FromTokens, ToTokens, Tokenize};
 use sed_packet::{Bytes, Field, FieldRef, Ignore, MaxBytes, Named, Object, ObjectRef, TableRef, Uid};
 use sed_spec::methods::{
-    Activate, Authenticate, AuthenticateResult, CellBlock, GenKey, Get, GetAcl, GetBytesResult, MethodCall,
+    Activate, Authenticate, AuthenticateResult, CellBlock, Erase, GenKey, Get, GetAcl, GetBytesResult, MethodCall,
     MethodResult, MethodStatus, Next, Random, Revert, RevertSp, SessionMethodParam as _, SessionProperties, SetBytes,
     SetObject, SetResult, StartSession,
 };
-use sed_spec::objects::{AceRef, AuthorityRef, CredentialRef, MethodRef, SecurityProviderRef};
-use sed_spec::preconfig::core::shared::invoking_id::THIS_SP;
-use sed_spec::preconfig::core::shared::{method_id, table_id};
+use sed_spec::objects::{AceRef, AuthorityRef, CredentialRef, LockingRangeRef, MethodRef, SecurityProviderRef};
+use sed_spec::secrets::is_sensitive_data;
+use sed_spec::uid_registry::core::shared::invoking_id::THIS_SP;
+use sed_spec::uid_registry::core::shared::{method_id, table_id};
 use sed_spec_macros::DetokenizeStruct;
-use tracing::instrument;
+use tracing::{Span, instrument};
 
 use crate::error::Error;
 use crate::protocol::{Controller, StartedSession};
 
 /// A session to one of the TPer's security providers.
 ///
-/// Sessions are typically created using [`TPer::start_session`]. This takes
+/// Sessions are typically created using [`Tper::start_session`]. This takes
 /// care of the communication with the device that establishes the session.
 /// If you handle the session setup yourself, you can create independent
 /// instances of [`Session`] too.
 ///
-/// The [`Controller`] is shared among all sessions and the `TPer`. This means
+/// The [`Controller`] is shared among all sessions and the [`Tper`]. This means
 /// that the underlying [`Protocol`] will only be shut down once all sessions
-/// and the `TPer` are dropped.
+/// and the `Tper` are dropped.
 ///
-/// [`TPer::start_session`]: crate::TPer::start_session
-/// [`TPer`]: crate::TPer
+/// [`Tper::start_session`]: crate::tper::Tper::start_session
+/// [`Tper`]: crate::tper::Tper
 /// [`Protocol`]: crate::protocol::Protocol
 #[derive(Debug)]
 pub struct Session {
@@ -106,6 +107,12 @@ impl Session {
         Self { security_provider, session_id, properties, controller, needs_eos: true.into() }
     }
 
+    /// Check whether this session is still open, or it has been closed/aborted
+    /// by either the host or the device (usually due to a stack reset).
+    pub async fn is_open(&self) -> bool {
+        self.controller.is_open(self.session_id).await.unwrap_or(false)
+    }
+
     /// Return the communication properties of this session: those used to
     /// send RPC calls to the device, and those the device uses to send RPC
     /// responses.
@@ -137,6 +144,9 @@ impl Session {
     ///
     /// To start a session on the SP as Admin1, you can use the SID authority's
     /// password at the time of the activation.
+    ///
+    /// [`ManufacturedInactive`]: sed_spec::types::LifeCycleState::ManufacturedInactive
+    /// [`Manufactured`]: sed_spec::types::LifeCycleState::Manufactured
     #[instrument(level = "info", skip(self), ret, err)]
     pub async fn activate(&self, sp: SecurityProviderRef) -> Result<(), Error> {
         let call = Activate.to_call(sp.to_uid());
@@ -155,7 +165,7 @@ impl Session {
     /// authority has permission. You may authenticate to multiple authorities,
     /// at any time, but the device may impose limitations on how many
     /// authorities can be authenticated at a time.
-    #[instrument(level = "info", skip(self), ret, err)]
+    #[instrument(level = "info", skip(self, password), ret, err)]
     pub async fn authenticate(&self, authority: AuthorityRef, password: Option<MaxBytes<32>>) -> Result<(), Error> {
         let params = Authenticate { authority, proof: password };
         let call = params.to_call(THIS_SP);
@@ -170,6 +180,28 @@ impl Session {
             AuthenticateResult::Success(false) => Err(MethodStatus::NotAuthorized.into()),
             AuthenticateResult::Challenge(_) => Err(Error::NotImplemented),
         }
+    }
+
+    /// Erase a locking range (Enterprise SSC).
+    ///
+    /// This method is specific to the Enterprise SSC. It cryptographically
+    /// erases the locking range by generating a new media encryption key, and
+    /// resets the range's locking state: `ReadLockEnabled`, `WriteLockEnabled`,
+    /// `ReadLocked`, and `WriteLocked` are all set to false. Additionally, the
+    /// password of the band's associated `BandMaster` authority is reset to
+    /// the MSID password.
+    ///
+    /// **All data in the locking range is irrecoverably lost.**
+    #[instrument(level = "info", skip(self), ret, err)]
+    pub async fn erase(&self, locking_range: LockingRangeRef) -> Result<(), Error> {
+        let call = Erase.to_call(locking_range.into());
+        let result_tokens = self
+            .controller
+            .call(self.session_id, call.to_tokens().expect("invalid method call"))
+            .await
+            .map_err(|_| Error::Closed)??;
+        let _result = Erase::result_from_tokens(&result_tokens)??;
+        Ok(())
     }
 
     /// Generate a random credential for one of the credential objects.
@@ -220,7 +252,7 @@ impl Session {
     /// Note that the TPer may not return the requested field, even if you have
     /// access to them. This is because the SSC specification does not always
     /// require the field to have a value assigned.
-    #[instrument(level = "info", skip(self), ret, err)]
+    #[instrument(level = "info", skip(self), fields(return), err)]
     pub async fn get_field<O, const TABLE: u64, const FIELD: u16>(
         &self,
         field: FieldRef<O, TABLE, FIELD>,
@@ -241,8 +273,15 @@ impl Session {
         let result =
             MethodResult::<SingleFieldParamList<FieldType<O, TABLE, FIELD>, FIELD>>::from_tokens(&result_tokens)?.0?;
         match result.field {
-            Some(value) => Ok(value),
-            None => Err(Error::FieldNotReturned { object: field.object().to_uid(), field: field.field() }),
+            Some(value) => {
+                if !is_sensitive_data(field.object().containing_table(), field.field()) {
+                    Span::current().record("return", format!("{value:?}"));
+                } else {
+                    Span::current().record("return", "<REDACTED>");
+                }
+                Ok(value)
+            }
+            None => Err(Error::MethodCallFailed(MethodStatus::NotAuthorized)),
         }
     }
 
@@ -406,7 +445,7 @@ impl Session {
     }
 
     /// Set a field of an object.
-    #[instrument(level = "info", skip(self), ret, err)]
+    #[instrument(level = "info", skip(self, value), fields(value), ret, err)]
     pub async fn set_field<O, const TABLE: u64, const FIELD: u16>(
         &self,
         field: FieldRef<O, TABLE, FIELD>,
@@ -416,6 +455,12 @@ impl Session {
         FieldRef<O, TABLE, FIELD>: Field<FIELD>,
         <FieldRef<O, TABLE, FIELD> as Field<FIELD>>::Type: Tokenize + core::fmt::Debug,
     {
+        if !is_sensitive_data(field.object().containing_table(), field.field()) {
+            Span::current().record("value", format!("{value:?}"));
+        } else {
+            Span::current().record("value", "<REDACTED>");
+        }
+
         let parameters = vec![Named { name: 1u16, value: vec![Named { name: FIELD, value }] }];
         let call = MethodCall {
             invoking_id: field.object().into(),

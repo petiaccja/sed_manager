@@ -7,13 +7,14 @@ use sed_packet::token_stream::{Command, Detokenize, Detokenizer, MessageError as
 use sed_packet::{TableRef, Uid};
 
 use crate::methods::{
-    Activate, Authenticate, CloseSession, GenKey, Get, GetAcl, MethodParam, MethodStatus, NextUntyped,
+    Activate, Authenticate, CloseSession, Erase, GenKey, Get, GetAcl, MethodParam, MethodStatus, NextUntyped,
     PropertiesMethod, Random, Revert, RevertSp, SessionMethodParam as _, SetBytes, SetObject, StartSession,
     SyncSession,
 };
 use crate::objects::{Ace, Authority, CPin, KAes256, LockingRange, MbrControl, MethodRef, SecurityProvider, TableDesc};
-use crate::preconfig::core::shared::invoking_id::SESSION_MANAGER;
-use crate::preconfig::core::shared::{method_id, table_id};
+use crate::uid_registry::core::shared::invoking_id::SESSION_MANAGER;
+use crate::uid_registry::core::shared::{method_id, table_id};
+use crate::uid_registry::{data_store, enterprise, opal_2};
 
 //------------------------------------------------------------------------------
 // Generic method call
@@ -164,6 +165,7 @@ pub enum SessionMethodCallParams {
     GenKey(GenKey),
     Get(Get),
     GetAcl(GetAcl),
+    Erase(Erase),
     Next(NextUntyped),
     Random(Random),
     Revert(Revert),
@@ -201,6 +203,10 @@ impl Tokenize for SessionMethodCall {
                 params.tokenize(tokenizer)?;
             }
             SessionMethodCallParams::GenKey(params) => {
+                params.method_id().tokenize(tokenizer)?;
+                params.tokenize(tokenizer)?;
+            }
+            SessionMethodCallParams::Erase(params) => {
                 params.method_id().tokenize(tokenizer)?;
                 params.tokenize(tokenizer)?;
             }
@@ -279,6 +285,7 @@ impl Detokenize for SessionMethodCall {
             NextUntyped::METHOD_ID => SessionMethodCallParams::Next(<_>::detokenize(detokenizer)?),
             GetAcl::METHOD_ID => SessionMethodCallParams::GetAcl(<_>::detokenize(detokenizer)?),
             GenKey::METHOD_ID => SessionMethodCallParams::GenKey(<_>::detokenize(detokenizer)?),
+            Erase::METHOD_ID => SessionMethodCallParams::Erase(<_>::detokenize(detokenizer)?),
             Revert::METHOD_ID => SessionMethodCallParams::Revert(<_>::detokenize(detokenizer)?),
             RevertSp::METHOD_ID => SessionMethodCallParams::RevertSp(<_>::detokenize(detokenizer)?),
             Random::METHOD_ID => SessionMethodCallParams::Random(<_>::detokenize(detokenizer)?),
@@ -293,6 +300,15 @@ impl Detokenize for SessionMethodCall {
                 Some(table_id::SP) => SessionMethodCallParams::SetSecurityProvider(<_>::detokenize(detokenizer)?),
                 Some(table_id::TABLE) => SessionMethodCallParams::SetTableDesc(<_>::detokenize(detokenizer)?),
                 Some(table_id::MBR) => SessionMethodCallParams::SetBytes(<_>::detokenize(detokenizer)?),
+                Some(opal_2::locking::table_id::DATA_STORE) => {
+                    SessionMethodCallParams::SetBytes(<_>::detokenize(detokenizer)?)
+                }
+                Some(enterprise::locking::table_id::DATA_STORE) => {
+                    SessionMethodCallParams::SetBytes(<_>::detokenize(detokenizer)?)
+                }
+                Some(table) if data_store::locking::table_id::DATA_STORE.contains(table) => {
+                    SessionMethodCallParams::SetBytes(<_>::detokenize(detokenizer)?)
+                }
                 Some(table) => return Err(D::Error::message(format!("Set method: unrecognized table: {}", table))),
                 None => {
                     return Err(D::Error::message(format!("Set method: invoking_id ({}) is not a table", invoking_id)));

@@ -1,0 +1,30 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { Device } from "@model";
+import { DeviceView } from "device_view.slint";
+
+export component DeviceSwitchView {
+    in property <string> selected;
+    in-out property <[Device]> devices;
+
+    VerticalLayout {
+        if devices.length == 0: Rectangle { }
+
+        for device in devices: Rectangle {
+            min-width: content.min-width;
+            min-height: device.identity.path == selected ? content.min-height : 0px;
+            preferred-width: content.preferred-width;
+            preferred-height: device.identity.path == selected ? content.preferred-height : 0px;
+            visible: device.identity.path == selected;
+            vertical-stretch: device.identity.path == selected ? 1.0 : 0.0;
+            content := DeviceView {
+                width: parent.width;
+                height: device.identity.path == selected ? parent.height : self.min-height;
+                device <=> device;
+            }
+        }
+    }
+}

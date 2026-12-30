@@ -1,0 +1,356 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { CheckBox, Palette, StyleMetrics } from "std-widgets.slint";
+import {
+    LockingRange,
+    CommandStatus,
+    Geometry,
+    Alignment,
+    LockingCommands,
+    FeatureSupport,
+    SectorLib,
+    LockingRangeLib,
+} from "@model";
+import {
+    TableFrame,
+    Detached,
+    Cell,
+    HeaderCell,
+    IconButton,
+    ConfirmPopup,
+    MainWindowGeometry,
+} from "@widgets";
+import { PaletteExtra, CyclicColor, Icons } from "@theme";
+import { EditActionBar } from "edit_action_bar.slint";
+
+component LockingRangeTable {
+    preferred-width: table.preferred-width;
+    preferred-height: table.preferred-height;
+
+    in property <FeatureSupport> feature-support;
+    in property <Geometry> geometry;
+    in property <Alignment> alignment;
+    in-out property <[LockingRange]> locking-ranges;
+
+    callback erase(index: int);
+
+    viewport := TableFrame {
+        table := GridLayout {
+            spacing: 0.1rem;
+            Detached {
+                row: 0;
+                col: 0;
+                z: 2;
+                offset-x: -viewport.content-x;
+                offset-y: -viewport.content-y;
+                HeaderCell { }
+            }
+            for column[index] in [
+                "Common name",
+                "Start",
+                "Length",
+                "Read locking enabled",
+                "Write locking enabled",
+                "Read locked",
+                "Write locked",
+            ]: Detached {
+                row: 0;
+                col: index + 1;
+                z: 1;
+                offset-y: -viewport.content-y;
+                HeaderCell {
+                    Text {
+                        text: column;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            for locking-range[index] in locking-ranges: Detached {
+                row: index + 1;
+                col: 0;
+                offset-x: -viewport.content-x;
+                z: 1;
+                HeaderCell {
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: locking-range.name;
+                            color: CyclicColor.foreground(index);
+                            vertical-alignment: center;
+                            font-italic: LockingRangeLib.is-individual-dirty(index, locking-ranges);
+                        }
+                        if feature-support.media-encryption-supported: IconButton {
+                            accessible-id: "locking-range-erase-" + index;
+                            icon-size: 1.4rem;
+                            icon: Icons.destruction;
+                            text-placement: left;
+                            enabled: !LockingRangeLib.is-individual-dirty(index, locking-ranges);
+                            clicked => {
+                                erase(index)
+                            }
+                        }
+                    }
+                }
+            }
+            for locking-range[index] in locking-ranges: Detached {
+                row: index + 1;
+                col: 1;
+                Cell {
+                    TextInput {
+                        accessible-id: "locking-range-common-name-" + index;
+                        text <=> locking-range.common-name.value;
+                        vertical-alignment: center;
+                        enabled: locking-range.common-name.is-some;
+                        opacity: self.enabled ? 1 : 0.5;
+                    }
+                }
+            }
+            for locking-range[index] in locking-ranges: Detached {
+                row: index + 1;
+                col: 2;
+                Cell {
+                    TextInput {
+                        accessible-id: "locking-range-start-" + index;
+                        text: model-text;
+                        color: SectorLib.is-valid(self.text, geometry) ? Palette.control-foreground : PaletteExtra.error-foreground;
+                        vertical-alignment: center;
+                        enabled: !locking-range.is-global-range && locking-range.start.is-some && locking-range.length.is-some;
+                        opacity: self.enabled ? 1.0 : 0.5;
+
+                        property <string> model-text: SectorLib.to-string(locking-range.start.value, geometry);
+
+                        changed model-text => {
+                            self.text = self.model-text;
+                        }
+
+                        accepted => {
+                            if SectorLib.is-valid(self.text, geometry) {
+                                // Align the start sector.
+                                locking-range.start.value = SectorLib.align_and_cap(
+                                    SectorLib.parse(self.text, geometry),
+                                    alignment,
+                                    geometry,
+                                );
+
+                                // Re-align the length. Changing the start might require length realignment.
+                                locking-range.length.value = SectorLib.align_and_cap_len(
+                                    locking-range.length.value,
+                                    locking-range.start.value,
+                                    alignment,
+                                    geometry,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            for locking-range[index] in locking-ranges: Detached {
+                row: index + 1;
+                col: 3;
+                Cell {
+                    TextInput {
+                        accessible-id: "locking-range-length-" + index;
+                        text: self.model-text;
+                        color: SectorLib.is-valid(self.text, geometry) || locking-range.is-global-range ? Palette.control-foreground : PaletteExtra.error-foreground;
+                        vertical-alignment: center;
+                        enabled: !locking-range.is-global-range && locking-range.start.is-some && locking-range.length.is-some;
+                        opacity: self.enabled ? 1.0 : 0.5;
+
+                        property <string> model-text: !locking-range.is-global-range ? SectorLib.to-string(locking-range.length.value, geometry) : "∞";
+
+                        changed model-text => {
+                            self.text = self.model-text;
+                        }
+
+                        accepted => {
+                            if SectorLib.is-valid(self.text, geometry) {
+                                locking-range.length.value = SectorLib.align_and_cap_len(
+                                    SectorLib.parse(self.text, geometry),
+                                    locking-range.start.value,
+                                    alignment,
+                                    geometry,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            for locking-range[index] in locking-ranges: Detached {
+                row: index + 1;
+                col: 4;
+                Cell {
+                    horizontal-alignment: space-around;
+                    CheckBox {
+                        accessible-id: "locking-range-read-lock-enabled-" + index;
+                        checked <=> locking-range.read-lock-enabled.value;
+                        enabled: locking-range.read-lock-enabled.is-some;
+                    }
+                }
+            }
+            for locking-range[index] in locking-ranges: Detached {
+                row: index + 1;
+                col: 5;
+                Cell {
+                    horizontal-alignment: space-around;
+                    CheckBox {
+                        accessible-id: "locking-range-write-lock-enabled-" + index;
+                        checked <=> locking-range.write-lock-enabled.value;
+                        enabled: locking-range.write-lock-enabled.is-some;
+                    }
+                }
+            }
+            for locking-range[index] in locking-ranges: Detached {
+                row: index + 1;
+                col: 6;
+                Cell {
+                    horizontal-alignment: space-around;
+                    CheckBox {
+                        accessible-id: "locking-range-read-locked-" + index;
+                        checked <=> locking-range.read-locked.value;
+                        enabled: locking-range.read-locked.is-some;
+                    }
+                }
+            }
+            for locking-range[index] in locking-ranges: Detached {
+                row: index + 1;
+                col: 7;
+                Cell {
+                    horizontal-alignment: space-around;
+                    CheckBox {
+                        accessible-id: "locking-range-write-locked-" + index;
+                        checked <=> locking-range.write-locked.value;
+                        enabled: locking-range.write-locked.is-some;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component LockingRangeStripe inherits Rectangle {
+    min-height: 2.0rem;
+    background: CyclicColor.background(0);
+    border-radius: 0.6rem;
+    border-width: 0.2rem;
+    border-color: CyclicColor.foreground(0).with-alpha(0.45);
+
+    in property <[LockingRange]> locking-ranges;
+    in property <Geometry> geometry;
+
+    for locking-range[index] in locking-ranges: Rectangle {
+        if index != 0 && locking-range.length.value.value > 0ms: Rectangle {
+            x: root.width * LockingRangeLib.stripe-x-normalized(index, locking-ranges, geometry);
+            y: 0;
+            width: root.width * LockingRangeLib.stripe-width-normalized(index, locking-ranges, geometry);
+            height: root.height;
+
+            background: CyclicColor.background(index);
+            border-radius: 0.6rem;
+            border-width: 0.2rem;
+            border-color: CyclicColor.foreground(index).with-alpha(0.45);
+
+            HorizontalLayout {
+                width: parent.width;
+                padding-left: 0.3rem;
+                padding-right: 0.3rem;
+
+                Text {
+                    text: locking-range.name;
+                    color: CyclicColor.foreground(index);
+                    overflow: elide;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+export component LockingRangesTab {
+    in property <string> device-path;
+    in property <FeatureSupport> feature-support;
+    in property <Geometry> geometry;
+    in property <Alignment> alignment;
+    in-out property <[LockingRange]> locking-ranges;
+    in property <CommandStatus> command-status;
+    private property <int> erase-index;
+
+    VerticalLayout {
+        spacing: StyleMetrics.layout-spacing * 1.4;
+
+        confirm-erase := ConfirmPopup {
+            x: -root.absolute-position.x;
+            y: -root.absolute-position.y;
+            width: MainWindowGeometry.width;
+            height: MainWindowGeometry.height;
+            title: @tr("Erase {}?", locking-ranges[erase-index].name);
+            message: "The range's data will be crypto-shredded and cannot be restored in any way.";
+
+            confirmed => {
+                LockingCommands.erase-locking-range(device-path, locking-ranges[erase-index].uid);
+            }
+        }
+
+        LockingRangeTable {
+            feature-support: feature-support;
+            geometry: geometry;
+            alignment: alignment;
+            max-height: self.preferred-height;
+            locking-ranges <=> locking-ranges;
+
+            erase(index) => {
+                erase-index = index;
+                confirm-erase.show();
+            }
+        }
+
+        VerticalLayout {
+            spacing: StyleMetrics.layout-spacing * 0.6;
+
+            LockingRangeStripe {
+                height: 3rem;
+                locking-ranges: locking-ranges;
+                geometry: geometry;
+            }
+
+            HorizontalLayout {
+                alignment: space-between;
+
+                Text {
+                    text: SectorLib.to-string({ value: 0 }, geometry);
+                    color: CyclicColor.foreground(0);
+                }
+
+                Text {
+                    text: SectorLib.to-string(geometry.logical-sector-count, geometry);
+                    color: CyclicColor.foreground(0);
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: end;
+
+            EditActionBar {
+                device-path: device-path;
+                command-status: command-status;
+                apply-id: "save-locking-ranges-submit";
+                discard-id: "discard-locking-ranges-submit";
+                can-apply: LockingRangeLib.is-any-dirty(locking-ranges);
+                can-discard: LockingRangeLib.is-any-dirty(locking-ranges);
+
+                apply => {
+                    LockingCommands.commit-locking-ranges(device-path);
+                }
+
+                discard => {
+                    LockingRangeLib.discard(locking-ranges)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,147 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { ComboBox, LineEdit, Button } from "std-widgets.slint";
+import { ConfirmPopup, MainWindowGeometry } from "@widgets";
+import {
+    RevertScope,
+    RevertAuthority,
+    CommandStatus,
+    FeatureSupport,
+    SetupCommands,
+    CommandStatusLib,
+} from "@model";
+
+global RevertScopeLib {
+    public pure function to-string(scope: RevertScope, secondary-sp-name: string) -> string {
+        if scope == secondary {
+            @tr("{} configuration", secondary-sp-name)
+        } else {
+            @tr("Entire device")
+        }
+    }
+}
+
+global RevertAuthorityLib {
+    public pure function to-string(authority: RevertAuthority) -> string {
+        if authority == sid {
+            @tr("Owner (SID)")
+        } else {
+            @tr("Physical owner (PSID)")
+        }
+    }
+}
+
+export component RevertDeviceView {
+    in property <string> device-path;
+    in property <FeatureSupport> feature-support;
+    in property <CommandStatus> command-status;
+
+    private property <[RevertScope]> no-revert-scopes: [];
+    private property <[RevertScope]> revert-scopes: {
+        if feature-support.revert-by-sid-supported {
+            [secondary, everything]
+        } else if feature-support.psid-supported {
+            [everything]
+        } else {
+            no-revert-scopes
+        }
+    };
+    private property <[RevertAuthority]> no-revert-authorities: [];
+    private property <[RevertAuthority]> revert-authorities: {
+        if revert-scope == everything && feature-support.psid-supported && feature-support.revert-by-sid-supported {
+            [sid, psid]
+        } else if revert-scope == everything && feature-support.psid-supported {
+            [psid]
+        } else if feature-support.revert-by-sid-supported {
+            [sid]
+        } else {
+            no-revert-authorities
+        }
+    };
+    private property <RevertScope> revert-scope: revert-scopes[revert-scope-selector.current-index];
+    private property <RevertAuthority> revert-authority: revert-authorities[revert-authority-selector.current-index];
+
+    VerticalLayout {
+        spacing: 0.5rem;
+        alignment: start;
+
+        Text {
+            text: "Revert scope:";
+        }
+
+        revert-scope-selector := ComboBox {
+            accessible-id: "revert-scope";
+            model: {
+                if revert-scopes.length == 0 {
+                    ["Not supported"]
+                } else if revert-scopes.length == 1 {
+                    [RevertScopeLib.to-string(revert-scopes[0], feature-support.secondary-sp-name)]
+                } else {
+                    [
+                        RevertScopeLib.to-string(revert-scopes[0], feature-support.secondary-sp-name),
+                        RevertScopeLib.to-string(revert-scopes[1], feature-support.secondary-sp-name)
+                    ]
+                }
+            };
+            current-index: 0;
+            enabled: self.model.length > 1;
+        }
+
+        Text {
+            text: "Authenticate as:";
+        }
+
+        revert-authority-selector := ComboBox {
+            accessible-id: "revert-authority";
+            model: {
+                if revert-authorities.length == 0 {
+                    ["Not supported"]
+                } else if revert-authorities.length == 1 {
+                    [RevertAuthorityLib.to-string(revert-authorities[0])]
+                } else {
+                    [
+                        RevertAuthorityLib.to-string(revert-authorities[0]),
+                        RevertAuthorityLib.to-string(revert-authorities[1])
+                    ]
+                }
+            };
+            current-index: 0;
+            enabled: self.model.length > 1;
+        }
+
+        Text {
+            text: "Password:";
+        }
+
+        password := LineEdit {
+            input-type: InputType.password;
+            accessible-id: "revert-password";
+        }
+
+        confirm-revert := ConfirmPopup {
+            x: -root.absolute-position.x;
+            y: -root.absolute-position.y;
+            width: MainWindowGeometry.width;
+            height: MainWindowGeometry.height;
+            title: revert-scope == secondary ? @tr("Revert {} configuration?", feature-support.secondary-sp-name) : @tr("Revert everything?");
+            message: "Your configuration will be lost. If your drive is currently encrypted, your data will be crypto-shredded and cannot be restored in any way.";
+
+            confirmed => {
+                SetupCommands.revert-device(device-path, revert-scope, revert-authority, password.text)
+            }
+        }
+
+        Button {
+            text: @tr("Revert");
+            accessible-id: "revert-submit";
+            primary: true;
+            enabled: !CommandStatusLib.is-busy(command-status) && revert-scopes.length != 0 && revert-authorities.length != 0;
+            clicked => {
+                confirm-revert.show()
+            }
+        }
+    }
+}

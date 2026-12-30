@@ -169,7 +169,7 @@ mod tests {
 
     type GizmoRef = ObjectRef<{ GIZMO_TABLE.to_u64() }>;
 
-    #[derive(Debug, Clone, Default, PartialEq, Eq, Object)]
+    #[derive(Clone, Default, PartialEq, Eq, Object)]
     #[object(table=GIZMO_TABLE)]
     struct Gizmo {
         uid: Option<GizmoRef>,

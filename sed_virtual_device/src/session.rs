@@ -11,23 +11,31 @@ use sed_packet::session_id::SessionId;
 use sed_packet::token_stream::{Command, ToTokens, Tokenize, Tokenizer};
 use sed_packet::{Bytes, Object, ObjectRef, TableRef, TokenizeField, Uid};
 use sed_spec::methods::{
-    Activate, ActivateResult, Authenticate, AuthenticateResult, ByteCellBlock, CloseSession, ExtractResult, GenKey,
-    GenKeyResult, Get, GetAcl, GetAclResult, MethodResult, MethodStatus, MgmtMethodCall, MgmtMethodCallParams,
-    NextResultUntyped, NextUntyped, ObjectCellBlock, Properties, Random, RandomResult, Revert, RevertResult, RevertSp,
-    RevertSpResult, SessionMethodCall, SessionMethodCallParams, SessionMethodParam as _, SetBytes, SetObject,
-    SetResult, extract_method,
+    Activate, ActivateResult, Authenticate, AuthenticateResult, ByteCellBlock, CloseSession, Erase, EraseResult,
+    ExtractResult, GenKey, GenKeyResult, Get, GetAcl, GetAclResult, MethodResult, MethodStatus, MgmtMethodCall,
+    MgmtMethodCallParams, NextResultUntyped, NextUntyped, ObjectCellBlock, Properties, Random, RandomResult, Revert,
+    RevertResult, RevertSp, RevertSpResult, SessionMethodCall, SessionMethodCallParams, SessionMethodParam as _,
+    SetBytes, SetObject, SetResult, extract_method,
 };
 use sed_spec::objects::{
-    AccessControlRef, Ace, Authority, AuthorityRef, CPin, EvalAceExpr, KAes256, KAes256Ref, LockingInfoExt,
-    LockingRange, MbrControl, MethodRef, SecurityProvider as SecurityProviderObj, SecurityProviderRef, TableDesc,
+    AccessControlRef, Ace, Authority, AuthorityRef, CPin, EvalAceExpr, KAes256, LockingInfoExt, LockingRange,
+    LockingRangeRef, MbrControl, MediaKeyRef, MethodRef, SecurityProvider as SecurityProviderObj, SecurityProviderRef,
+    TableDesc,
 };
-use sed_spec::preconfig::core::shared::authority::ANYBODY;
-use sed_spec::preconfig::core::shared::invoking_id::THIS_SP;
-use sed_spec::preconfig::core::shared::table_id;
 use sed_spec::types::LifeCycleState;
+use sed_spec::uid_registry::core::shared::authority::ANYBODY;
+use sed_spec::uid_registry::core::shared::invoking_id::THIS_SP;
+use sed_spec::uid_registry::core::shared::table_id;
+use sed_spec::uid_registry::{common, enterprise, kpio, opal_2};
 
 use crate::internal_error::Expect;
 use crate::tper::{Locking, SecurityProvider, Table, Tper};
+
+const DATA_STORE_IDS: [TableRef; 3] = [
+    opal_2::locking::table_id::DATA_STORE,
+    enterprise::locking::table_id::DATA_STORE,
+    kpio::key_per_io::table_id::DATA_STORE,
+];
 
 #[derive(Debug)]
 pub enum Session {
@@ -107,7 +115,10 @@ impl Session {
                 ExtractResult::Ok { value, .. } => self.call(tper, value),
                 ExtractResult::EndOfSession => self.close().map(|packet| (packet, vec![])),
                 ExtractResult::NeedMoreTokens => None,
-                ExtractResult::InvalidTokens(_) => self.abort().map(|packet| (packet, vec![])),
+                ExtractResult::InvalidTokens(err) => {
+                    tracing::error!(%err, "invalid tokens");
+                    self.abort().map(|packet| (packet, vec![]))
+                }
             })
             .collect()
     }
@@ -128,6 +139,7 @@ impl Session {
                 GenKey(params) => make_result(self.gen_key(tper, invoking_id, &params)),
                 Get(params) => make_result(self.get(tper, invoking_id, &params)),
                 GetAcl(params) => make_result(self.get_acl(tper, invoking_id, &params)),
+                Erase(params) => make_result(self.erase(tper, invoking_id, &params)),
                 Next(params) => make_result(self.next(tper, invoking_id, &params)),
                 Random(params) => make_result(self.random(tper, invoking_id, &params)),
                 Revert(params) => make_result_revert(self.revert(tper, invoking_id, &params)),
@@ -142,7 +154,6 @@ impl Session {
                 SetSecurityProvider(p) => make_result(self.set_obj_opt(tper, invoking_id, p, Sp::sp_mut)),
                 SetTableDesc(p) => make_result(self.set_obj(tper, invoking_id, p, Sp::table_mut)),
             };
-            tracing::debug!(method_result = ?result_tokens, "response");
 
             if result_tokens.len() > max_method_len {
                 result_tokens = MethodResult::<SetResult>(Err(MethodStatus::ResponseOverflow))
@@ -167,19 +178,23 @@ impl Session {
     }
 
     fn activate(&self, tper: &mut Tper, invoking_id: Uid, params: &Activate) -> Result<ActivateResult, MethodStatus> {
-        use sed_spec::preconfig::opal_2::{admin, locking};
+        use common::admin;
 
         self.check_permission(tper, invoking_id, params.method_id(), [0].into_iter())?;
 
         let sp_uid = SecurityProviderRef::try_from(invoking_id).map_err(|_| MethodStatus::InvalidParameter)?;
-        let admin_sp = tper.admin_sp_mut();
+        let admin_sp = &mut tper.admin;
         let sid_pin = admin_sp.c_pin.get(&admin::c_pin::SID).expect_object("C_PIN", "SID").pin.clone();
         let sp_info = admin_sp.sp.get_mut(&sp_uid).ok_or(MethodStatus::InvalidParameter)?;
         if sp_info.life_cycle_state == Some(LifeCycleState::ManufacturedInactive) {
             sp_info.life_cycle_state = Some(LifeCycleState::Manufactured);
+            let admin1_pin_ref = if sp_uid == kpio::admin::sp::KEY_PER_IO {
+                kpio::key_per_io::c_pin::ADMIN.get(0).unwrap()
+            } else {
+                common::locking::c_pin::ADMIN.get(0).unwrap()
+            };
             let sp = tper.sp_mut(sp_uid).expect_sp(sp_uid);
-            let admin1_pin =
-                sp.c_pin_mut().get_mut(&locking::c_pin::ADMIN.get(0).unwrap()).expect_object("C_PIN", "ADMIN1");
+            let admin1_pin = sp.c_pin_mut().get_mut(&admin1_pin_ref).expect_object("C_PIN", "ADMIN1");
             admin1_pin.pin = sid_pin;
             Ok(ActivateResult)
         } else {
@@ -228,16 +243,12 @@ impl Session {
 
         let this_sp = self.this_sp_mut(tper)?;
 
-        if let Ok(k_aes_256_uid) = KAes256Ref::try_from(invoking_id)
-            && let Some(locking_sp) = this_sp.as_any_mut().downcast_mut::<Locking>()
+        if let Some(locking_sp) = this_sp.as_any_mut().downcast_mut::<Locking>()
             && params.pin_length.is_none()
             && params.public_exponent.is_none()
+            && let Ok(key_ref) = MediaKeyRef::try_from(invoking_id)
         {
-            let k_aes_256 = locking_sp.k_aes_256.get_mut(&k_aes_256_uid).ok_or(MethodStatus::InvalidParameter)?;
-            let mut new_key = [0u8; 64];
-            rand::Fill::fill_slice(&mut new_key, &mut rand::rng());
-            k_aes_256.key = Some(new_key);
-            Ok(GenKeyResult)
+            gen_new_media_key(locking_sp, key_ref)
         } else {
             Err(MethodStatus::InvalidParameter)
         }
@@ -249,25 +260,10 @@ impl Session {
         invoking_id: Uid,
         params: &Get,
     ) -> Result<GetResult<'tper>, MethodStatus> {
-        fn get_slice<O: Object>(
-            table: &Table<O>,
-            object: Uid,
-            start_column: Option<u16>,
-            end_column: Option<u16>,
-            permitted_columns: HashSet<u16>,
-        ) -> Result<ObjectSlice<'_, O>, MethodStatus>
-        where
-            O::Ref: TryFrom<Uid> + Ord,
-        {
-            let object = table
-                .get(&object.try_into().map_err(|_| MethodStatus::InvalidParameter)?)
-                .ok_or(MethodStatus::InvalidParameter)?;
-            let (start_field, end_field) = unmap_bounds(start_column, end_column);
-            let fields = normalize_bounds(start_field, end_field, 0, O::FIELD_COUNT);
-            let fields = fields.filter(|field| permitted_columns.contains(field)).collect();
-            Ok(ObjectSlice { object, fields })
-        }
+        // Check if permission is granted for the UID & `Get` pair at all.
+        self.check_permission(tper, invoking_id, Get::METHOD_ID, [].into_iter())?;
 
+        // Get columns if the object is valid and filter them based on permissions.
         let permitted_columns = self.permitted_columns(tper, invoking_id, Get::METHOD_ID)?;
         let sp = self.this_sp(tper)?;
         if let Ok(ObjectCellBlock { table, object, start_column, end_column }) =
@@ -334,8 +330,8 @@ impl Session {
 
             let table = if table == table_id::MBR {
                 sp.mbr().ok_or(MethodStatus::InvalidParameter)
-            } else if let Some(index) = table_id::DATA_STORE.index_of(table) {
-                sp.data_store(index).ok_or(MethodStatus::InvalidParameter)
+            } else if DATA_STORE_IDS.contains(&table) {
+                sp.data_store().ok_or(MethodStatus::InvalidParameter)
             } else {
                 Err(MethodStatus::InvalidParameter)
             }?;
@@ -361,6 +357,57 @@ impl Session {
         } else {
             Err(MethodStatus::InvalidParameter)
         }
+    }
+
+    fn erase(&self, tper: &mut Tper, invoking_id: Uid, params: &Erase) -> Result<EraseResult, MethodStatus> {
+        self.check_permission(tper, invoking_id, params.method_id(), [0].into_iter())?;
+
+        let Ok(locking_range_ref) = LockingRangeRef::try_from(invoking_id) else {
+            return Err(MethodStatus::InvalidParameter);
+        };
+
+        let Some(locking_sp) = tper.locking.as_mut() else {
+            return Err(MethodStatus::InvalidParameter);
+        };
+
+        let Some(locking_range) = locking_sp.locking.get_mut(&locking_range_ref) else {
+            return Err(MethodStatus::InvalidParameter);
+        };
+        locking_range.read_lock_enabled = Some(false);
+        locking_range.write_lock_enabled = Some(false);
+        locking_range.read_locked = Some(false);
+        locking_range.write_locked = Some(false);
+        let active_key = locking_range.active_key;
+
+        if let Some(key_ref) = active_key {
+            gen_new_media_key(locking_sp, key_ref)
+                .expect("internal error: band must have valid media key in preconfig");
+        }
+
+        // The GlobalRange is Band0, owned by BandMaster0, while the `BAND`
+        // UID range starts with Band1, owned by BandMaster1.
+        let band_index = if locking_range_ref == enterprise::locking::locking::GLOBAL_RANGE {
+            0
+        } else {
+            enterprise::locking::locking::BAND
+                .index_of(locking_range_ref)
+                .map(|index| index + 1)
+                .expect("internal error: band index must be available due to preconfig")
+        };
+        let band_master_pin_ref = enterprise::locking::c_pin::BAND_MASTER
+            .get(band_index)
+            .expect("internal error: band master PIN must be present in preconfig for valid band");
+
+        let msid_pin = tper
+            .admin
+            .c_pin
+            .get(&enterprise::admin::c_pin::MSID)
+            .expect_object("C_PIN", enterprise::admin::c_pin::MSID);
+        let band_master_pin =
+            locking_sp.c_pin.get_mut(&band_master_pin_ref).expect_object("C_PIN", band_master_pin_ref);
+        band_master_pin.pin = msid_pin.pin.clone();
+
+        Ok(EraseResult)
     }
 
     fn next(&self, tper: &mut Tper, invoking_id: Uid, params: &NextUntyped) -> Result<NextResultUntyped, MethodStatus> {
@@ -527,8 +574,8 @@ impl Session {
         let table_uid = TableRef::try_from(invoking_id).map_err(|_| MethodStatus::InvalidParameter)?;
         let table = if table_uid == table_id::MBR {
             sp.mbr_mut().ok_or(MethodStatus::InvalidParameter)
-        } else if let Some(index) = table_id::DATA_STORE.index_of(table_uid) {
-            sp.data_store_mut(index).ok_or(MethodStatus::InvalidParameter)
+        } else if DATA_STORE_IDS.contains(&table_uid) {
+            sp.data_store_mut().ok_or(MethodStatus::InvalidParameter)
         } else {
             Err(MethodStatus::InvalidParameter)
         }?;
@@ -613,6 +660,19 @@ impl Session {
         method_id: MethodRef,
         mut columns: impl Iterator<Item = u16>,
     ) -> Result<(), MethodStatus> {
+        // If there is no entry in the `AccessControl` table, that's always denied.
+        let this_sp = self.this_sp(tper)?;
+        let ac_table = this_sp.access_control();
+        let has_direct_acl = ac_table.contains_key(&AccessControlRef { invoking_id, method_id });
+        let has_table_acl = invoking_id
+            .containing_table()
+            .map(|invoking_id| ac_table.contains_key(&AccessControlRef { invoking_id, method_id }))
+            .unwrap_or(false);
+        if !has_direct_acl && !has_table_acl {
+            return Err(MethodStatus::NotAuthorized);
+        }
+
+        // If there is an entry, we check if the columns are allowed.
         let permitted_columns = self.permitted_columns(tper, invoking_id, method_id)?;
         if columns.all(|column| permitted_columns.contains(&column)) {
             Ok(())
@@ -653,6 +713,35 @@ impl Session {
     }
 }
 
+fn gen_new_media_key(locking_sp: &mut Locking, key_ref: MediaKeyRef) -> Result<GenKeyResult, MethodStatus> {
+    match key_ref {
+        MediaKeyRef::Aes128(key_ref) => {
+            let key = locking_sp
+                .k_aes_128
+                .as_mut()
+                .and_then(|table| table.get_mut(&key_ref))
+                .ok_or(MethodStatus::InvalidParameter)?;
+            key.key = Some(random_key::<32>());
+            Ok(GenKeyResult)
+        }
+        MediaKeyRef::Aes256(key_ref) => {
+            let key = locking_sp
+                .k_aes_256
+                .as_mut()
+                .and_then(|table| table.get_mut(&key_ref))
+                .ok_or(MethodStatus::InvalidParameter)?;
+            key.key = Some(random_key::<64>());
+            Ok(GenKeyResult)
+        }
+    }
+}
+
+fn random_key<const N: usize>() -> heapless::Vec<u8, N> {
+    let mut key = [0u8; N];
+    rand::Fill::fill_slice(&mut key, &mut rand::rng());
+    heapless::Vec::from_array(key)
+}
+
 struct ObjectSlice<'o, O> {
     object: &'o O,
     fields: HashSet<u16>,
@@ -670,6 +759,25 @@ where
             Ok(())
         })
     }
+}
+
+fn get_slice<O: Object>(
+    table: &Table<O>,
+    object: Uid,
+    start_column: Option<u16>,
+    end_column: Option<u16>,
+    permitted_columns: HashSet<u16>,
+) -> Result<ObjectSlice<'_, O>, MethodStatus>
+where
+    O::Ref: TryFrom<Uid> + Ord,
+{
+    let object = table
+        .get(&object.try_into().map_err(|_| MethodStatus::InvalidParameter)?)
+        .ok_or(MethodStatus::InvalidParameter)?;
+    let (start_field, end_field) = unmap_bounds(start_column, end_column);
+    let fields = normalize_bounds(start_field, end_field, 0, O::FIELD_COUNT);
+    let fields = fields.filter(|field| permitted_columns.contains(field)).collect();
+    Ok(ObjectSlice { object, fields })
 }
 
 enum GetResult<'tper> {

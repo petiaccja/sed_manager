@@ -7,11 +7,14 @@ use std::num::NonZero;
 
 use sed_manager_gui_slint as ui;
 use sed_packet::discovery::FeatureDescriptor;
-use sed_spec::objects::{Authority, AuthorityRef, CPinRef, SecurityProviderRef};
-use sed_spec::preconfig::opal_2::{admin, locking};
-use slint::{SharedString, ToSharedString};
+use sed_spec::objects::{Authority, AuthorityRef, SecurityProviderRef};
+use sed_spec::types::AuthMethod;
+use sed_spec::uid_registry::common::{admin, locking};
+use slint::SharedString;
 
-use crate::ui_conv::{ConversionError, FromBackend, FromBackendName, TryFromUi, TryIntoBackend as _};
+use crate::ui_conv::{
+    ConversionError, FromBackend, FromBackendName, IntoBackend, IntoUi, TryFromUi, TryIntoBackend as _,
+};
 
 const INVALID_AUTHORITY: AuthorityRef = AuthorityRef::from_half(NonZero::new(0xFFFF_FFFF).unwrap());
 const ADMIN_CLASSES: [AuthorityRef; 2] = [admin::authority::ADMINS, locking::authority::ADMINS];
@@ -22,16 +25,13 @@ impl FromBackendName<&Authority> for ui::Authority {
         ui::Authority {
             uid: ui::Uid::from_backend(&uid),
             name: SharedString::from_backend_name(&uid, features, sp),
-            common_name: value.common_name.as_deref().unwrap_or("").to_shared_string(),
-            // Assume enabled. This will give us an error from the TPer when
-            // trying to modify the authority, which is better than hiding the authority
-            // from the UI.
-            enabled: value.enabled.unwrap_or(true),
+            common_name: (&value.common_name).into_ui(),
+            enabled: value.enabled.into_ui(),
             // Assume NOT a class. This will give us an error from the TPer if
             // we try to authenticate, but it's better than hiding it from the
             // UI.
             is_class: value.is_class.unwrap_or(false),
-            has_password: value.credential.is_some_and(|cred| CPinRef::try_from(cred).is_ok()),
+            has_password: value.operation.is_none_or(|operation| operation == AuthMethod::Password),
             is_admin: value.class.is_some_and(|class| ADMIN_CLASSES.contains(&class)),
         }
     }
@@ -44,8 +44,8 @@ impl TryFromUi<&ui::Authority> for Authority {
         Ok(Self {
             uid: Some((&value.uid).try_into_backend()?),
             name: None, // The name of the UI object is based on the UID, not on this field.
-            common_name: Some(value.common_name.to_string()),
-            enabled: Some(value.enabled),
+            common_name: (&value.common_name).into_backend(),
+            enabled: (&value.enabled).into_backend(),
             ..Default::default()
         })
     }
@@ -55,7 +55,7 @@ impl TryFromUi<&ui::Authority> for Authority {
 mod tests {
     use googletest::assert_that;
     use googletest::matchers::*;
-    use sed_spec::preconfig::opal_2;
+    use sed_spec::uid_registry::common;
 
     use super::*;
 
@@ -64,7 +64,7 @@ mod tests {
     #[test]
     fn roundtrip() {
         let authority = Authority {
-            uid: opal_2::locking::authority::ADMIN.get(2),
+            uid: common::locking::authority::ADMIN.get(2),
             common_name: Some("Global range".into()),
             enabled: Some(false),
             ..Default::default()

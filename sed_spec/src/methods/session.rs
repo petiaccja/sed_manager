@@ -12,7 +12,7 @@ use sed_spec_macros::{DetokenizeStruct, TokenizeStruct};
 use crate::methods::SessionMethodParam;
 use crate::methods::cell_block::CellBlock;
 use crate::objects::{AceRef, AuthorityRef, MethodRef};
-use crate::preconfig::core::shared::method_id;
+use crate::uid_registry::core::shared::method_id;
 
 //------------------------------------------------------------------------------
 // Authenticate
@@ -155,6 +155,21 @@ impl SessionMethodParam for GenKey {
 
 #[derive(Debug, Clone, PartialEq, Eq, DetokenizeStruct, TokenizeStruct)]
 pub struct GenKeyResult;
+
+//------------------------------------------------------------------------------
+// Erase
+//------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, DetokenizeStruct, TokenizeStruct)]
+pub struct Erase;
+
+impl SessionMethodParam for Erase {
+    const METHOD_ID: MethodRef = method_id::ERASE;
+    type Result = EraseResult;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, DetokenizeStruct, TokenizeStruct)]
+pub struct EraseResult;
 
 //------------------------------------------------------------------------------
 // Revert

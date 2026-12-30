@@ -1,0 +1,36 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { LineEdit, Button } from "std-widgets.slint";
+import { CommandStatus, SetupCommands, CommandStatusLib } from "@model";
+
+export component ActivateSecondarySpView {
+    in property <string> device-path;
+    in property <CommandStatus> command-status;
+
+    VerticalLayout {
+        spacing: 0.5rem;
+        alignment: start;
+
+        Text {
+            text: "Owner (SID) password:";
+        }
+
+        password := LineEdit {
+            input-type: InputType.password;
+            accessible-id: "activate-secondary-sp-password";
+        }
+
+        Button {
+            text: "Activate locking";
+            accessible-id: "activate-secondary-sp-submit";
+            primary: true;
+            clicked => {
+                SetupCommands.activate-secondary-sp(device-path, password.text)
+            }
+            enabled: !CommandStatusLib.is-busy(command-status);
+        }
+    }
+}

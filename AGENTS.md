@@ -28,20 +28,32 @@ Each crate has a well-defined role and it fits a particular level of abstraction
 is built up by layering the crates: the crates with a higher level of abstraction reside on top
 of crates that have a lower level of abstraction.
 
-| Crate                                   | Role                                                                                                                                                                                                                                                                                                                                                 |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sed_async`                             | A minimal async runtime abstraction that enables the entire codebase to switch between async runtimes. Can use the `tokio` and the `slint` (event loop) runtimes as a backend, but `smol` or `embassy` may be added in the future.                                                                                                                   |
-| `sed_telemetry`                         | Utilities to set up `tracing` and OpenTelemetry, for both production and automated tests through test-specific utilities. Configured with `OTEL_EXPORTER_OTLP_*` env vars                                                                                                                                                                            |
-| `sed_packet`                            | The data structures used in the TCG protocol and their wire-level serialization. The data structures are organized in layers: low-level messages (ComID request, discovery) & containers (sub-packet, packet, com-packet) -> tokenized primitives -> generic column types & compound types (named, list, bytes, etc.).                               |
-| `sed_spec`                              | A Rust representation of the tables and methods in the TCG specification: objects (i.e. a row of a table), specific column types (i.e. fields of objects), method call and response parameters, and a list of all known UIDs in each SSC (i.e. preconfig). The preconfig is generated from `sed_spec/spec.json` via `build.rs` + `sed_spec_codegen`. |
-| `sed_spec_codegen`                      | The known object UIDs are listed in the concise `sed_spec/spec.json`. This crate contains the logic to generate the verbose Rust equivalent in `spec.rs`. The generated code relies on primitives (e.g. `Uid`) defined in crates like `sed_packet`.                                                                                                  |
-| `sed_spec_macros`                       | Proc-macro crate: `#[derive(Object, TokenizeField, FieldList, TokenizeStruct, DetokenizeStruct)]`, used across `sed_spec` and `sed_tper` to convert Rust structs to/from TCG token streams.                                                                                                                                                          |
-| `sed_device`                            | OS-specific code for issuing security commands to storage devices using IOCTLs. Separated into conditionally compiled `windows/` and `linux/` folders, as well as `shared/` code. The `mock_device` (behind the `test-utils` feature) is a `Device` for unit tests.                                                                                  |
-| `sed_virtual_device`                    | An in-memory simulated SED implementing the same `Device` interface as `sed_device`. The virtual device is comprehensive and emulates all functionality required for testing. Automated tests should run against the virtual device.                                                                                                                 |
-| `sed_tper`                              | The implementation of remote procedure calls over IOCTls according to the TCG standard. Contains the protocol stack implementation, as well as RPC session creation and the method calls themselves.                                                                                                                                                 |
-| `sed_manager`                           | Chains the RPC calls implemented by `sed_tper` into higher level workflows to configure SEDs. The workflows are more relevant and relatable to end users, and abstract away the differences between SSCs where possible.                                                                                                                             |
-| `sed_manager_gui/sed_manager_gui_slint` | The location of the `.slint` UI files. This crate contains no Rust code or logic, and is responsible purely for the presentation. The Slint files are compiled by `build.rs` and reexported.                                                                                                                                                         |
-| `sed_manager_gui/sed_manager_gui`       | The logic that drives the UI. This crate is essentially a bridge that marshals data and commands between the `sed_manager` and the `sed_manager_gui_slint` crates.                                                                                                                                                                                   |
+| Crate                                   | Role                                                                                                                                                                                                                                                                                                                                                                   |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sed_async`                             | A minimal async runtime abstraction that enables the entire codebase to switch between async runtimes. Can use the `tokio` and the `slint` (event loop) runtimes as a backend, but `smol` or `embassy` may be added in the future.                                                                                                                                     |
+| `sed_telemetry`                         | Utilities to set up `tracing` and OpenTelemetry, for both production and automated tests through test-specific utilities. Configured with `OTEL_EXPORTER_OTLP_*` env vars                                                                                                                                                                                              |
+| `sed_packet`                            | The data structures used in the TCG protocol and their wire-level serialization. The data structures are organized in layers: low-level messages (ComID request, discovery) & containers (sub-packet, packet, com-packet) -> tokenized primitives -> generic column types & compound types (named, list, bytes, etc.).                                                 |
+| `sed_spec`                              | A Rust representation of the tables and methods in the TCG specification: objects (i.e. a row of a table), specific column types (i.e. fields of objects), method call and response parameters, and a list of all known UIDs in each SSC (i.e. the UID registry). The UID registry is generated from `sed_spec/uid_registry.json` via `build.rs` + `sed_spec_codegen`. |
+| `sed_spec_codegen`                      | The known UIDs are listed in the concise UID registry, `sed_spec/uid_registry.json`. This crate contains the logic to generate the verbose Rust equivalent in `uid_registry.rs`. The generated code relies on primitives (e.g. `Uid`) defined in crates like `sed_packet`.                                                                                             |
+| `sed_spec_macros`                       | Proc-macro crate: `#[derive(Object, TokenizeField, FieldList, TokenizeStruct, DetokenizeStruct)]`, used across `sed_spec` and `sed_tper` to convert Rust structs to/from TCG token streams.                                                                                                                                                                            |
+| `sed_device`                            | OS-specific code for issuing security commands to storage devices using IOCTLs. Separated into conditionally compiled `windows/` and `linux/` folders, as well as `shared/` code. The `mock_device` (behind the `test-utils` feature) is a `Device` for unit tests.                                                                                                    |
+| `sed_virtual_device`                    | An in-memory simulated SED implementing the same `Device` interface as `sed_device`. The virtual device is comprehensive and emulates all functionality required for testing. Automated tests should run against the virtual device.                                                                                                                                   |
+| `sed_tper`                              | The implementation of remote procedure calls over IOCTls according to the TCG standard. Contains the protocol stack implementation, as well as RPC session creation and the method calls themselves.                                                                                                                                                                   |
+| `sed_manager`                           | Chains the RPC calls implemented by `sed_tper` into higher level workflows to configure SEDs. The workflows are more relevant and relatable to end users, and abstract away the differences between SSCs where possible.                                                                                                                                               |
+| `sed_manager_gui/sed_manager_gui_slint` | The location of the `.slint` UI files. This crate contains no Rust code or logic, and is responsible purely for the presentation. The Slint files are compiled by `build.rs` and reexported.                                                                                                                                                                           |
+| `sed_manager_gui/sed_manager_gui`       | The logic that drives the UI. This crate is essentially a bridge that marshals data and commands between the `sed_manager` and the `sed_manager_gui_slint` crates.                                                                                                                                                                                                     |
+
+The Slint code in `sed_manager_gui_slint` follows a similar pattern. It is split into multiple
+Slint libraries, each with its own `slint-project.json`:
+
+| Library      | Role                                                                                                                                                                           | Depends on                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| `theme`      | Generic theme-related utilities reused across the UI. Includes palettes, colors, and images.                                                                                   | -                           |
+| `model`      | The interface between the UI and the backend: the data to display, the commands the UI can issue, and helper functions implemented by the backend. Also includes preview data. | -                           |
+| `widgets`    | Generic widgets that are reused across the rest of the UI.                                                                                                                     | `theme`                     |
+| `activities` | Activities related to the device's lifecycle, feature set, and protocol state.                                                                                                 | `theme`, `model`, `widgets` |
+| `locking`    | The locking configuration activity's views. These handle displaying and editing the Locking SP's configuration.                                                                | `theme`, `model`, `widgets` |
+| `app`        | Combines the activities and the locking configuration views into the main window.                                                                                              | All of the above            |
 
 ## Build, test, and lint
 
@@ -52,17 +64,32 @@ The project always uses the latest available Rust toolchain and the 2024 edition
 On Linux: the `libfontconfig-dev` and `libfreetype-dev` packages must be installed. (These packages are for Ubuntu, and
 may have a different name on other distributions.)
 
-### Building and testing
+### Building
 
-The project is a standard Cargo workspace with the usual build and test commands:
+The project is a standard Cargo workspace with the usual build commands:
 
 ```sh
 cargo build
 cargo build --profile release
-cargo test
 ```
 
-The commands may be adjusted to build or run only a particular crate or its tests.
+Additional flags may be added to custimize the command, for example, to build only a single crate.
+
+### Testing
+
+Testing is done either via `cargo test` or `nextest`:
+
+```sh
+cargo test
+cargo nextest run # Optionally --no-fail-fast
+```
+
+`nextest` is installed in the devcontainer. The test suite should run with both, but use `nextest`
+for iterating as it's much faster, especially for UI tests.
+
+To view OpenTelemetry traces emitted by tests, set the `SED_MANAGER_TEST_TRACE_FILE`
+env var to a file of your choosing, typically in `/tmp`. The PID is appended to the file name,
+and the JSONL traces are written into it.
 
 ### Linting
 
@@ -88,6 +115,24 @@ and checked on the CI:
 licensesnip # Add license headers to all files that don't already have one.
 licensesnip check # Check if all files have the correct license header.
 ```
+
+The boundaries between the Slint libraries (see [GUI](#gui)) are also checked on the CI:
+
+```sh
+python .github/ci.py slint
+```
+
+### Continuous integration
+
+The CI logic lives in [.github/ci.py](.github/ci.py), and the GitHub workflows only call into it. The same
+commands can be run locally, e.g. `python .github/ci.py test --otel`. Run `python .github/ci.py --help` for the
+list of commands.
+
+- The script must only use the Python standard library (Python 3.12+) and must work on both Linux and Windows.
+- Keep logic out of the workflow YAML files: they should only set up the runner (see
+  [.github/actions/setup](.github/actions/setup/action.yml), which also pins the CI's Rust version)
+  and call `ci.py`.
+- `licensesnip` does not check files under `.github`, so add the license header to new files there by hand.
 
 ## Conventions, principles, and constraints
 
@@ -131,11 +176,18 @@ licensesnip check # Check if all files have the correct license header.
 - The `sed_manager_gui_slint` should have no logic and no Rust code aside from the export stub and build scripts.
 - The Slint files should not depend on the callbacks driving them, and should provide a near-complete preview of
   the GUI with only the dummy data.
+- Import other libraries by name, e.g. `import { Device } from "@model";`. Never use a relative path that leaves
+  the library, e.g. `../model/device.slint`: it compiles, but bypasses the library, and the CI rejects it.
+  Within a library, import the files directly by relative path.
+- Only what the library's main file exports is visible to other libraries. The main file is `lib.slint`, except
+  for `app`, where it is `main_window.slint`.
+- The smoke tests find UI elements by their `accessible-id`. When changing one, update the tests as well: tests that
+  expect an element to be missing pass silently with an outdated ID.
 
 ### Code generation
 
-- The storage devices' preconfiguration (list of known UIDs) is stored in `sed_spec/spec.json`.
-  This is a relatively concise file. The Rust code for the preconfiguration is much more verbose
+- The list of known UIDs of the storage devices (the UID registry) is stored in `sed_spec/uid_registry.json`.
+  This is a relatively concise file. The Rust code for the UID registry is much more verbose
   and repetitive, and is therefore generated from the JSON file.
 - All generated code should be placed into the `target` folder among other intermediate files.
 - Generated code should never be edited by hand, although inspecting it may be valuable.
@@ -154,10 +206,18 @@ licensesnip check # Check if all files have the correct license header.
 - The application uses the `tracing` crate to record structured logs. The traces are very important to
   debug problems that occurred on a user's device, and they are difficult to reproduce locally without
   having the exact same device at hand. This means the traces have to be extensive and good quality.
-- **DANGER:** The traces must not contain sensitive data, meaning passwords and private binary data
-  (i.e. for the `DataStore` table). The sensitive data must be excluded from the traces throughout
-  its entire path from the UI to IOCTLs, in all possible forms (strings, bytes, token stream, IOCTL
-  buffer, etc.).
+- **DANGER:** The traces must not contain sensitive data, including secrets and personally identifiable
+  information.
+  - Examples: passwords, private keys, symmetric keys, serial numbers
+  - Sensitive data can be in many forms: strings, bytes, token streams, IOCTL buffers, etc.
+  - The sensitive data must be excluded throughout the whole stack, from the UI to the IOCTLs
+  - Sensitive data should be checked by the leak detector in `sed_telemetry`
+    - Create a constant in the `sed_virtual_device`'s `credentials.rs`.
+    - Add the constant to `all_secrets`.
+    - Use the constant throughout automated tests.
+    - The leak detector watches the tests' traces for anything in `all_secrets` and reports leaks.
+  - Hide sensitive data by excluding it from `#[instrument]` and `event!` macros of `tracing`.
+    For partially sensitive structures, override their `Debug` implementation.
 
 ## Domain knowledge
 
@@ -183,13 +243,13 @@ is implemented for a particular device, and which subset of it is used.
 ### Known values (UIDs, MethodIDs, status codes)
 
 - Don't extract UIDs, MethodIDs, or method status codes from the spec documents by hand. These are
-  already available as named Rust constants: UIDs and MethodIDs are generated from `sed_spec/spec.json`
-  into `sed_spec::preconfig` (see "Code generation" above), and method status codes are the hand-written
+  already available as named Rust constants: UIDs and MethodIDs are generated from `sed_spec/uid_registry.json`
+  into `sed_spec::uid_registry` (see "Code generation" above), and method status codes are the hand-written
   `sed_spec::methods::status::MethodStatus` enum.
 - This is a design choice for readability and correctness, not just a workaround for spec conversion
   issues: named constants are self-documenting and reviewed once, whereas a magic number copied out of
   a spec table is neither.
-- If a UID, MethodID, or status code you need is genuinely missing, add it to `spec.json` or to the
+- If a UID, MethodID, or status code you need is genuinely missing, add it to `uid_registry.json` or to the
   `MethodStatus` enum rather than hardcoding a literal value pulled from the spec text.
 
 ### Conversion accuracy
@@ -204,7 +264,7 @@ is implemented for a particular device, and which subset of it is used.
   method/status codes) that could end up in code issuing real IOCTLs to hardware (see "Interaction with
   hardware" above). Before relying on a table, sanity-check it for internal consistency — e.g. sequential
   IDs that skip unexpectedly, columns that don't line up with the surrounding prose, or values that
-  contradict cross-references elsewhere in the spec or in `sed_spec/spec.json`. If a table looks suspect,
+  contradict cross-references elsewhere in the spec or in `sed_spec/uid_registry.json`. If a table looks suspect,
   verify it against the original PDF before relying on it.
 
 ## Contributing workflow

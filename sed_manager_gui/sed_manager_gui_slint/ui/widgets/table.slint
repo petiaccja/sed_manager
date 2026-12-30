@@ -3,8 +3,25 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-import { Palette } from "std-widgets.slint";
+import { Palette, ScrollView } from "std-widgets.slint";
+import { PaletteExtra } from "@theme";
 
+// The scrollable area and the border of a table. Place a `GridLayout` with the
+// cells inside. The headers can be kept in place by wrapping them in `Detached`,
+// and offsetting them with `content-x` and `content-y`.
+export component TableFrame inherits ScrollView {
+    GridLayout {
+        Rectangle {
+            background: PaletteExtra.separator.with-alpha(0.25);
+            clip: true;
+            border-radius: 0.6rem;
+            border-width: 0.1rem;
+            border-color: self.background;
+
+            @children
+        }
+    }
+}
 
 export component Detached {
     in property <length> offset-x;

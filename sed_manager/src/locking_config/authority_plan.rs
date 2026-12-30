@@ -138,6 +138,7 @@ mod tests {
     use googletest::matchers::*;
     use rstest::rstest;
     use sed_packet::UidRange;
+    use sed_virtual_device::credentials::COMMON_NAME_ALICE;
 
     use super::*;
 
@@ -163,7 +164,7 @@ mod tests {
     /// An enabled authority with a name, and two disabled ones without a name.
     fn make_current_authorities() -> Vec<Authority> {
         vec![
-            make_authority(0, "Alice", true),
+            make_authority(0, COMMON_NAME_ALICE, true),
             make_authority(1, "", false),
             make_authority(2, "", false),
         ]
@@ -176,7 +177,7 @@ mod tests {
     #[test]
     fn planner_current_missing_uid() {
         let current = [
-            make_authority(0, "Alice", true),
+            make_authority(0, COMMON_NAME_ALICE, true),
             Authority { enabled: Some(false), ..Default::default() },
         ];
         assert_that!(
@@ -264,11 +265,11 @@ mod tests {
     )]
     #[case::unspecified(
         Authority{ common_name: None, enabled: Some(true), ..Default::default() },
-        Authority{ common_name: Some("Alice".into()), enabled: Some(true), ..Default::default() },
+        Authority{ common_name: Some(COMMON_NAME_ALICE.into()), enabled: Some(true), ..Default::default() },
         true,
     )]
     #[case::overspecified(
-        Authority{ common_name: Some("Alice".into()), enabled: Some(true), ..Default::default() },
+        Authority{ common_name: Some(COMMON_NAME_ALICE.into()), enabled: Some(true), ..Default::default() },
         Authority{ common_name: None, enabled: Some(true), ..Default::default() },
         false,
     )]

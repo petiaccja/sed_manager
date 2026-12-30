@@ -6,6 +6,7 @@
 use sorbit::Deserialize;
 use sorbit::ser_de::FromBytes as _;
 
+use crate::shared::redact::redact_serial_number;
 use crate::{Error as DeviceError, Interface};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,7 +17,7 @@ pub enum Command {
     TrustedSendDMA = 0x5F,
 }
 
-#[derive(Deserialize, Debug, Clone)]
+#[derive(Deserialize, Clone)]
 #[sorbit(byte_order=big_endian)]
 pub struct IdentifyDevice {
     #[sorbit(offset = 0, bit_field=_b0, repr=u16, bits=15, bit_numbering=LSB0)]
@@ -101,6 +102,20 @@ impl IdentifyDevice {
 
     pub fn firmware_revision(&self) -> String {
         parse_ata_string(&self.firmware_revision)
+    }
+}
+
+// The serial number must not get into the logs, see `redact_serial_number`.
+impl core::fmt::Debug for IdentifyDevice {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("IdentifyDevice")
+            .field("not_ata_device", &self.not_ata_device)
+            .field("serial_number", &redact_serial_number(&self.serial_number()))
+            .field("firmware_revision", &self.firmware_revision())
+            .field("model_number", &self.model_number())
+            .field("trusted_computing_supported", &self.trusted_computing_supported)
+            .field("serial_ata_capabilities", &self.serial_ata_capabilities)
+            .finish()
     }
 }
 
@@ -248,6 +263,26 @@ fn parse_ata_string(ata_string: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn identify_device_debug_redacts_serial_number() {
+        // All characters are the same, so that the byte order doesn't matter.
+        let identity = IdentifyDevice {
+            not_ata_device: false,
+            serial_number: [b'S'; 20],
+            firmware_revision: [b'F'; 8],
+            model_number: [b'M'; 40],
+            trusted_computing_supported: true,
+            serial_ata_capabilities: 1,
+        };
+        let expected = format!(
+            "IdentifyDevice {{ not_ata_device: false, serial_number: \"SS...\", firmware_revision: \"{}\", \
+            model_number: \"{}\", trusted_computing_supported: true, serial_ata_capabilities: 1 }}",
+            "F".repeat(8),
+            "M".repeat(40),
+        );
+        assert_eq!(format!("{identity:?}"), expected);
+    }
 
     #[test]
     fn serialize() {

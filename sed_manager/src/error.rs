@@ -6,8 +6,7 @@
 use sed_device::Error as DeviceError;
 use sed_tper::Error as TperError;
 
-use crate::locking_config::AuthorityPlanError;
-use crate::locking_config::LockingRangePlanError;
+use crate::locking_config::{AuthorityPlanError, LockingRangePlanError};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
@@ -45,4 +44,23 @@ pub enum Error {
         "An error occurred while applying the desired authorities: {0}. The updates may have been partially applied."
     )]
     AuthorityUpdateFailed(#[source] TperError),
+}
+
+impl Error {
+    /// Returns [`Self::NotSupported`] when the method status returned by the
+    /// Tper indicates that the object does not exist at all.
+    ///
+    /// This check is contextual. Use it only when you know that the ACLs grant
+    /// access to the object, so [`NotAuthorized`] is a reliable indication that
+    /// the no ACL refers to the object, meaning it does not exist.
+    ///
+    /// [`NotAuthorized`]: sed_spec::methods::MethodStatus::NotAuthorized
+    pub fn check_missing(error: TperError) -> Self {
+        use sed_spec::methods::MethodStatus::{InvalidParameter, NotAuthorized};
+
+        match error {
+            TperError::MethodCallFailed(InvalidParameter | NotAuthorized) => Self::NotSupported,
+            _ => Self::TperError(error),
+        }
+    }
 }

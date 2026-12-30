@@ -9,60 +9,52 @@ on:
     branches: [ "master" ]
 
 env:
-  CARGO_TERM_COLOR: always
+  # Enough for backtraces, but much smaller and faster to link and cache than full debug info.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   build-test:
     strategy:
       fail-fast: false
       matrix:
+        # Both profiles are tested deliberately: some errors only show up in one of them.
         cargo_profile: [dev, release]
-        os: [windows-latest, ubuntu-latest]
-        include:
-          - cargo_profile: dev
-            cargo_folder: debug
-          - cargo_profile: release
-            cargo_folder: release
-          - os: windows-latest
-            os_name: windows
-          - os: ubuntu-latest
-            os_name: linux
-    runs-on: ${{ matrix.os }}
+        platform:
+          - { os: windows-latest, name: windows }
+          - { os: ubuntu-latest, name: linux }
+    runs-on: ${{ matrix.platform.os }}
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
-    - name: Install dependencies
-      if: matrix.os == 'ubuntu-latest'
-      run: |
-        sudo apt-get update
-        sudo apt-get install libfontconfig-dev
-        sudo apt-get install libfreetype-dev
-        sudo apt-get install xvfb
-
-    - name: Install Rust toolchain
-      run: |
-        rustup toolchain install 1.98
-        rustup default 1.98
+    - uses: ./.github/actions/setup
+      with:
+        linux-packages: libfontconfig-dev libfreetype-dev xvfb
+        tools: cargo-nextest
+        cache-key: ${{ matrix.cargo_profile }}
 
     - name: Build
-      run: cargo build --profile ${{ matrix.cargo_profile }} --verbose
+      run: python .github/ci.py build --profile ${{ matrix.cargo_profile }}
 
-    - name: Run tests
-      shell: bash
-      run: |
-        if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
-          xvfb-run -a cargo test --profile ${{ matrix.cargo_profile }} --verbose
-        else
-          cargo test --profile ${{ matrix.cargo_profile }} --verbose
-        fi
+    - name: Test
+      run: python .github/ci.py test --profile ${{ matrix.cargo_profile }} --otel
 
-    - name: "Upload binaries"
-      uses: actions/upload-artifact@v4
+    - name: Package
+      run: python .github/ci.py package --profile ${{ matrix.cargo_profile }}
+
+    - name: Upload traces
+      if: always()
+      uses: actions/upload-artifact@v7
       with:
-        name: sed-manager-${{ matrix.os_name }}-${{ matrix.cargo_profile }}
+        name: traces-${{ matrix.platform.name }}-${{ matrix.cargo_profile }}
         path: |
-          ${{ github.workspace }}/target/${{ matrix.cargo_folder }}/sed_manager_gui*
-          !${{ github.workspace }}/target/${{ matrix.cargo_folder }}/*.d
-          !${{ github.workspace }}/target/${{ matrix.cargo_folder }}/*.pdb
+          ci-out/traces/
+          ci-out/otelcol.log
+        if-no-files-found: warn
+
+    - name: Upload binaries
+      uses: actions/upload-artifact@v7
+      with:
+        name: sed-manager-${{ matrix.platform.name }}-${{ matrix.cargo_profile }}
+        path: ci-out/dist/
         if-no-files-found: error

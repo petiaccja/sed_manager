@@ -7,10 +7,11 @@ edition = "2024"
 workspace = true
 
 [features]
-test-utils = ["dep:rstest"]
+test-utils = ["dep:sed_telemetry_macros", "dep:sed_virtual_device", "dep:aho-corasick"]
 
 [dependencies]
-sed_telemetry_macros.workspace = true
+sed_telemetry_macros = { workspace = true, optional = true }
+sed_virtual_device = { workspace = true, optional = true }
 tracing.workspace = true
 opentelemetry.workspace = true
 opentelemetry_sdk.workspace = true
@@ -20,16 +21,21 @@ tracing-opentelemetry.workspace = true
 tracing-subscriber.workspace = true
 thiserror.workspace = true
 serde_json.workspace = true
-blocking.workspace = true
 futures.workspace = true
 opentelemetry-semantic-conventions.workspace = true
-rstest = { workspace = true, optional = true }
+aho-corasick = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [] }
+windows-registry = { workspace = true, features = [] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["system"] }
 
 [dev-dependencies]
 googletest.workspace = true
+rstest.workspace = true
+sed_packet.workspace = true
+sorbit.workspace = true
+sed_telemetry_macros.workspace = true
+sed_telemetry = { workspace = true, features = ["test-utils"] }

@@ -11,6 +11,7 @@ use sorbit::ser_de::{FromBytes as _, ToBytes as _};
 use sorbit::{Deserialize, PackInto, UnpackFrom};
 
 use crate::Error as DeviceError;
+use crate::shared::redact::redact_serial_number;
 
 /// NVMe opcodes. These are combined opcodes, containing both the function and the data transfer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,7 +24,7 @@ pub enum Opcode {
 }
 
 /// The data structure returned by the Identify Admin command called on the controller.
-#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Deserialize, Clone, PartialEq, Eq)]
 #[sorbit(byte_order=little_endian)]
 pub struct IdentifyController {
     pub vendor_id: u16,
@@ -36,6 +37,22 @@ pub struct IdentifyController {
     #[sorbit(bit_field=_oacs, repr=u16, offset=256, bit_numbering=LSB0)]
     #[sorbit(bits = 0)]
     pub security_send_receive_supported: bool,
+}
+
+// The serial number must not get into the logs, see `redact_serial_number`.
+impl core::fmt::Debug for IdentifyController {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("IdentifyController")
+            .field("vendor_id", &self.vendor_id)
+            .field("subsystem_vendor_id", &self.subsystem_vendor_id)
+            .field("serial_number", &redact_serial_number(&self.serial_number_as_str()))
+            .field("model_number", &self.model_number_as_str())
+            .field("firmware_revision", &self.firmware_revision_as_str())
+            .field("recommended_arbitration_burst", &self.recommended_arbitration_burst)
+            .field("ieee_oui_identifier", &self.ieee_oui_identifier)
+            .field("security_send_receive_supported", &self.security_send_receive_supported)
+            .finish()
+    }
 }
 
 /// The data structure returned by the Identify Admin command called on a namespace.
@@ -326,6 +343,24 @@ mod tests {
         let encoded = 0b0_0_00_001_00000001_0_0000_0000_0000_0000_u32;
         let status = StatusField::from_bytes(&encoded.to_le_bytes()).unwrap().status_code();
         assert_eq!(status, StatusCode::CommandSpecific(1));
+    }
+
+    #[test]
+    fn identify_controller_debug_redacts_serial_number() {
+        let identity = IdentifyController {
+            vendor_id: 1,
+            subsystem_vendor_id: 2,
+            serial_number: *b"QWXHP3G5ZUP6        ",
+            model_number: *b"Model                                   ",
+            firmware_revision: *b"FW1     ",
+            recommended_arbitration_burst: 3,
+            ieee_oui_identifier: [4, 5, 6],
+            security_send_receive_supported: true,
+        };
+        let expected = "IdentifyController { vendor_id: 1, subsystem_vendor_id: 2, serial_number: \"QW...\", \
+            model_number: \"Model\", firmware_revision: \"FW1\", recommended_arbitration_burst: 3, \
+            ieee_oui_identifier: [4, 5, 6], security_send_receive_supported: true }";
+        assert_eq!(format!("{identity:?}"), expected);
     }
 
     #[test]

@@ -5,12 +5,9 @@
 
 use sed_packet::discovery::{
     AdditionalDataStoreTablesDescriptor, BlockSIDAuthDescriptor, DataRemovalDescriptor, Discovery, FeatureDescriptor,
-    GeometryDescriptor, SscFeatureDescriptor,
+    GeometryDescriptor, LockingDescriptor, SscFeatureDescriptor, TperDescriptor,
 };
-use sed_packet::discovery::{LockingDescriptor, TperDescriptor};
-use sed_spec::objects::SecurityProviderRef;
-use sed_spec::preconfig::{enterprise, opalite, pyrite_2, ruby};
-use sed_spec::preconfig::{kpio, opal_2};
+use sed_spec::ssc::Ssc;
 
 use crate::Error;
 
@@ -73,26 +70,23 @@ impl DeviceSpec {
         })
     }
 
-    /// Return the UID of the Admin SP.
-    pub fn admin_sp(&self) -> SecurityProviderRef {
-        // The admin SP is the same for all SSCs.
-        opal_2::admin::sp::ADMIN
+    /// Return the SSC this spec is targeting. The device may have more SSCs
+    /// available.
+    pub fn ssc(&self) -> Ssc {
+        Ssc::from(&self.ssc_desc)
     }
 
-    /// Return the UID of the secondary SP: this is either the Locking SP or the
-    /// KPIO SC, depending on the SSC.
-    pub fn secondary_sp(&self) -> SecurityProviderRef {
-        use SscFeatureDescriptor::*;
-        match &self.ssc_desc {
-            KeyPerIO(_) => kpio::admin::sp::KEY_PER_IO,
-            Enterprise(_) => enterprise::admin::sp::LOCKING,
-            OpalV1(_) => opal_2::admin::sp::LOCKING,
-            OpalV2(_) => opal_2::admin::sp::LOCKING,
-            Opalite(_) => opalite::admin::sp::LOCKING,
-            PyriteV1(_) => pyrite_2::admin::sp::LOCKING,
-            PyriteV2(_) => pyrite_2::admin::sp::LOCKING,
-            Ruby(_) => ruby::admin::sp::LOCKING,
-        }
+    /// Return all feature descriptors, like a discovery would.
+    pub fn feature_descriptors(&self) -> impl Iterator<Item = FeatureDescriptor> {
+        // IMPORTANT: make sure you don't forget any!
+        std::iter::once(self.ssc_desc.clone().into())
+            .chain(self.additional_ssc_descs.iter().cloned().map(Into::into))
+            .chain(std::iter::once(FeatureDescriptor::TPer(self.tper_desc.clone())))
+            .chain(self.locking_desc.clone().map(FeatureDescriptor::Locking))
+            .chain(self.geometry_desc.clone().map(FeatureDescriptor::Geometry))
+            .chain(self.data_removal_desc.clone().map(FeatureDescriptor::DataRemoval))
+            .chain(self.block_sid_auth_desc.clone().map(FeatureDescriptor::BlockSIDAuth))
+            .chain(self.additional_data_stores_desc.clone().map(FeatureDescriptor::AdditionalDataStoreTables))
     }
 }
 

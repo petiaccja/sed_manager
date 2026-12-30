@@ -1,0 +1,66 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { Palette, Button, StyleMetrics } from "std-widgets.slint";
+import { Island } from "island.slint";
+
+// The contents of a modal popup: dims the window, and shows the children in a
+// box in the middle with buttons to continue or to cancel. It must be sized to
+// fill the popup.
+export component PopupFrame {
+    in property <color> accent;
+    in property <string> submit-id;
+    in property <bool> submit-enabled: true;
+
+    callback submitted();
+    callback cancelled();
+
+    Rectangle {
+        background: Palette.background.with-alpha(0.9);
+        width: 100%;
+        height: 100%;
+    }
+
+    VerticalLayout {
+        alignment: center;
+        preferred-width: min(root.width, max(root.width / 3, 16rem));
+
+        HorizontalLayout {
+            alignment: center;
+            padding: StyleMetrics.layout-padding;
+
+            Island {
+                background: Palette.background;
+                border-color: accent.mix(Palette.background, 0.5);
+
+                VerticalLayout {
+                    spacing: StyleMetrics.layout-spacing;
+                    padding: StyleMetrics.layout-padding;
+
+                    @children
+
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: StyleMetrics.layout-spacing;
+
+                        Button {
+                            accessible-id: submit-id;
+                            text: "Continue";
+                            enabled: submit-enabled;
+
+                            clicked => { submitted(); }
+                        }
+
+                        Button {
+                            text: "Cancel";
+
+                            clicked => { cancelled(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

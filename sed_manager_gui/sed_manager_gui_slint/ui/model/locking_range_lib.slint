@@ -1,0 +1,29 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { Geometry, LockingRange } from "device.slint";
+
+// See the Rust code for documentation.
+export global LockingRangeLib {
+    pure callback stripe-x-normalized(index: int, locking-ranges: [LockingRange], geometry: Geometry) -> float;
+    pure callback stripe-width-normalized(index: int, locking-ranges: [LockingRange], geometry: Geometry) -> float;
+    pure callback is-any-dirty(locking-ranges: [LockingRange]) -> bool;
+    pure callback is-individual-dirty(index: int, locking-ranges: [LockingRange]) -> bool;
+    pure callback discard(locking-ranges: [LockingRange]) -> bool;
+
+    stripe-x-normalized(index, locking-ranges, geometry) => {
+        (10000 * locking-ranges[index].start.value.value / geometry.logical-sector-count.value) / 10000.0
+    }
+
+    stripe-width-normalized(index, locking-ranges, geometry) => {
+        (10000 * locking-ranges[index].length.value.value / geometry.logical-sector-count.value) / 10000.0
+    }
+
+    is-any-dirty => { true }
+
+    is-individual-dirty => { false }
+
+    discard => { false }
+}

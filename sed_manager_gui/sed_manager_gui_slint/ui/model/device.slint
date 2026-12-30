@@ -1,0 +1,181 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { Status } from "status.slint";
+import { Uid } from "uid.slint";
+import { Sector } from "sector.slint";
+import { OptionalString, OptionalSector, OptionalBool } from "optional.slint";
+
+export enum Ssc {
+    none,
+    enterprise,
+    opal-v1,
+    opal-v2,
+    opalite,
+    pyrite-v1,
+    pyrite-v2,
+    ruby,
+    key-per-io,
+}
+
+export struct FeatureProperty {
+    name: string,
+    value: string,
+}
+
+export struct FeatureDescriptor {
+    name: string,
+    properties: [FeatureProperty],
+}
+
+export struct Discovery {
+    status: Status,
+    common-descriptors: [FeatureDescriptor],
+    ssc-descriptors: [FeatureDescriptor],
+}
+
+export struct FeatureSupport {
+    ssc: Ssc,
+    secondary-sp-name: string,
+    locking-supported: bool,
+    kpio-supported: bool,
+    media-encryption-supported: bool,
+    psid-supported: bool,
+    activate-supported: bool,
+    revert-by-sid-supported: bool,
+}
+
+export struct SetupState {
+    sid-msid-pin-differ: bool,
+    secondary-sp-enabled: bool,
+}
+
+export struct Identity {
+    status: Status,
+    name: string,
+    serial: string,
+    path: string,
+    firmware: string,
+    interface: string,
+    security-commands: bool,
+    is-removable: bool,
+}
+
+export struct Geometry {
+    logical-sector-size: int,
+    logical-sector-count: Sector,
+}
+
+export struct Alignment {
+    alignment-required: bool,
+    alignment-granularity: Sector,
+    lowest-aligned-lba: Sector,
+}
+
+export struct ComIdState {
+    connected: bool,
+    com-id: int,
+    com-id-ext: int,
+    receptive: bool,
+    status: string,
+}
+
+export struct ProtocolProperty {
+    name: string,
+    host: string,
+    device: string,
+    outbound: string,
+    inbound: string,
+}
+
+export struct StackState {
+    com-id: ComIdState,
+    protocol: [ProtocolProperty],
+}
+
+export struct CommandStatus {
+    tper-busy: bool,
+    session-busy: bool,
+    secondary-session-active: bool,
+}
+
+export struct LockingRange {
+    uid: Uid,
+    name: string,
+    common-name: OptionalString,
+    start: OptionalSector,
+    length: OptionalSector,
+    read-lock-enabled: OptionalBool,
+    write-lock-enabled: OptionalBool,
+    read-locked: OptionalBool,
+    write-locked: OptionalBool,
+    is-global-range: bool,
+}
+
+export struct LockingRangeAccess {
+    locking-range: Uid,
+    authority: Uid,
+    read-unlock: bool,
+    write-unlock: bool,
+    erase: bool,
+}
+
+export struct MbrAccess {
+    authority: Uid,
+    set-done: bool,
+}
+
+export struct AccessControl {
+    authority-names: [string],
+    locking-range-names: [string],
+    locking-range-accesses: [LockingRangeAccess],
+    mbr-accesses: [MbrAccess],
+}
+
+export struct Authority {
+    uid: Uid,
+    name: string,
+    common-name: OptionalString,
+    enabled: OptionalBool,
+    is-class: bool,
+    has-password: bool,
+    is-admin: bool,
+}
+
+export struct Mbr {
+    supported: bool,
+    size: Sector,
+    enabled: bool,
+    done: bool,
+    write-progress: float,
+    is-writing: bool,
+}
+
+export struct SecurityProvider {
+    uid: Uid,
+    name: string,
+    locking-ranges: [LockingRange],
+    authorities: [Authority],
+    access-control: AccessControl,
+    mbr: Mbr,
+    // Derive this with a filter-map from `authorities`. Delete it as soon as Slint
+    // supports in-Slint filter-map on models.
+    individual-authority-names: [string],
+    individual-authority-uids: [Uid],
+}
+
+export struct Device {
+    identity: Identity,
+    feature-support: FeatureSupport,
+    geometry: Geometry,
+    alignment: Alignment,
+    discovery: Discovery,
+    setup-state: SetupState,
+    stack-state: StackState,
+    command-status: CommandStatus,
+    admin-sp: SecurityProvider,
+    // The Locking or the Key Per I/O SP, depending on the SSC.
+    secondary-sp: SecurityProvider,
+}

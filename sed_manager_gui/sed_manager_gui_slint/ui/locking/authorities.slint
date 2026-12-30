@@ -1,0 +1,174 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { CheckBox, Palette, StyleMetrics } from "std-widgets.slint";
+import {
+    Authority,
+    CommandStatus,
+    Mbr,
+    LockingCommands,
+    AuthorityLib,
+} from "@model";
+import {
+    TableFrame,
+    Detached,
+    Cell,
+    HeaderCell,
+    IconButton,
+    PasswordPopup,
+    MainWindowGeometry,
+} from "@widgets";
+import { PaletteExtra, Icons } from "@theme";
+import { EditActionBar } from "edit_action_bar.slint";
+
+component AuthorityTable {
+    preferred-width: table.preferred-width;
+    preferred-height: table.preferred-height;
+
+    in-out property <[Authority]> authorities;
+
+    callback change-password(authority-index: int);
+
+    viewport := TableFrame {
+        table := GridLayout {
+            spacing: 0.1rem;
+            Detached {
+                row: 0;
+                col: 0;
+                z: 2;
+                offset-x: -viewport.content-x;
+                offset-y: -viewport.content-y;
+                HeaderCell { }
+            }
+            for column[index] in [
+                "Common name",
+                "Enabled",
+            ]: Detached {
+                row: 0;
+                col: index + 1;
+                z: 1;
+                offset-y: -viewport.content-y;
+                HeaderCell {
+                    Text {
+                        text: column;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            for authority[index] in authorities: Detached {
+                row: index + 1;
+                col: 0;
+                offset-x: -viewport.content-x;
+                z: 1;
+                HeaderCell {
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: authority.name;
+                            color: {
+                                if authority.is-class {
+                                    PaletteExtra.make-accented(#FFE000, Palette.control-foreground, Palette.control-background)
+                                } else if authority.is-admin {
+                                    PaletteExtra.make-accented(#FF4000, Palette.control-foreground, Palette.control-background)
+                                } else if authority.has-password {
+                                    PaletteExtra.make-accented(#0080FF, Palette.control-foreground, Palette.control-background)
+                                } else {
+                                    Palette.control-foreground
+                                }
+                            };
+                            vertical-alignment: center;
+                            font-italic: AuthorityLib.is-individual-dirty(index, authorities);
+                        }
+                        if authority.has-password: IconButton {
+                            accessible-id: "authority-change-password-" + authority.name;
+                            icon-size: 1.4rem;
+                            icon: Icons.change-password;
+                            text-placement: left;
+                            clicked => {
+                                change-password(index)
+                            }
+                        }
+                    }
+                }
+            }
+            for authority[index] in authorities: Detached {
+                row: index + 1;
+                col: 1;
+                Cell {
+                    TextInput {
+                        accessible-id: "authority-common-name-" + authority.name;
+                        text <=> authority.common-name.value;
+                        vertical-alignment: center;
+                        enabled: authority.common-name.is-some;
+                        opacity: self.enabled ? 1 : 0.5;
+                    }
+                }
+            }
+            for authority[index] in authorities: Detached {
+                row: index + 1;
+                col: 2;
+                Cell {
+                    CheckBox {
+                        accessible-id: "authority-enabled-" + authority.name;
+                        checked <=> authority.enabled.value;
+                        enabled: !authority.is-class && authority.enabled.is-some;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component AuthoritiesTab {
+    in property <string> device-path;
+    in-out property <[Authority]> authorities;
+    in property <CommandStatus> command-status;
+    in property <Mbr> mbr;
+    private property <int> password-index;
+
+    password-entry := PasswordPopup {
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: MainWindowGeometry.width;
+        height: MainWindowGeometry.height;
+        title: @tr("Change password for {}?", authorities[password-index].name);
+
+        set(password) => {
+            LockingCommands.change-locking-password(device-path, authorities[password-index].uid, password);
+        }
+    }
+
+    VerticalLayout {
+        alignment: space-between;
+        spacing: StyleMetrics.layout-spacing;
+
+        AuthorityTable {
+            authorities <=> authorities;
+
+            change-password(index) => {
+                root.password-index = index;
+                password-entry.show();
+            }
+        }
+
+        EditActionBar {
+            device-path: device-path;
+            command-status: command-status;
+            apply-id: "save-authorities-submit";
+            discard-id: "discard-authorities-submit";
+            can-apply: AuthorityLib.is-any-dirty(authorities);
+            can-discard: AuthorityLib.is-any-dirty(authorities);
+
+            apply => {
+                LockingCommands.commit-authorities(device-path);
+            }
+
+            discard => {
+                AuthorityLib.discard(authorities)
+            }
+        }
+    }
+}

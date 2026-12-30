@@ -1,0 +1,377 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import {
+    Device,
+    Identity,
+    Outcome,
+    SetupCommands,
+    CommandStatusLib,
+} from "@model";
+import {
+    Island,
+    VerticalSeparator,
+    ToastCard,
+    ToastLevel,
+    ToastQueue,
+} from "@widgets";
+import { PaletteExtra, Icons } from "@theme";
+import { Spinner, ScrollView } from "std-widgets.slint";
+import {
+    DiscoveryView,
+    TakeOwnershipView,
+    ActivateSecondarySpView,
+    ChangePasswordView,
+    RevertDeviceView,
+    StackStateView,
+} from "@activities";
+import { DeviceActivityBar, DeviceActivity } from "device_activity_bar.slint";
+import { ConfigureLockingView } from "@locking";
+
+component NameAndSerial {
+    in property <Identity> identity;
+
+    HorizontalLayout {
+        spacing: 0.6rem;
+        alignment: start;
+
+        Text {
+            text: !identity.name.is-empty ? identity.name : identity.path;
+            font-weight: 800;
+            font-size: 2rem;
+            color: PaletteExtra.accented-foreground;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+
+        if !identity.serial.is-empty: VerticalSeparator {
+            background: @linear-gradient(0deg, #00000000 0%, PaletteExtra.separator 20%, PaletteExtra.separator 80%, #00000000 100%);
+        }
+
+        if !identity.serial.is-empty: Text {
+            text: !identity.serial.is-empty ? identity.serial : "---";
+            font-size: 1.4rem;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component Properties {
+    in property <Identity> identity;
+
+    // This is only so that the text can be copied easily.
+    path-buffer := TextInput {
+        text: identity.path;
+        visible: false;
+    }
+
+    HorizontalLayout {
+        alignment: start;
+
+        GridLayout {
+            padding: 0.25rem;
+            spacing-horizontal: 1rem;
+
+            Text {
+                row: 0;
+                col: 0;
+                text: "Path:";
+            }
+
+            TouchArea {
+                HorizontalLayout {
+                    spacing: 0.4rem;
+                    alignment: start;
+
+                    Text {
+                        text: identity.path;
+                        overflow: elide;
+                    }
+
+                    Image {
+                        source: Icons.content-copy;
+                        height: 1.2rem;
+                        width: 1.2rem;
+                    }
+                }
+
+                double-clicked => {
+                    path-buffer.copy();
+                    ToastQueue.push({ title: "Path copied to clipboard", level: ToastLevel.info })
+                }
+            }
+
+            Text {
+                row: 1;
+                col: 0;
+
+                text: "Interface:";
+                overflow: elide;
+            }
+
+            Text {
+                text: identity.interface;
+                overflow: elide;
+            }
+
+            Text {
+                row: 2;
+                col: 0;
+
+                text: "Firmware:";
+                overflow: elide;
+            }
+
+            Text {
+                text: identity.firmware;
+                overflow: elide;
+            }
+
+            Text {
+                row: 3;
+                col: 0;
+
+                text: "Security commands:";
+                overflow: elide;
+            }
+
+            Text {
+                text: identity.security-commands ? "Yes" : "No";
+                overflow: elide;
+            }
+        }
+    }
+}
+
+component Header inherits Island {
+    in property <Identity> identity;
+
+    HorizontalLayout {
+        spacing: 0.6rem;
+        padding: 0.6rem;
+
+        Image {
+            source: Icons.hard-drive;
+            image-fit: ImageFit.contain;
+            vertical-alignment: center;
+            colorize: PaletteExtra.accented-foreground;
+            width: 4rem;
+        }
+
+        VerticalLayout {
+            spacing: 0.4rem;
+            alignment: start;
+
+            name-serial-block := NameAndSerial {
+                identity: identity;
+            }
+
+            if identity.status.outcome == Outcome.success: Properties {
+                identity: identity;
+            }
+
+            if identity.status.outcome == Outcome.error: ToastCard {
+                toast: {
+                    level: ToastLevel.error,
+                    title: "Could not open device",
+                    message: identity.status.message,
+                };
+                has-icon: true;
+            }
+
+            if identity.status.outcome == Outcome.pending: HorizontalLayout {
+                alignment: start;
+                Spinner {
+                    indeterminate: true;
+                    preferred-height: 4rem;
+                }
+            }
+        }
+    }
+}
+
+export component DeviceView {
+    in-out property <Device> device;
+
+    VerticalLayout {
+        spacing: 1.6rem;
+
+        header := Header {
+            identity: device.identity;
+        }
+
+        if device.discovery.status.outcome == Outcome.success: HorizontalLayout {
+            spacing: 1.6rem;
+            vertical-stretch: 1.0;
+
+            activity-bar := DeviceActivityBar {
+                device-path: device.identity.path;
+                command-status: device.command-status;
+                feature-support: device.feature-support;
+                setup-state: device.setup-state;
+                horizontal-stretch: 0.0;
+
+                changed selected-activity => {
+                    if self.selected-activity == DeviceActivity.change-password {
+                        if device.admin-sp.authorities.length == 0 {
+                            SetupCommands.list-admin-authorities(device.identity.path, true)
+                        }
+                        if device.secondary-sp.authorities.length == 0 && device.setup-state.secondary-sp-enabled {
+                            SetupCommands.list-secondary-sp-authorities(device.identity.path, true)
+                        }
+                    }
+                    if self.selected-activity == DeviceActivity.configure-locking
+                        && device.secondary-sp.authorities.length == 0
+                        && device.setup-state.secondary-sp-enabled
+                        && !device.command-status.secondary-session-active {
+                        SetupCommands.list-secondary-sp-authorities(device.identity.path, true)
+                    }
+                }
+            }
+
+            if activity-bar.selected-activity == DeviceActivity.discovery: DiscoveryView {
+                discovery: device.discovery;
+                horizontal-stretch: 1.0;
+            }
+
+            if activity-bar.selected-activity == DeviceActivity.take-ownership: HorizontalLayout {
+                horizontal-stretch: 1.0;
+                alignment: center;
+
+                ownership-view := TakeOwnershipView {
+                    device-path: device.identity.path;
+                    command-status: device.command-status;
+                    preferred-width: 16rem;
+                }
+            }
+
+            if activity-bar.selected-activity == DeviceActivity.activate-secondary-sp: HorizontalLayout {
+                horizontal-stretch: 1.0;
+                alignment: center;
+
+                ActivateSecondarySpView {
+                    device-path: device.identity.path;
+                    command-status: device.command-status;
+                    preferred-width: 16rem;
+                }
+            }
+
+            if activity-bar.selected-activity == DeviceActivity.change-password: ScrollView {
+                horizontal-scrollbar-policy: always-off;
+                min-width: content.min-width;
+                content := HorizontalLayout {
+                    alignment: center;
+
+                    ChangePasswordView {
+                        device-path: device.identity.path;
+                        command-status: device.command-status;
+                        admin-sp: device.admin-sp;
+                        secondary-sp: device.secondary-sp;
+                        setup-state: device.setup-state;
+                        preferred-width: 16rem;
+                    }
+                }
+            }
+
+            if activity-bar.selected-activity == DeviceActivity.configure-locking: ConfigureLockingView {
+                horizontal-stretch: 1.0;
+                device-path: device.identity.path;
+                preferred-width: 16rem;
+                command-status: device.command-status;
+                secondary-sp <=> device.secondary-sp;
+                feature-support: device.feature-support;
+                geometry: device.geometry;
+                alignment: device.alignment;
+            }
+
+            if activity-bar.selected-activity == DeviceActivity.revert-device: ScrollView {
+                horizontal-scrollbar-policy: always-off;
+                min-width: revert-device-view.min-width;
+                revert-device-view := HorizontalLayout {
+                    alignment: center;
+
+                    RevertDeviceView {
+                        device-path: device.identity.path;
+                        feature-support: device.feature-support;
+                        command-status: device.command-status;
+                        preferred-width: 16rem;
+                    }
+                }
+            }
+
+            if activity-bar.selected-activity == DeviceActivity.stack-state: StackStateView {
+                device-path: device.identity.path;
+                command-status: device.command-status;
+                horizontal-stretch: 1.0;
+                stack-state: device.stack-state;
+            }
+        }
+
+        if device.discovery.status.outcome == Outcome.pending: VerticalLayout {
+            alignment: center;
+            vertical-stretch: 1.0;
+            spacing: 0.6rem;
+
+            HorizontalLayout {
+                alignment: center;
+                Spinner {
+                    width: 8rem;
+                    height: 8rem;
+                    indeterminate: true;
+                }
+            }
+
+            Text {
+                text: "Gathering device information...";
+                font-size: 1.4rem;
+                horizontal-alignment: center;
+            }
+        }
+
+        if device.discovery.status.outcome == Outcome.idle: VerticalLayout {
+            alignment: center;
+            vertical-stretch: 1.0;
+
+            HorizontalLayout {
+                alignment: center;
+
+                Image {
+                    width: 8rem;
+                    height: 8rem;
+                    source: Icons.question-mark;
+                    colorize: PaletteExtra.accented-control-foreground;
+                    opacity: 20%;
+                }
+            }
+        }
+
+        if device.discovery.status.outcome == Outcome.error: VerticalLayout {
+            alignment: center;
+            vertical-stretch: 1.0;
+
+            HorizontalLayout {
+                alignment: center;
+
+                ToastCard {
+                    toast: {
+                        title: "Could not get capabilities",
+                        message: device.discovery.status.message,
+                        level: ToastLevel.error
+                    };
+                    has-icon: true;
+                }
+            }
+        }
+    }
+
+    if CommandStatusLib.is-busy(device.command-status): Spinner {
+        x: root.width - self.width - 1rem;
+        y: root.height - self.height - 1rem;
+        width: 6rem;
+        height: 6rem;
+        indeterminate: true;
+    }
+}

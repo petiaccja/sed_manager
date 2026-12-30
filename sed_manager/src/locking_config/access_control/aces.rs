@@ -12,9 +12,9 @@ use sed_spec::objects::{
     AceRef, AceRefExt, AuthorityKind, AuthorityRef, KAes128Ref, KAes128RefExt, KAes256Ref, KAes256RefExt,
     LockingRangeRef,
 };
-use sed_spec::preconfig::core::shared::table_id;
-use sed_spec::preconfig::{core, enterprise, opal_2};
 use sed_spec::types::AceOperand;
+use sed_spec::uid_registry::core::shared::table_id;
+use sed_spec::uid_registry::{core, enterprise, opal_2};
 use sed_tper::{Error as TperError, Session};
 use tracing::instrument;
 
@@ -411,8 +411,6 @@ impl KeyTableSupport {
     fn evaluate_probe_result<T>(result: Result<T, TperError>) -> Result<bool, Error> {
         match result {
             Ok(_) => Ok(true),
-            // The object exists, but the column was not returned.
-            Err(TperError::FieldNotReturned { .. }) => Ok(true),
             // A missing table may be reported as an invalid object, or as a
             // missing row in the AccessControl table.
             Err(TperError::MethodCallFailed(MethodStatus::InvalidParameter | MethodStatus::NotAuthorized)) => Ok(false),
@@ -502,7 +500,6 @@ impl AceSource {
             AceSource::Editable { ace, default } => match session.get_field(ace.boolean_expr()).await {
                 Ok(expr) => Ok(AceExpr::Loaded(expr)),
                 Err(TperError::MethodCallFailed(MethodStatus::NotAuthorized)) => Ok(AceExpr::Assumed(default)),
-                Err(TperError::FieldNotReturned { .. }) => Ok(AceExpr::Assumed(default)),
                 Err(err) => Err(err.into()),
             },
         }
@@ -516,7 +513,7 @@ mod tests {
     use Ssc::*;
 
     use rstest::rstest;
-    use sed_spec::preconfig::core as core_preconfig;
+    use sed_spec::uid_registry::core as core_preconfig;
 
     const OPAL2_RUBY: [Ssc; 2] = [OpalV2, Ruby];
     const O1_OL_P1_P2: [Ssc; 4] = [OpalV1, Opalite, PyriteV1, PyriteV2];
@@ -665,7 +662,7 @@ mod tests {
 
         use opal_2::locking::ace::MBR_CONTROL_SET_DONE_TO_DOR;
         use opal_2::locking::authority::ADMINS;
-        use sed_spec::preconfig::enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
+        use sed_spec::uid_registry::enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
 
         #[rstest]
         #[case::opal(&OPAL_FAMILY, AceSource::Fixed(ace_expr!(ADMINS)))]
@@ -844,8 +841,6 @@ mod tests {
     mod key_table_support {
         use super::*;
 
-        use sed_packet::Uid;
-
         #[rstest]
         #[case::opal(&OPAL_FAMILY_KPIO, opal_2::locking::k_aes_128::GLOBAL_RANGE_KEY, opal_2::locking::k_aes_256::GLOBAL_RANGE_KEY)]
         #[case::enterprise(&[Enterprise], enterprise::locking::k_aes_128::GLOBAL_RANGE_KEY, enterprise::locking::k_aes_256::GLOBAL_RANGE_KEY)]
@@ -857,7 +852,6 @@ mod tests {
 
         #[rstest]
         #[case::ok(Ok(()), Some(true))]
-        #[case::field_not_returned(Err(TperError::FieldNotReturned { object: Uid::null(), field: 4 }), Some(true))]
         #[case::invalid_parameter(Err(TperError::MethodCallFailed(MethodStatus::InvalidParameter)), Some(false))]
         #[case::not_authorized(Err(TperError::MethodCallFailed(MethodStatus::NotAuthorized)), Some(false))]
         #[case::other_status(Err(TperError::MethodCallFailed(MethodStatus::Fail)), None)]

@@ -7,11 +7,12 @@ use sed_packet::{ObjectUid, Uid};
 use sed_spec_macros::{DetokenizeStruct, FieldList, Object, TokenizeField, TokenizeStruct};
 
 use crate::objects::{AuthorityRef, LogListRef};
-use crate::preconfig::core::shared::table_id;
-use crate::preconfig::{core, enterprise, opal_2, psid};
 use crate::types::{AuthMethod, Date, HashProtocol, LogSelect, MessagingType};
+use crate::uid_registry::core::shared::table_id;
+use crate::uid_registry::{common, core, enterprise, psid};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
+#[derive(Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(default))]
 #[object(table=table_id::AUTHORITY)]
 pub struct Authority {
     pub uid: Option<AuthorityRef>,
@@ -97,9 +98,10 @@ impl AuthorityKind {
 impl From<AuthorityRef> for AuthorityKind {
     fn from(value: AuthorityRef) -> Self {
         use core::shared::authority::{ANYBODY, SID};
+
+        use common::admin::authority::ADMIN as ADMIN_SP_ADMIN;
+        use common::locking::authority::{ADMIN as SECONDARY_SP_ADMIN, USER};
         use enterprise::locking::authority::{BAND_MASTER, ERASE_MASTER};
-        use opal_2::admin::authority::ADMIN as ADMIN_SP_ADMIN;
-        use opal_2::locking::authority::{ADMIN as SECONDARY_SP_ADMIN, USER};
         use psid::admin::authority::PSID;
 
         match value {
@@ -120,9 +122,10 @@ impl From<AuthorityRef> for AuthorityKind {
 impl From<AuthorityKind> for AuthorityRef {
     fn from(value: AuthorityKind) -> Self {
         use core::shared::authority::{ANYBODY, SID};
+
+        use common::admin::authority::ADMIN as ADMIN_SP_ADMIN;
+        use common::locking::authority::{ADMIN as SECONDARY_SP_ADMIN, USER};
         use enterprise::locking::authority::{BAND_MASTER, ERASE_MASTER};
-        use opal_2::admin::authority::ADMIN as ADMIN_SP_ADMIN;
-        use opal_2::locking::authority::{ADMIN as SECONDARY_SP_ADMIN, USER};
         use psid::admin::authority::PSID;
 
         match value {
@@ -157,8 +160,9 @@ impl TryFrom<AuthorityRef> for AuthorityClass {
 
     fn try_from(value: AuthorityRef) -> Result<Self, Self::Error> {
         use core::shared::authority::ADMINS;
+
+        use common::locking::authority::USERS;
         use enterprise::locking::authority::BAND_MASTERS;
-        use opal_2::locking::authority::USERS;
 
         match value {
             ADMINS => Ok(Self::Admins),
@@ -172,8 +176,9 @@ impl TryFrom<AuthorityRef> for AuthorityClass {
 impl From<AuthorityClass> for AuthorityRef {
     fn from(value: AuthorityClass) -> Self {
         use core::shared::authority::ADMINS;
+
+        use common::locking::authority::USERS;
         use enterprise::locking::authority::BAND_MASTERS;
-        use opal_2::locking::authority::USERS;
 
         match value {
             AuthorityClass::Admins => ADMINS,
@@ -195,27 +200,25 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::preconfig::core::shared::authority::{ADMINS, ANYBODY, MAKERS, SID};
-    use crate::preconfig::enterprise::locking::authority::{BAND_MASTER, BAND_MASTERS, ERASE_MASTER};
-    use crate::preconfig::kpio;
-    use crate::preconfig::opal_2::admin::authority::ADMIN as ADMIN_SP_ADMIN;
-    use crate::preconfig::opal_2::locking::authority::{ADMIN as SECONDARY_SP_ADMIN, USER, USERS};
-    use crate::preconfig::psid::admin::authority::PSID;
+    use crate::uid_registry::common::admin::authority::ADMIN as ADMIN_SP_ADMIN;
+    use crate::uid_registry::common::locking::authority::{ADMIN as SECONDARY_SP_ADMIN, USER, USERS};
+    use crate::uid_registry::core::shared::authority::{ADMINS, ANYBODY, MAKERS, SID};
+    use crate::uid_registry::enterprise::locking::authority::{BAND_MASTER, BAND_MASTERS, ERASE_MASTER};
+    use crate::uid_registry::kpio;
+    use crate::uid_registry::psid::admin::authority::PSID;
 
     /// The classification relies on the authorities sharing UIDs across SSCs
-    /// and SPs. These UIDs should be stable, but we want to document the
-    /// equalities the code relies on.
+    /// and SPs. The `common` module guarantees equality between SSCs for the
+    /// same SP, but not between the core and the SSCs, or between different
+    /// SPs, so we document those equalities here.
     #[test]
     fn sscs_shared_uids_for_same_concept() {
-        assert_eq!(ADMINS, opal_2::admin::authority::ADMINS);
-        assert_eq!(ADMINS, opal_2::locking::authority::ADMINS);
-        assert_eq!(ADMINS, kpio::admin::authority::ADMINS);
+        assert_eq!(ADMINS, common::admin::authority::ADMINS);
+        assert_eq!(ADMINS, common::locking::authority::ADMINS);
         assert_eq!(ADMINS, kpio::key_per_io::authority::ADMINS);
-        assert_eq!(ADMIN_SP_ADMIN, kpio::admin::authority::ADMIN);
         assert_eq!(SECONDARY_SP_ADMIN, kpio::key_per_io::authority::ADMIN);
-        assert_eq!(SID, opal_2::admin::authority::SID);
-        assert_eq!(SID, enterprise::admin::authority::SID);
-        assert_eq!(ANYBODY, enterprise::locking::authority::ANYBODY);
+        assert_eq!(SID, common::admin::authority::SID);
+        assert_eq!(ANYBODY, common::locking::authority::ANYBODY);
     }
 
     #[rstest]

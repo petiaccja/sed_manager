@@ -1,0 +1,25 @@
+name: docs
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  docs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+        with:
+          linux-packages: libfontconfig-dev libfreetype-dev
+          cache-key: rustdoc
+
+      - name: Run rustdoc
+        run: python .github/ci.py docs

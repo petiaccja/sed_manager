@@ -8,10 +8,10 @@ use std::num::NonZero;
 use sed_manager_gui_slint as ui;
 use sed_packet::discovery::FeatureDescriptor;
 use sed_spec::objects::{LockingRange, LockingRangeRef, SecurityProviderRef};
-use sed_spec::preconfig::opal_2::locking::locking::GLOBAL_RANGE;
-use slint::{SharedString, ToSharedString};
+use sed_spec::uid_registry::common::locking::locking::GLOBAL_RANGE;
+use slint::SharedString;
 
-use crate::ui_conv::{ConversionError, FromBackend, FromBackendName, TryFromUi, TryIntoBackend};
+use crate::ui_conv::{ConversionError, FromBackend, FromBackendName, IntoBackend, IntoUi, TryFromUi, TryIntoBackend};
 
 const INVALID_LOCKING_RANGE: LockingRangeRef = LockingRangeRef::from_half(NonZero::new(0xFFFF_FFFF).unwrap());
 
@@ -22,18 +22,16 @@ impl FromBackendName<&LockingRange> for ui::LockingRange {
         sp: Option<SecurityProviderRef>,
     ) -> Self {
         let uid = value.uid.unwrap_or(INVALID_LOCKING_RANGE);
-        let start = value.range_start.unwrap_or(0);
-        let length = value.range_length.unwrap_or(0);
         ui::LockingRange {
-            common_name: value.common_name.as_deref().unwrap_or("").to_shared_string(),
+            common_name: value.common_name.as_deref().into_ui(),
             name: SharedString::from_backend_name(&uid, features, sp),
             uid: ui::Uid::from_backend(&uid),
-            start: ui::Sector { value: start.cast_signed() },
-            end: ui::Sector { value: start.saturating_add(length).cast_signed() },
-            read_lock_enabled: value.read_lock_enabled.unwrap_or(false),
-            write_lock_enabled: value.write_lock_enabled.unwrap_or(false),
-            read_locked: value.read_locked.unwrap_or(false),
-            write_locked: value.write_locked.unwrap_or(false),
+            start: value.range_start.into_ui(),
+            length: value.range_length.into_ui(),
+            read_lock_enabled: value.read_lock_enabled.into_ui(),
+            write_lock_enabled: value.write_lock_enabled.into_ui(),
+            read_locked: value.read_locked.into_ui(),
+            write_locked: value.write_locked.into_ui(),
             is_global_range: uid == GLOBAL_RANGE,
         }
     }
@@ -43,18 +41,16 @@ impl TryFromUi<&ui::LockingRange> for LockingRange {
     type Error = ConversionError;
 
     fn try_from_ui(value: &ui::LockingRange) -> Result<Self, Self::Error> {
-        let start = value.start.value as u64;
-        let length = (value.end.value - value.start.value) as u64;
         Ok(Self {
             uid: Some((&value.uid).try_into_backend()?),
             name: None, // The name of the UI object is based on the UID, not on this field.
-            common_name: Some(value.common_name.to_string()),
-            range_start: if !value.is_global_range { Some(start) } else { None },
-            range_length: if !value.is_global_range { Some(length) } else { None },
-            read_lock_enabled: Some(value.read_lock_enabled),
-            write_lock_enabled: Some(value.write_lock_enabled),
-            read_locked: Some(value.read_locked),
-            write_locked: Some(value.write_locked),
+            common_name: (&value.common_name).into_backend(),
+            range_start: if !value.is_global_range { (&value.start).into_backend() } else { None },
+            range_length: if !value.is_global_range { (&value.length).into_backend() } else { None },
+            read_lock_enabled: (&value.read_lock_enabled).into_backend(),
+            write_lock_enabled: (&value.write_lock_enabled).into_backend(),
+            read_locked: (&value.read_locked).into_backend(),
+            write_locked: (&value.write_locked).into_backend(),
             ..Default::default()
         })
     }
@@ -64,7 +60,7 @@ impl TryFromUi<&ui::LockingRange> for LockingRange {
 mod tests {
     use googletest::assert_that;
     use googletest::matchers::*;
-    use sed_spec::preconfig::opal_2;
+    use sed_spec::uid_registry::common;
 
     use super::*;
 
@@ -73,7 +69,7 @@ mod tests {
     #[test]
     fn roundtrip_global_range() {
         let locking_range = LockingRange {
-            uid: Some(opal_2::locking::locking::GLOBAL_RANGE),
+            uid: Some(common::locking::locking::GLOBAL_RANGE),
             common_name: Some("Global range".into()),
             range_start: None,
             range_length: None,
@@ -92,7 +88,7 @@ mod tests {
     #[test]
     fn roundtrip_non_global_range() {
         let locking_range = LockingRange {
-            uid: Some(opal_2::locking::locking::RANGE.get(0).unwrap()),
+            uid: Some(common::locking::locking::RANGE.get(0).unwrap()),
             common_name: Some("Global range".into()),
             range_start: Some(1234),
             range_length: Some(5678),

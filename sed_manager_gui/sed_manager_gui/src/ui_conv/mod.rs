@@ -10,8 +10,11 @@ mod error;
 mod geometry;
 mod locking_range;
 mod mbr;
+mod optional;
 mod primitives;
 mod properties;
+mod sector;
+mod ssc;
 mod uid;
 
 use std::convert::Infallible;
@@ -97,7 +100,6 @@ impl<Backend: FromUi<Ui>, Ui> TryFromUi<Ui> for Backend {
 // Into counterparts.
 //--------------------------------------
 
-#[expect(unused)]
 pub trait IntoBackend<Backend> {
     fn into_backend(self) -> Backend;
 }

@@ -9,12 +9,13 @@ use sed_packet::ObjectUid;
 use sed_spec_macros::{DetokenizeStruct, FieldList, Object, TokenizeField, TokenizeStruct};
 
 use crate::objects::{LockingRangeRef, MediaKeyRef};
-use crate::preconfig::core::shared::table_id;
 use crate::types::{
     AdvKeyMode, GeneralStatus, LastReencStatus, ReencryptRequest, ReencryptState, ResetType, VerifyMode,
 };
+use crate::uid_registry::core::shared::table_id;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
+#[derive(Clone, Default, PartialEq, Eq, Object, TokenizeStruct, DetokenizeStruct, FieldList, TokenizeField)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(default))]
 #[object(table=table_id::LOCKING)]
 pub struct LockingRange {
     pub uid: Option<LockingRangeRef>,

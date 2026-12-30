@@ -18,15 +18,15 @@ use std::time::Instant;
 use async_channel::RecvError;
 pub use protocol_state::CAPABILITIES;
 use protocol_state::ProtocolState;
-use sed_async::{PolyRuntime, Runtime as _};
+use sed_async::{Timer, TimerExt as _};
 use sed_device::StorageDevice;
 use sed_packet::com_id::{ComId, ComIdExt};
 use sed_packet::com_id_request::{ComIdRequest, ComIdResponse};
-use sed_packet::discovery::SscFeatureDescriptor;
 use sed_packet::session_id::SessionId;
 #[cfg(feature = "test-utils")]
 use sed_spec::methods::SessionProperties;
 use sed_spec::methods::StartSession;
+use sed_spec::ssc::Ssc;
 use shared::{Action, link_both_ways};
 pub use shared::{PropertiesChanged, StartedSession};
 use tracing::{Instrument as _, Span, info_span};
@@ -40,7 +40,7 @@ pub struct Protocol {
     device: Arc<dyn StorageDevice>,
     command_rx: async_channel::Receiver<Command>,
     state: ProtocolState,
-    runtime: Arc<PolyRuntime>,
+    timer: Box<dyn Timer>,
 }
 
 impl Protocol {
@@ -56,15 +56,15 @@ impl Protocol {
     pub fn new(
         com_id: ComId,
         com_id_ext: ComIdExt,
-        ssc: Option<&SscFeatureDescriptor>,
+        ssc: Option<Ssc>,
         device: Arc<dyn StorageDevice>,
-        runtime: Arc<PolyRuntime>,
         auto_sync_properties: bool,
+        timer: Box<dyn Timer>,
     ) -> (Self, Controller) {
         let (command_tx, command_rx) = async_channel::unbounded();
         let state = ProtocolState::new(com_id, com_id_ext, ssc, auto_sync_properties);
         let controller = Controller::new(command_tx, state.properties_changed());
-        let protocol = Self { com_id, device, command_rx, state, runtime };
+        let protocol = Self { com_id, device, command_rx, state, timer };
         (protocol, controller)
     }
 
@@ -81,13 +81,13 @@ impl Protocol {
     /// stack on the device's side ready for a subsequent session, but might
     /// take a little time.
     pub async fn run(self) {
-        let Self { com_id, device, command_rx, mut state, runtime } = self;
+        let Self { com_id, device, command_rx, mut state, timer } = self;
 
         loop {
             let (action, spans) = state.poll_action(Instant::now());
             let is_idle = matches!(action, Action::None);
             let command =
-                perform_action_or_recv(&*device, com_id, &mut state, &command_rx, action, spans, &runtime).await;
+                perform_action_or_recv(&*device, com_id, &mut state, &command_rx, action, spans, &*timer).await;
             if let Some(command) = command {
                 inject_command(&mut state, command);
             } else if is_idle {
@@ -112,6 +112,14 @@ impl Controller {
         conn_rx: async_broadcast::Receiver<PropertiesChanged>,
     ) -> Self {
         Self { command_tx, conn_rx: conn_rx.deactivate() }
+    }
+
+    /// Check whether a session is still open, or it has been closed/aborted
+    /// by either the host or the device (usually due to a stack reset).
+    pub fn is_open(&self, session_id: SessionId) -> oneshot::Receiver<bool> {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.command_tx.try_send(Command::IsSessionOpen { session_id, sender: tx });
+        rx
     }
 
     /// Perform an remote procedure call using tokenized methods.
@@ -175,6 +183,7 @@ pub enum Command {
     PropertiesCall { span: Span },
     ComRequest { request: ComIdRequest, sender: oneshot::Sender<Result<ComIdResponse, Error>>, span: Span },
     ReportAborted { session_id: SessionId },
+    IsSessionOpen { session_id: SessionId, sender: oneshot::Sender<bool> },
     #[cfg(feature = "test-utils")]
     Spawn { session_id: SessionId, properties: SessionProperties },
 }
@@ -188,6 +197,7 @@ fn inject_command(state: &mut ProtocolState, command: Command) {
         Command::PropertiesCall { span } => state.handle_call_properties(span),
         Command::ComRequest { request, sender, span } => state.handle_com_request(request, sender, span),
         Command::ReportAborted { session_id } => state.handle_session_aborted(session_id),
+        Command::IsSessionOpen { session_id, sender } => state.handle_is_session_open(session_id, sender),
         #[cfg(feature = "test-utils")]
         Command::Spawn { session_id, properties } => state.handle_spawn_session(session_id, properties),
     }
@@ -203,7 +213,7 @@ async fn perform_action_or_recv(
     rx: &async_channel::Receiver<Command>,
     action: Action,
     request_spans: Vec<Span>,
-    runtime: &PolyRuntime,
+    timer: &dyn Timer,
 ) -> Option<Command> {
     let com_id_bytes = com_id.to_be_bytes();
     match action {
@@ -246,7 +256,7 @@ async fn perform_action_or_recv(
             None
         }
         Action::Sleep { until } => {
-            let result = runtime.timeout_at(until, rx.recv()).await;
+            let result = timer.timeout_at(until, rx.recv()).await;
             match result {
                 Ok(Ok(command)) => Some(command),
                 Ok(Err(RecvError)) => None,
@@ -263,7 +273,7 @@ mod tests {
 
     use googletest::assert_that;
     use googletest::matchers::*;
-    use sed_async::TokioRuntime;
+    use sed_async::{Runtime, TokioRuntime};
     use sed_device::mock_device::{MockDevice, MockEvent};
     use sed_packet::com_id::{ComId, ComIdExt};
     use sed_packet::packet::ComPacket;
@@ -324,9 +334,9 @@ mod tests {
         ];
 
         let device = MockDevice::new(scenario.into_iter());
-        let runtime = PolyRuntime::Tokio(TokioRuntime::current().unwrap());
+        let runtime = TokioRuntime::current().unwrap();
         let (protocol, controller) =
-            Protocol::new(ComId(1), ComIdExt(0), None, Arc::new(device), Arc::new(runtime), false);
+            Protocol::new(ComId(1), ComIdExt(0), None, Arc::new(device), false, runtime.timer());
         let task = tokio::spawn(protocol.run());
 
         let response_rx = controller.call_start_session(call.parameters.clone());

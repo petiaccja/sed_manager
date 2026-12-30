@@ -17,7 +17,7 @@ pub fn with_tracing(mut item: ItemFn) -> Result<ItemFn, syn::Error> {
     }
 
     let setup = parse_quote!(
-        let _otlp_flush_guard = ::sed_telemetry::macro_support::with_tracing();
+        let (_otlp_flush_guard, _with_tracing_leak_reporter) = ::sed_telemetry::macro_support::with_tracing();
     );
 
     item.block.stmts.insert(0, setup);

@@ -841,7 +841,7 @@ impl_convert!(PyriteV2Descriptor, PyriteV2);
 impl_convert!(RubyDescriptor, Ruby);
 impl_convert!(KeyPerIODescriptor, KeyPerIO);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Discovery {
     pub major_version: u16,
     pub minor_version: u16,
@@ -849,7 +849,27 @@ pub struct Discovery {
     pub feature_descriptors: Vec<FeatureDescriptor>,
 }
 
+// The vendor-unique bytes are opaque and may contain identifying data (e.g. a
+// serial number), so they must not get into the logs.
+impl core::fmt::Debug for Discovery {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Discovery")
+            .field("major_version", &self.major_version)
+            .field("minor_version", &self.minor_version)
+            .field("vendor_unique", &"<REDACTED>")
+            .field("feature_descriptors", &self.feature_descriptors)
+            .finish()
+    }
+}
+
 impl Discovery {
+    /// The security protocol used for the IF-RECV command to get the L0 discovery.
+    pub const PROTOCOL: u8 = 0x01;
+    /// The ComID used for the IF-RECV command to get the L0 discovery.
+    pub const COM_ID: u16 = 0x0001;
+    /// A transfer length for IF-RECV that should rarely truncate the L0 discovery.
+    pub const TRANSFER_LEN: usize = 4096;
+
     pub fn new() -> Discovery {
         Self::default()
     }
@@ -870,6 +890,15 @@ impl Discovery {
 
     pub fn ssc_features(&self) -> impl Iterator<Item = SscFeatureDescriptor> {
         self.feature_descriptors.iter().filter_map(FeatureDescriptor::to_ssc)
+    }
+
+    /// Returns `true` if the Locking or KPIO SPs are enabled, `false` is they
+    /// are disabled, and `None` when neither are present on the TPer.
+    pub fn is_secondary_sp_enabled(&self) -> Option<bool> {
+        let locking_enabled = self.get::<LockingDescriptor>().map(|desc| desc.locking_enabled);
+        let kpio_enabled = self.get::<KeyPerIODescriptor>().map(|desc| desc.kpio_enabled);
+        // No SSCs support both, so this is fine.
+        locking_enabled.or(kpio_enabled)
     }
 }
 
@@ -975,6 +1004,17 @@ mod tests {
     use sorbit::ser_de::{FromBytes, ToBytes};
 
     use super::*;
+
+    #[test]
+    fn debug_redacts_vendor_unique() {
+        let discovery = Discovery { vendor_unique: [b'S'; 32], ..Default::default() };
+        let debug = format!("{discovery:?}");
+        assert!(!debug.contains('S') && !debug.contains("83"), "{debug}");
+        assert_eq!(
+            debug,
+            "Discovery { major_version: 0, minor_version: 1, vendor_unique: \"<REDACTED>\", feature_descriptors: [] }"
+        );
+    }
 
     #[rustfmt::skip]
     const TPER_DESC_BYTES : [u8; 16] = [

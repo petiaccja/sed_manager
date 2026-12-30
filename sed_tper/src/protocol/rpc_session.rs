@@ -143,6 +143,10 @@ impl RpcSession {
         rpc_action
     }
 
+    pub fn handle_is_session_open(&self, session_id: SessionId, sender: oneshot::Sender<bool>) {
+        let _ = sender.send(self.sessions.contains_key(&session_id));
+    }
+
     pub fn poll_action(&mut self, time: Instant) -> PacketAction {
         let mut actions = Vec::new();
         actions.push(self.management.poll_action(time));

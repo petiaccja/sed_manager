@@ -5,13 +5,14 @@
 
 use sed_manager_gui_slint as ui;
 use sed_spec::objects::MbrControl;
-use sed_spec::preconfig::core::shared::mbr_control;
+use sed_spec::uid_registry::core::shared::mbr_control;
 
 use crate::ui_conv::{FromBackend, FromUi};
 
 /// A helper structure with all MBR-related parameters relevant to the UI. The
 /// parameters come from different sources (L0 discovery, Table table,
 /// MbrControl table), that's why this helper is needed.
+#[derive(Debug)]
 pub struct MbrDesc {
     pub supported: bool,
     /// The size of the MBR table in logical sectors.

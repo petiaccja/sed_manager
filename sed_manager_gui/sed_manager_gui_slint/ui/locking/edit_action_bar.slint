@@ -1,0 +1,86 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { Button, StyleMetrics } from "std-widgets.slint";
+import { CommandStatus, CommandStatusLib, LockingCommands } from "@model";
+import { ToastQueue, ToastLevel } from "@widgets";
+import { Icons } from "@theme";
+
+export component LogoutButton inherits Button {
+    accessible-id: "logout-submit";
+    text: "Logout";
+    icon: Icons.logout;
+    colorize-icon: true;
+    preferred-width: 7rem;
+    enabled: !command-status.session-busy;
+
+    in property <string> device-path;
+    in property <CommandStatus> command-status;
+
+    clicked => {
+        LockingCommands.logout(device-path);
+    }
+}
+
+// Buttons to apply or discard the edits made on a tab, and to log out.
+export component EditActionBar {
+    in property <string> device-path;
+    in property <CommandStatus> command-status;
+    in property <string> apply-id;
+    in property <string> discard-id;
+    in property <bool> can-apply;
+    in property <bool> can-discard;
+
+    callback apply();
+    // Return whether the edits could be discarded.
+    callback discard() -> bool;
+
+    HorizontalLayout {
+        alignment: stretch;
+        spacing: StyleMetrics.layout-spacing;
+
+        Button {
+            accessible-id: apply-id;
+            text: "Apply";
+            primary: true;
+            enabled: !CommandStatusLib.is-busy(command-status) && can-apply;
+            icon: Icons.check;
+            colorize-icon: true;
+            preferred-width: 7rem;
+
+            clicked => {
+                apply();
+            }
+        }
+
+        Button {
+            accessible-id: discard-id;
+            text: "Discard";
+            enabled: can-discard;
+            icon: Icons.cancel;
+            colorize-icon: true;
+            preferred-width: 7rem;
+
+            clicked => {
+                if !discard() {
+                    ToastQueue.push({
+                        level: ToastLevel.error,
+                        title: "Could not discard changes",
+                        message: "You won't be able to discard your changes, but you can keep working and save them. This is a bug, please report it.",
+                    })
+                }
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 100%;
+        }
+
+        LogoutButton {
+            device-path: device-path;
+            command-status: command-status;
+        }
+    }
+}

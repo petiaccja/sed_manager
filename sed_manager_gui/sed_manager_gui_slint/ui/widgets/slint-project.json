@@ -1,0 +1,7 @@
+{
+    "edition": "1.19",
+    "main": "lib.slint",
+    "library-paths": {
+        "theme": "../theme/slint-project.json"
+    }
+}

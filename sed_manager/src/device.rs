@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use sed_async::PolyRuntime;
+use sed_async::Runtime;
 use sed_device::StorageDevice;
 use sed_packet::MaxBytes;
 use sed_packet::com_id::{ComId, ComIdExt};
@@ -28,8 +28,8 @@ pub struct Device {
 
 impl Device {
     /// Create a new device holding a reference the to provided [`StorageDevice`].
-    #[instrument(level = "info")]
-    pub async fn new(storage_device: Box<dyn StorageDevice>, runtime: Arc<PolyRuntime>) -> Self {
+    #[instrument(level = "info", skip(runtime))]
+    pub async fn new<R: Runtime + ?Sized>(storage_device: Box<dyn StorageDevice>, runtime: &R) -> Self {
         let storage_device = Arc::from(storage_device);
         let spec = Tper::discover(&*storage_device).await.map_err(Error::from).and_then(DeviceSpec::try_new);
         let tper = spec
@@ -37,7 +37,7 @@ impl Device {
             .map(|spec| {
                 let com_id = spec.ssc_desc.static_com_ids_p1().start;
                 let com_id_ext = ComIdExt(0);
-                Tper::connect(com_id, com_id_ext, Some(&spec.ssc_desc), storage_device.clone(), runtime)
+                Tper::connect(com_id, com_id_ext, Some(spec.ssc()), storage_device.clone(), runtime)
             })
             .ok();
         Self { storage_device, spec, tper }
@@ -104,7 +104,7 @@ impl Device {
 
     /// Start a locking configuration session on the device's Tper.
     /// See [`LockingConfigSession`].
-    #[instrument(level = "info", skip(self), ret, err)]
+    #[instrument(level = "info", skip(self, password), ret, err)]
     pub async fn start_locking_config_session(
         &self,
         authority: AuthorityRef,

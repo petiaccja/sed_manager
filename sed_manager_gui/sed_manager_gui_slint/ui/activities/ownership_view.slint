@@ -1,0 +1,36 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
+import { PasswordForm } from "@widgets";
+import { Button } from "std-widgets.slint";
+import { CommandStatus, SetupCommands, CommandStatusLib } from "@model";
+
+export component TakeOwnershipView {
+    in property <string> device-path;
+    in property <CommandStatus> command-status;
+
+    VerticalLayout {
+        spacing: 0.6rem;
+        alignment: start;
+
+        form := PasswordForm { }
+
+        Button {
+            text: "Take ownership";
+            accessible-id: "take-ownership-submit";
+            primary: true;
+            enabled: form.matches && !CommandStatusLib.is-busy(command-status);
+            clicked => {
+                SetupCommands.take-ownership(device-path, form.password)
+            }
+        }
+
+        Text {
+            text: form.matches ? "" : "Passwords do not match";
+            font-italic: true;
+            horizontal-alignment: center;
+        }
+    }
+}

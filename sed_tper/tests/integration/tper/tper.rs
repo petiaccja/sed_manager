@@ -5,10 +5,14 @@
 
 use std::sync::Arc;
 
-use sed_async::{PolyRuntime, TokioRuntime};
+use googletest::assert_that;
+use googletest::matchers::*;
+use sed_async::TokioRuntime;
 use sed_packet::com_id::ComIdExt;
 use sed_packet::com_id_request::ComIdState;
 use sed_packet::discovery::{GeometryDescriptor, LockingDescriptor, TperDescriptor};
+use sed_spec::ssc::Ssc;
+use sed_spec::uid_registry::common;
 use sed_telemetry::with_tracing;
 use sed_tper::{Error, Tper};
 use sed_virtual_device::{BASE_COM_ID, VirtualDevice};
@@ -16,15 +20,15 @@ use tracing::instrument;
 
 /// Connect to the `device` on its base ComID.
 fn connect(device: &Arc<VirtualDevice>) -> Tper {
-    let runtime = Arc::new(PolyRuntime::Tokio(TokioRuntime::current().unwrap()));
-    Tper::connect(BASE_COM_ID, ComIdExt(0), None, device.clone(), runtime)
+    let runtime = TokioRuntime::current().unwrap();
+    Tper::connect(BASE_COM_ID, ComIdExt(0), None, device.clone(), &runtime)
 }
 
 #[instrument]
 #[tokio::test]
 #[with_tracing]
 async fn discovery() {
-    let device = VirtualDevice::default();
+    let device = VirtualDevice::with_ssc(Ssc::OpalV2);
     let discovery = Tper::discover(&device).await.unwrap();
     assert!(discovery.get::<TperDescriptor>().is_some(), "discovery: {discovery:?}");
     assert!(discovery.get::<LockingDescriptor>().is_some(), "discovery: {discovery:?}");
@@ -35,7 +39,7 @@ async fn discovery() {
 #[tokio::test]
 #[with_tracing]
 async fn verify_com_id_valid_base() {
-    let device = Arc::new(VirtualDevice::default());
+    let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
     let tper = connect(&device);
     let result = tper.verify_com_id_valid(BASE_COM_ID, ComIdExt(0)).await;
     let expected = ComIdState::Issued;
@@ -46,7 +50,7 @@ async fn verify_com_id_valid_base() {
 #[tokio::test]
 #[with_tracing]
 async fn verify_com_id_valid_incorrent_id() {
-    let device = Arc::new(VirtualDevice::default());
+    let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
     let tper = connect(&device);
     let result = tper.verify_com_id_valid(BASE_COM_ID + 1, ComIdExt(0)).await;
     let expected = ComIdState::Inactive;
@@ -57,7 +61,7 @@ async fn verify_com_id_valid_incorrent_id() {
 #[tokio::test]
 #[with_tracing]
 async fn verify_com_id_valid_incorrent_ext() {
-    let device = Arc::new(VirtualDevice::default());
+    let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
     let tper = connect(&device);
     let result = tper.verify_com_id_valid(BASE_COM_ID, ComIdExt(1)).await;
     let expected = ComIdState::Invalid;
@@ -68,7 +72,7 @@ async fn verify_com_id_valid_incorrent_ext() {
 #[tokio::test]
 #[with_tracing]
 async fn stack_reset_base() {
-    let device = Arc::new(VirtualDevice::default());
+    let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
     let tper = connect(&device);
     let result = tper.stack_reset(BASE_COM_ID, ComIdExt(0)).await;
     assert_eq!(result, Ok(()));
@@ -80,8 +84,21 @@ async fn stack_reset_base() {
 #[instrument]
 #[tokio::test]
 #[with_tracing]
-async fn stack_reset_incorrent_id() {
-    let device = Arc::new(VirtualDevice::default());
+async fn stack_reset_session_killed() {
+    let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
+    let tper = connect(&device);
+    let session = tper.start_session(common::admin::sp::ADMIN, None, None).await.unwrap();
+    assert_eq!(session.is_open().await, true);
+    tper.stack_reset(BASE_COM_ID, ComIdExt(0)).await.unwrap();
+    assert_eq!(session.is_open().await, false);
+    assert_that!(session.close().await, err(eq(&Error::Closed)));
+}
+
+#[instrument]
+#[tokio::test]
+#[with_tracing]
+async fn stack_reset_incorrect_id() {
+    let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
     let tper = connect(&device);
     let result = tper.stack_reset(BASE_COM_ID + 1, ComIdExt(0)).await;
     assert_eq!(result, Err(Error::StackResetFailed));
@@ -90,8 +107,8 @@ async fn stack_reset_incorrent_id() {
 #[instrument]
 #[tokio::test]
 #[with_tracing]
-async fn stack_reset_incorrent_ext() {
-    let device = Arc::new(VirtualDevice::default());
+async fn stack_reset_incorrect_ext() {
+    let device = Arc::new(VirtualDevice::with_ssc(Ssc::OpalV2));
     let tper = connect(&device);
     let result = tper.stack_reset(BASE_COM_ID, ComIdExt(1)).await;
     assert_eq!(result, Err(Error::StackResetFailed));

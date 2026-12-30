@@ -1,22 +1,19 @@
 {
   "name": "Rust",
-  "image": "mcr.microsoft.com/devcontainers/rust",
-  "features": {
-    "ghcr.io/devcontainers/features/node:1": {},
-    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {},
-    "./features/apt-packages": {
-      "packages": "libx11-xcb1 libxcb1 libxkbcommon0 libinput10 libgbm1"
-    },
-    "./features/owned-paths": {
-      "username": "vscode",
-      "paths": "/home/vscode/.claude"
-    },
-    "./features/egress-firewall": {}
+  "build": {
+    "dockerfile": "Containerfile",
+    "context": "."
   },
+  // Run the image's ENTRYPOINT/CMD instead of the CLI's `/bin/sh -c` wrapper,
+  // so a failing entrypoint actually stops the container.
+  "overrideCommand": false,
+  "init": true,
   "containerUser": "root",
   "remoteUser": "vscode",
+  "capAdd": ["NET_ADMIN"],
+  "securityOpt": ["no-new-privileges"],
   "runArgs": [
-    "--name=${localWorkspaceFolderBasename}-dev"
+    "--name=${localWorkspaceFolderBasename}_dev"
   ],
   "mounts": [
     "source=claude-code-config,target=/home/vscode/.claude,type=volume",
@@ -24,12 +21,10 @@
     "source=${localWorkspaceFolder}/.git/hooks,target=/workspaces/${localWorkspaceFolderBasename}/.git/hooks,type=bind,readonly"
   ],
   "containerEnv": {
-    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
     "CLAUDE_CODE_OAUTH_TOKEN": "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}",
     "OTEL_EXPORTER_OTLP_PROTOCOL": "${localEnv:OTEL_EXPORTER_OTLP_PROTOCOL}",
     "OTEL_EXPORTER_OTLP_ENDPOINT": "${localEnv:OTEL_EXPORTER_OTLP_ENDPOINT_DEVCONTAINER}",
     "OTEL_EXPORTER_OTLP_HEADERS": "${localEnv:OTEL_EXPORTER_OTLP_HEADERS}",
     "EGRESS_ALLOW_URLS": "${localEnv:OTEL_EXPORTER_OTLP_ENDPOINT_DEVCONTAINER}"
-  },
-  "postCreateCommand": "cargo install licensesnip"
+  }
 }

@@ -4,11 +4,10 @@
 //L-----------------------------------------------------------------------------
 
 use sed_spec::objects::{AuthorityRef, EvalAceExpr, get_authority_class};
-use smallvec::{SmallVec, smallvec};
 
 /// The authorities that are considered authenticated in a session.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AuthenticatedSet(SmallVec<[AuthorityRef; 3]>);
+pub struct AuthenticatedSet(heapless::Vec<AuthorityRef, 3>);
 
 impl AuthenticatedSet {
     /// Construct the authenticated set from the `authority`, its class (if any),
@@ -18,15 +17,15 @@ impl AuthenticatedSet {
     /// The class is derived from the preconfiguration rather than read from the
     /// device, because authorities may not have permission to read their own class.
     pub fn of(authority: AuthorityRef) -> Self {
-        use sed_spec::preconfig::core::shared::authority::ANYBODY;
+        use sed_spec::uid_registry::core::shared::authority::ANYBODY;
 
-        let mut authenticated = smallvec![authority];
+        let mut authenticated = heapless::Vec::from([authority]);
 
         if authority != ANYBODY {
-            authenticated.push(ANYBODY);
+            authenticated.push(ANYBODY).expect("within the max size of 3");
         }
         if let Some(class) = get_authority_class(authority) {
-            authenticated.push(class);
+            authenticated.push(class).expect("within the max size of 3");
         }
 
         Self(authenticated)
@@ -54,10 +53,10 @@ mod tests {
     use googletest::matchers::*;
     use rstest::rstest;
     use sed_spec::objects::ace_expr;
-    use sed_spec::preconfig::core::shared::authority::ANYBODY;
-    use sed_spec::preconfig::enterprise::locking::authority::{BAND_MASTER, BAND_MASTERS, ERASE_MASTER};
-    use sed_spec::preconfig::opal_2::locking::authority::{ADMIN, ADMINS, USER, USERS};
     use sed_spec::types::AceOperand;
+    use sed_spec::uid_registry::core::shared::authority::ANYBODY;
+    use sed_spec::uid_registry::enterprise::locking::authority::{BAND_MASTER, BAND_MASTERS, ERASE_MASTER};
+    use sed_spec::uid_registry::opal_2::locking::authority::{ADMIN, ADMINS, USER, USERS};
 
     use super::*;
 
