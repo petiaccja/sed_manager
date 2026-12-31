@@ -16,6 +16,7 @@ jobs:
         with:
           components: rustfmt
           tools: licensesnip slint-lsp@1.19.1
+          linux-packages: libfontconfig-dev libfreetype-dev libinput10
 
       - name: Check Rust formatting
         run: python .github/ci.py fmt-rust
