@@ -29,7 +29,7 @@ runs:
       shell: bash
       run: |
         # The single place where the CI's Rust version is pinned.
-        toolchain=1.98
+        toolchain=1.101
         components="${{ inputs.components }}"
         rustup toolchain install "$toolchain" --profile minimal ${components:+--component "$components"}
         rustup default "$toolchain"
