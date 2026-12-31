@@ -10,8 +10,9 @@ use std::sync::Arc;
 use sed_async::TokioRuntime;
 use sed_manager::{DeviceSpec, Error, LockingConfigSession, SetupSession};
 use sed_packet::com_id::ComIdExt;
-use sed_spec::objects::{AuthorityRef, CPinRef, LockingRangeRef};
+use sed_spec::objects::{AceRef, AuthorityRef, CPinRef, LockingRangeRef};
 use sed_spec::ssc::Ssc;
+use sed_spec::types::AceOperand;
 use sed_spec::uid_registry::common::locking;
 use sed_spec::uid_registry::core::shared::authority::ANYBODY;
 use sed_spec::uid_registry::enterprise;
@@ -88,6 +89,14 @@ pub fn enable_user(device: &VirtualDevice, index: usize) {
             let user1_pin = locking.c_pin.get_mut(&user1_pin_ref).unwrap();
             user1_pin.pin = Some(NEW_PASSWORD);
         }
+    });
+}
+
+/// Overwrite the expression of an ACE of the locking SP, bypassing access control.
+pub fn set_device_ace(device: &VirtualDevice, ace: AceRef, expr: Vec<AceOperand>) {
+    device.modify(|tper| {
+        let locking_sp = tper.locking.as_mut().unwrap();
+        locking_sp.ace.get_mut(&ace).unwrap().boolean_expr = Some(expr);
     });
 }
 

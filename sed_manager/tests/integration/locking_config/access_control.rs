@@ -9,8 +9,8 @@ use googletest::assert_that;
 use googletest::matchers::*;
 use rstest::rstest;
 use sed_manager::{
-    AceExpr, Aces, AuthorityAces, AuthorityPermissions, Error, GlobalAces, GlobalPermissions, LockingConfigSession,
-    LockingRangeAces, LockingRangePermissions, MbrAces, MbrPermissions, Permissions,
+    AceExpr, Aces, AuthorityAces, AuthorityPermissions, Error, GlobalAces, GlobalPermissions, LockingRangeAces,
+    LockingRangePermissions, MbrAces, MbrPermissions, Permissions,
 };
 use sed_packet::{Uid, UidRange};
 use sed_spec::ace_expr;
@@ -32,29 +32,15 @@ use crate::locking_config::common::*;
 // Helpers
 //------------------------------------------------------------------------------
 
-/// Load the ACEs and close the session, so that another one can be opened.
-async fn load_aces(session: LockingConfigSession) -> Result<Aces, Error> {
-    let aces = session.get_access_control().await;
-    session.close().await.unwrap();
-    aces
-}
-
 /// The ACEs which control calling `Set` on the object.
-fn set_acl(locking_sp: &Locking, object: Uid) -> &[AceRef] {
+fn acl_of_set(locking_sp: &Locking, object: Uid) -> &[AceRef] {
     let key = AccessControlRef { invoking_id: object, method_id: SET };
     locking_sp.access_control.get(&key).map(|row| row.acl.as_slice()).unwrap_or_default()
 }
 
 /// Whether the expression of the ACE can be changed.
 fn is_editable(locking_sp: &Locking, ace: AceRef) -> bool {
-    !set_acl(locking_sp, ace.into()).is_empty()
-}
-
-fn set_device_ace(device: &VirtualDevice, ace: AceRef, expr: Vec<AceOperand>) {
-    device.modify(|tper| {
-        let locking_sp = tper.locking.as_mut().unwrap();
-        locking_sp.ace.get_mut(&ace).unwrap().boolean_expr = Some(expr);
-    });
+    !acl_of_set(locking_sp, ace.into()).is_empty()
 }
 
 /// Derive the expected ACEs of an Opal-family device from its current tables.
@@ -159,15 +145,15 @@ fn expected_authority_aces(locking_sp: &Locking, uid: AuthorityRef, expr: impl F
     let credential = locking_sp.authority.get(&uid).unwrap().credential;
 
     // Not all ACEs apply to all authorities, e.g. Admin1 cannot be disabled.
-    let expr_if_applies = |object: Uid, ace: AceRef| match set_acl(locking_sp, object).contains(&ace) {
-        true => expr(ace),
-        false => AceExpr::Fixed(ace_expr!()),
+    let expr_if_applies = |object: Option<Uid>, ace: AceRef| {
+        let applies = object.is_some_and(|object| acl_of_set(locking_sp, object).contains(&ace));
+        if applies { expr(ace) } else { AceExpr::Fixed(ace_expr!()) }
     };
 
     AuthorityAces {
-        set_enabled: expr_if_applies(uid.into(), AUTHORITY_SET_ENABLED),
-        set_common_name: expr_if_applies(uid.into(), common_name_ace),
-        set_pin: credential.map_or(AceExpr::Fixed(ace_expr!()), |c_pin| expr_if_applies(c_pin, pin_ace)),
+        set_enabled: expr_if_applies(Some(uid.into()), AUTHORITY_SET_ENABLED),
+        set_common_name: expr_if_applies(Some(uid.into()), common_name_ace),
+        set_pin: expr_if_applies(credential, pin_ace),
     }
 }
 
@@ -181,8 +167,9 @@ fn expected_enterprise_aces() -> Aces {
     let nobody = || AceExpr::Fixed(ace_expr!());
     let only = |authority: AuthorityRef| AceExpr::Fixed(ace_expr!(authority));
 
-    let band_masters = (0..=NUM_BANDS).map(|index| BAND_MASTER.get(index).unwrap());
-    let ranges = std::iter::once(GLOBAL_RANGE).chain((0..NUM_BANDS).map(|index| BAND.get(index).unwrap()));
+    // `BandMaster0` owns the global range, and `BandMaster{n}` owns `Band{n}`.
+    let ranges = std::iter::once(GLOBAL_RANGE).chain(BAND.take(NUM_BANDS));
+    let band_masters = BAND_MASTER.take(NUM_BANDS + 1);
 
     let range_aces = |owner| LockingRangeAces {
         read_start_to_active_key: only(ANYBODY),
@@ -229,7 +216,8 @@ fn expected_enterprise_aces() -> Aces {
 async fn load_as_admin(#[case] ssc: Ssc) {
     let (tper, device) = setup(ssc).await;
 
-    let aces = load_aces(login_for_editing(&tper).await.unwrap()).await;
+    let session = login_for_editing(&tper).await.unwrap();
+    let aces = session.get_access_control().await;
     assert_that!(aces, ok(eq(&expected_aces(&device, AceExpr::Loaded))));
 }
 
@@ -247,7 +235,8 @@ async fn load_as_user(#[case] ssc: Ssc) {
     let (tper, device) = setup(ssc).await;
     enable_user(&device, 0);
 
-    let aces = load_aces(login_as_user(&tper, 0).await.unwrap()).await;
+    let session = login_as_user(&tper, 0).await.unwrap();
+    let aces = session.get_access_control().await;
     assert_that!(aces, ok(eq(&expected_aces(&device, AceExpr::Assumed))));
 }
 
@@ -264,7 +253,8 @@ async fn load_as_user(#[case] ssc: Ssc) {
 async fn load_as_anybody(#[case] ssc: Ssc) {
     let (tper, device) = setup(ssc).await;
 
-    let aces = load_aces(login_as_anybody(&tper).await.unwrap()).await;
+    let session = login_as_anybody(&tper).await.unwrap();
+    let aces = session.get_access_control().await;
     assert_that!(aces, ok(eq(&expected_aces(&device, AceExpr::Assumed))));
 }
 
@@ -288,7 +278,8 @@ async fn load_as_user_with_ace_read_access(#[case] ssc: Ssc) {
     enable_user(&device, 0);
     set_device_ace(&device, ACE_GET_ALL, ace_expr!(ADMINS USERS ||));
 
-    let aces = load_aces(login_as_user(&tper, 0).await.unwrap()).await;
+    let session = login_as_user(&tper, 0).await.unwrap();
+    let aces = session.get_access_control().await;
     assert_that!(aces, ok(eq(&expected_aces(&device, AceExpr::Loaded))));
 }
 
@@ -323,7 +314,8 @@ async fn load_maps_every_editable_ace_to_its_slot(#[case] ssc: Ssc) {
         set_device_ace(&device, ace, expr);
     }
 
-    let aces = load_aces(login_for_editing(&tper).await.unwrap()).await;
+    let session = login_for_editing(&tper).await.unwrap();
+    let aces = session.get_access_control().await;
     assert_that!(aces, ok(eq(&expected_aces(&device, AceExpr::Loaded))));
 }
 
@@ -344,17 +336,23 @@ async fn load_ignores_device_values_of_fixed_aces(#[case] ssc: Ssc) {
 
     let fixed: Vec<_> = device.inspect(|tper| {
         let locking_sp = tper.locking.as_ref().unwrap();
-        // The device grants access to the tables through the `Anybody` ACEs.
-        let is_anybody = |ace| locking_sp.ace.get(ace).unwrap().boolean_expr == Some(ace_expr!(ANYBODY));
-        let aces = locking_sp.ace.keys().filter(|ace| !is_editable(locking_sp, **ace) && !is_anybody(ace));
-        aces.copied().collect()
+        locking_sp
+            .ace
+            .iter()
+            // The device grants access to the tables through the `Anybody` ACEs.
+            .filter(|(_, ace)| ace.boolean_expr != Some(ace_expr!(ANYBODY)))
+            .map(|(uid, _)| *uid)
+            .filter(|uid| !is_editable(locking_sp, *uid))
+            .collect()
     });
     assert_that!(fixed, not(is_empty()));
+    let user2 = user_uid(1);
     for ace in fixed {
-        set_device_ace(&device, ace, ace_expr!((user_uid(1))));
+        set_device_ace(&device, ace, ace_expr!(user2));
     }
 
-    let aces = load_aces(login_for_editing(&tper).await.unwrap()).await;
+    let session = login_for_editing(&tper).await.unwrap();
+    let aces = session.get_access_control().await;
     assert_that!(aces, ok(eq(&expected)));
 }
 
@@ -375,7 +373,8 @@ async fn load_without_mbr(#[case] ssc: Ssc) {
         locking_sp.mbr_control = None;
     });
 
-    let aces = load_aces(login_for_editing(&tper).await.unwrap()).await;
+    let session = login_for_editing(&tper).await.unwrap();
+    let aces = session.get_access_control().await;
     assert_that!(aces, ok(eq(&expected)));
 }
 
@@ -389,7 +388,8 @@ async fn load_without_mbr(#[case] ssc: Ssc) {
 async fn load_enterprise_as_band_master() {
     let tper = setup_tper(Ssc::Enterprise).await;
 
-    let aces = load_aces(login_for_editing(&tper).await.unwrap()).await;
+    let session = login_for_editing(&tper).await.unwrap();
+    let aces = session.get_access_control().await;
     assert_that!(aces, ok(eq(&expected_enterprise_aces())));
 }
 
@@ -399,7 +399,8 @@ async fn load_enterprise_as_band_master() {
 async fn load_enterprise_as_erase_master() {
     let tper = setup_tper(Ssc::Enterprise).await;
 
-    let aces = load_aces(login_for_erase(&tper).await.unwrap()).await;
+    let session = login_for_erase(&tper).await.unwrap();
+    let aces = session.get_access_control().await;
     assert_that!(aces, ok(eq(&expected_enterprise_aces())));
 }
 
@@ -410,7 +411,8 @@ async fn load_enterprise_as_erase_master() {
 async fn load_enterprise_as_anybody_fails() {
     let tper = setup_tper(Ssc::Enterprise).await;
 
-    let aces = load_aces(login_as_anybody(&tper).await.unwrap()).await;
+    let session = login_as_anybody(&tper).await.unwrap();
+    let aces = session.get_access_control().await;
     let not_authorized = Error::from(TperError::MethodCallFailed(MethodStatus::NotAuthorized));
     assert_that!(aces, err(eq(&not_authorized)));
 }
@@ -445,7 +447,8 @@ async fn permissions_as_admin(#[case] ssc: Ssc) {
     let tper = setup_tper(ssc).await;
     let admin1 = editing_authority(ssc);
 
-    let aces = load_aces(login_for_editing(&tper).await.unwrap()).await.unwrap();
+    let session = login_for_editing(&tper).await.unwrap();
+    let aces = session.get_access_control().await.unwrap();
     let permissions = Permissions::effective_of(admin1, &aces);
 
     assert_that!(
@@ -484,7 +487,8 @@ async fn permissions_as_user(#[case] ssc: Ssc) {
     enable_user(&device, 0);
     let user1 = user_uid(0);
 
-    let aces = load_aces(login_as_user(&tper, 0).await.unwrap()).await.unwrap();
+    let session = login_as_user(&tper, 0).await.unwrap();
+    let aces = session.get_access_control().await.unwrap();
     let permissions = Permissions::effective_of(user1, &aces);
 
     assert_that!(
@@ -518,7 +522,8 @@ async fn permissions_as_band_master() {
     let tper = setup_tper(Ssc::Enterprise).await;
     let authority = editing_authority(Ssc::Enterprise);
 
-    let aces = load_aces(login_for_editing(&tper).await.unwrap()).await.unwrap();
+    let session = login_for_editing(&tper).await.unwrap();
+    let aces = session.get_access_control().await.unwrap();
     let permissions = Permissions::effective_of(authority, &aces);
 
     for (uid, range) in permissions.locking_ranges {
@@ -541,7 +546,8 @@ async fn permissions_as_erase_master() {
     let tper = setup_tper(Ssc::Enterprise).await;
     let authority = erasing_authority(Ssc::Enterprise);
 
-    let aces = load_aces(login_for_erase(&tper).await.unwrap()).await.unwrap();
+    let session = login_for_erase(&tper).await.unwrap();
+    let aces = session.get_access_control().await.unwrap();
     let permissions = Permissions::effective_of(authority, &aces);
 
     for (uid, range) in permissions.locking_ranges {
