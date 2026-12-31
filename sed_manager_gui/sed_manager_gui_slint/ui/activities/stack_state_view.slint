@@ -21,6 +21,7 @@ component PropertyCell {
 
     Rectangle {
         background: (root.row.mod(2) == 1) == invert-highlighting && has-highlighting ? PaletteExtra.accent.with-alpha(0.1) : #00000000;
+
         HorizontalLayout {
             padding-left: horizontal-padding;
             padding-right: horizontal-padding;
@@ -44,6 +45,7 @@ export component StackStateView {
 
         Island {
             vertical-stretch: 0.0;
+
             HorizontalLayout {
                 alignment: space-between;
                 padding: 0.4rem;
@@ -53,6 +55,7 @@ export component StackStateView {
                         row: index;
                         col: 0;
                         has-highlighting: false;
+
                         Text {
                             text: name;
                             overflow: elide;
@@ -66,6 +69,7 @@ export component StackStateView {
                         row: index;
                         col: 1;
                         has-highlighting: false;
+
                         Text {
                             text: stack-state.com-id.connected ? value : "unavailable";
                             overflow: elide;
@@ -78,6 +82,7 @@ export component StackStateView {
                         row: 2;
                         col: 1;
                         has-highlighting: false;
+
                         Text {
                             text: stack-state.com-id.status;
                             overflow: elide;
@@ -90,6 +95,7 @@ export component StackStateView {
                 VerticalLayout {
                     alignment: space-around;
                     padding-right: 0.6rem;
+
                     Button {
                         accessible-id: "stack-state-refresh";
                         height: 3.2rem;
@@ -119,6 +125,7 @@ export component StackStateView {
                             background: PaletteExtra.accented-background;
                             row: 0;
                             col: index;
+
                             HorizontalLayout {
                                 padding: 0.3rem;
                                 padding-left: 1.0rem;

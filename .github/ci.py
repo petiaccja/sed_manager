@@ -16,6 +16,7 @@ import argparse
 import contextlib
 import hashlib
 import os
+import pathlib
 import re
 import shutil
 import signal
@@ -26,6 +27,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
+from glob import glob
 from pathlib import Path
 
 if sys.version_info < (3, 12):
@@ -203,9 +205,37 @@ def otel_collector() -> Iterator[dict[str, str]]:
 # --- Commands -----------------------------------------------------------------
 
 
-def cmd_fmt(args: argparse.Namespace) -> None:
-    with group("cargo fmt"):
+def cmd_fmt_rust(args: argparse.Namespace) -> None:
+    with group("fmt rust (rustfmt)"):
         run(["cargo", "fmt", "--check"])
+
+
+def cmd_fmt_json(args: argparse.Namespace) -> None:
+    with group("fmt json (prettier)"):
+        run(["npx", "--yes", "prettier", "./**/*.json", "--check"])
+
+
+def cmd_fmt_slint(args: argparse.Namespace) -> None:
+    with group("fmt slint (slint-lsp)"):
+        slint_files = glob(f"{REPO_ROOT}/**/*.slint", recursive=True)
+        mismatch = False
+        for slint_file in slint_files:
+            result = subprocess.run(
+                ["slint-lsp", "format", slint_file], capture_output=True, check=False
+            )
+            if result.returncode != 0:
+                print(f"slint-lsp returned an error for `{slint_file}`:")
+                print(result.stderr.decode(encoding="utf-8"))
+                sys.exit(result.returncode)
+            formatted = result.stdout
+            original = pathlib.Path(slint_file).read_bytes()
+            if formatted != original:
+                print(f"[warn] `{slint_file}` is not formatted")
+                mismatch = True
+        if mismatch:
+            sys.exit(1)
+        else:
+            print("All Slint files are formatted!")
 
 
 def cmd_license(args: argparse.Namespace) -> None:
@@ -318,7 +348,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(required=True, metavar="command")
 
-    sub.add_parser("fmt", help="check formatting").set_defaults(func=cmd_fmt)
+    sub.add_parser("fmt-rust", help="check formatting").set_defaults(func=cmd_fmt_rust)
+    sub.add_parser("fmt-json", help="check formatting").set_defaults(func=cmd_fmt_json)
+    sub.add_parser("fmt-slint", help="check formatting").set_defaults(
+        func=cmd_fmt_slint
+    )
     sub.add_parser("license", help="check license headers").set_defaults(
         func=cmd_license
     )

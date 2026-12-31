@@ -40,14 +40,17 @@ component LockingRangeTable {
     viewport := TableFrame {
         table := GridLayout {
             spacing: 0.1rem;
+
             Detached {
                 row: 0;
                 col: 0;
                 z: 2;
                 offset-x: -viewport.content-x;
                 offset-y: -viewport.content-y;
+
                 HeaderCell { }
             }
+
             for column[index] in [
                 "Common name",
                 "Start",
@@ -61,6 +64,7 @@ component LockingRangeTable {
                 col: index + 1;
                 z: 1;
                 offset-y: -viewport.content-y;
+
                 HeaderCell {
                     Text {
                         text: column;
@@ -74,15 +78,18 @@ component LockingRangeTable {
                 col: 0;
                 offset-x: -viewport.content-x;
                 z: 1;
+
                 HeaderCell {
                     HorizontalLayout {
                         alignment: space-between;
+
                         Text {
                             text: locking-range.name;
                             color: CyclicColor.foreground(index);
                             vertical-alignment: center;
                             font-italic: LockingRangeLib.is-individual-dirty(index, locking-ranges);
                         }
+
                         if feature-support.media-encryption-supported: IconButton {
                             accessible-id: "locking-range-erase-" + index;
                             icon-size: 1.4rem;
@@ -99,6 +106,7 @@ component LockingRangeTable {
             for locking-range[index] in locking-ranges: Detached {
                 row: index + 1;
                 col: 1;
+
                 Cell {
                     TextInput {
                         accessible-id: "locking-range-common-name-" + index;
@@ -112,6 +120,7 @@ component LockingRangeTable {
             for locking-range[index] in locking-ranges: Detached {
                 row: index + 1;
                 col: 2;
+
                 Cell {
                     TextInput {
                         accessible-id: "locking-range-start-" + index;
@@ -151,6 +160,7 @@ component LockingRangeTable {
             for locking-range[index] in locking-ranges: Detached {
                 row: index + 1;
                 col: 3;
+
                 Cell {
                     TextInput {
                         accessible-id: "locking-range-length-" + index;
@@ -182,8 +192,10 @@ component LockingRangeTable {
             for locking-range[index] in locking-ranges: Detached {
                 row: index + 1;
                 col: 4;
+
                 Cell {
                     horizontal-alignment: space-around;
+
                     CheckBox {
                         accessible-id: "locking-range-read-lock-enabled-" + index;
                         checked <=> locking-range.read-lock-enabled.value;
@@ -194,8 +206,10 @@ component LockingRangeTable {
             for locking-range[index] in locking-ranges: Detached {
                 row: index + 1;
                 col: 5;
+
                 Cell {
                     horizontal-alignment: space-around;
+
                     CheckBox {
                         accessible-id: "locking-range-write-lock-enabled-" + index;
                         checked <=> locking-range.write-lock-enabled.value;
@@ -206,8 +220,10 @@ component LockingRangeTable {
             for locking-range[index] in locking-ranges: Detached {
                 row: index + 1;
                 col: 6;
+
                 Cell {
                     horizontal-alignment: space-around;
+
                     CheckBox {
                         accessible-id: "locking-range-read-locked-" + index;
                         checked <=> locking-range.read-locked.value;
@@ -218,8 +234,10 @@ component LockingRangeTable {
             for locking-range[index] in locking-ranges: Detached {
                 row: index + 1;
                 col: 7;
+
                 Cell {
                     horizontal-alignment: space-around;
+
                     CheckBox {
                         accessible-id: "locking-range-write-locked-" + index;
                         checked <=> locking-range.write-locked.value;

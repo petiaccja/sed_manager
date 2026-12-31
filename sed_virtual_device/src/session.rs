@@ -9,7 +9,7 @@ use std::ops::{Add, Bound, Range};
 use sed_packet::packet::{Packet, SubPacket, SubPacketKind};
 use sed_packet::session_id::SessionId;
 use sed_packet::token_stream::{Command, ToTokens, Tokenize, Tokenizer};
-use sed_packet::{Bytes, Object, ObjectRef, TableRef, TokenizeField, Uid};
+use sed_packet::{Bytes, MaxBytes, Object, ObjectRef, TableRef, TokenizeField, Uid};
 use sed_spec::methods::{
     Activate, ActivateResult, Authenticate, AuthenticateResult, ByteCellBlock, CloseSession, Erase, EraseResult,
     ExtractResult, GenKey, GenKeyResult, Get, GetAcl, GetAclResult, MethodResult, MethodStatus, MgmtMethodCall,
@@ -18,11 +18,11 @@ use sed_spec::methods::{
     SetBytes, SetObject, SetResult, extract_method,
 };
 use sed_spec::objects::{
-    AccessControlRef, Ace, Authority, AuthorityRef, CPin, EvalAceExpr, KAes256, LockingInfoExt, LockingRange,
+    AccessControlRef, Ace, Authority, AuthorityRef, CPin, EvalAceExpr, KAes128, KAes256, LockingInfoExt, LockingRange,
     LockingRangeRef, MbrControl, MediaKeyRef, MethodRef, SecurityProvider as SecurityProviderObj, SecurityProviderRef,
     TableDesc,
 };
-use sed_spec::types::LifeCycleState;
+use sed_spec::types::{AuthMethod, LifeCycleState};
 use sed_spec::uid_registry::core::shared::authority::ANYBODY;
 use sed_spec::uid_registry::core::shared::invoking_id::THIS_SP;
 use sed_spec::uid_registry::core::shared::table_id;
@@ -148,6 +148,7 @@ impl Session {
                 SetAuthority(p) => make_result(self.set_obj(tper, invoking_id, p, Sp::authority_mut)),
                 SetBytes(params) => make_result(self.set_bytes(tper, invoking_id, params)),
                 SetCPin(p) => make_result(self.set_obj(tper, invoking_id, p, Sp::c_pin_mut)),
+                SetKAes128(p) => make_result(self.set_obj_opt(tper, invoking_id, p, Sp::k_aes_128_mut)),
                 SetKAes256(p) => make_result(self.set_obj_opt(tper, invoking_id, p, Sp::k_aes_256_mut)),
                 SetLockingRange(p) => make_result(self.set_obj_opt(tper, invoking_id, p, Sp::locking_mut)),
                 SetMbrControl(p) => make_result(self.set_obj_opt(tper, invoking_id, p, Sp::mbr_control_mut)),
@@ -210,32 +211,19 @@ impl Session {
     ) -> Result<AuthenticateResult, MethodStatus> {
         self.check_permission(tper, invoking_id, params.method_id(), [0].into_iter())?;
 
-        let this_sp = self.this_sp(tper)?;
+        let sp = self.this_sp(tper)?;
 
         let Self::Open { authenticated, .. } = self else {
             return Err(MethodStatus::Fail);
         };
 
-        let authority = this_sp.authority().get(&params.authority).ok_or(MethodStatus::InvalidParameter)?;
-        if authority.is_class == Some(true) {
-            return Err(MethodStatus::InvalidParameter);
+        let result = authenticate(sp, params.authority, params.proof.as_ref());
+        if result == Ok(AuthenticateResult::Success(true)) {
+            let authority = sp.authority().get(&params.authority).ok_or(MethodStatus::InvalidParameter)?;
+            let class = authority.class.filter(|class| !class.is_null());
+            authenticated.extend(std::iter::once(params.authority).chain(class).chain(std::iter::once(ANYBODY)));
         }
-        if let Some(c_pin_uid) = authority.credential {
-            let c_pin_uid = c_pin_uid.try_into().expect("internal error: non-PIN authentication");
-            let c_pin = this_sp.c_pin().get(&c_pin_uid).expect_object("C_PIN", c_pin_uid);
-            if c_pin.pin == params.proof {
-                authenticated.insert(params.authority);
-                if let Some(class) = authority.class {
-                    authenticated.insert(class);
-                }
-                Ok(AuthenticateResult::Success(true))
-            } else {
-                Ok(AuthenticateResult::Success(false))
-            }
-        } else {
-            authenticated.insert(params.authority);
-            Ok(AuthenticateResult::Success(true))
-        }
+        result
     }
 
     fn gen_key(&self, tper: &mut Tper, invoking_id: Uid, params: &GenKey) -> Result<GenKeyResult, MethodStatus> {
@@ -278,6 +266,14 @@ impl Session {
                 table_id::C_PIN => {
                     get_slice(sp.c_pin(), object, start_column, end_column, permitted_columns).map(GetResult::CPin)
                 }
+                table_id::K_AES_128 => get_slice(
+                    sp.k_aes_128().ok_or(MethodStatus::InvalidParameter)?,
+                    object,
+                    start_column,
+                    end_column,
+                    permitted_columns,
+                )
+                .map(GetResult::KAes128),
                 table_id::K_AES_256 => get_slice(
                     sp.k_aes_256().ok_or(MethodStatus::InvalidParameter)?,
                     object,
@@ -442,6 +438,7 @@ impl Session {
             table_id::ACE => list_objects(Some(sp.ace()), params.where_, params.count)?,
             table_id::AUTHORITY => list_objects(Some(sp.authority()), params.where_, params.count)?,
             table_id::C_PIN => list_objects(Some(sp.c_pin()), params.where_, params.count)?,
+            table_id::K_AES_128 => list_objects(sp.k_aes_128(), params.where_, params.count)?,
             table_id::K_AES_256 => list_objects(sp.k_aes_256(), params.where_, params.count)?,
             table_id::LOCKING => list_objects(sp.locking(), params.where_, params.count)?,
             table_id::MBR_CONTROL => list_objects(sp.mbr_control(), params.where_, params.count)?,
@@ -713,6 +710,33 @@ impl Session {
     }
 }
 
+pub fn authenticate(
+    sp: &dyn SecurityProvider,
+    authority: AuthorityRef,
+    proof: Option<&MaxBytes<32>>,
+) -> Result<AuthenticateResult, MethodStatus> {
+    let authority = sp.authority().get(&authority).ok_or(MethodStatus::InvalidParameter)?;
+    if authority.is_class == Some(true) {
+        return Err(MethodStatus::InvalidParameter);
+    }
+
+    let enabled = authority.enabled.expect("internal error: authority missing enabled");
+
+    match authority.operation {
+        Some(AuthMethod::Password) => {
+            let credential = authority.credential.expect("internal error: authority missing credential");
+            let c_pin_uid = credential.try_into().expect("internal error: credential must be a C_PIN");
+            let c_pin = sp.c_pin().get(&c_pin_uid).expect_object("C_PIN", c_pin_uid);
+            Ok(AuthenticateResult::Success(c_pin.pin.as_ref() == proof && enabled))
+        }
+        Some(AuthMethod::None) => Ok(AuthenticateResult::Success(enabled)),
+        _ => {
+            // Deny additional authorization methods.
+            Err(MethodStatus::NotAuthorized)
+        }
+    }
+}
+
 fn gen_new_media_key(locking_sp: &mut Locking, key_ref: MediaKeyRef) -> Result<GenKeyResult, MethodStatus> {
     match key_ref {
         MediaKeyRef::Aes128(key_ref) => {
@@ -784,6 +808,7 @@ enum GetResult<'tper> {
     Ace(ObjectSlice<'tper, Ace>),
     Authority(ObjectSlice<'tper, Authority>),
     CPin(ObjectSlice<'tper, CPin>),
+    KAes128(ObjectSlice<'tper, KAes128>),
     KAes256(ObjectSlice<'tper, KAes256>),
     LockingRange(ObjectSlice<'tper, LockingRange>),
     LockingInfoExt(ObjectSlice<'tper, LockingInfoExt>),
@@ -799,6 +824,7 @@ impl Tokenize for GetResult<'_> {
             GetResult::Ace(value) => value.tokenize(tokenizer),
             GetResult::Authority(value) => value.tokenize(tokenizer),
             GetResult::CPin(value) => value.tokenize(tokenizer),
+            GetResult::KAes128(value) => value.tokenize(tokenizer),
             GetResult::KAes256(value) => value.tokenize(tokenizer),
             GetResult::LockingRange(value) => value.tokenize(tokenizer),
             GetResult::LockingInfoExt(value) => value.tokenize(tokenizer),
