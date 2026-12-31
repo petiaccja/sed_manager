@@ -72,6 +72,7 @@ export component Calculations_LivePreview {
     private property <color> accent: PaletteExtra.accented-control-foreground;
     private property <color> hint: Palette.background;
     private property <color> contrast: Palette.foreground;
+
     VerticalLayout {
         Text {
             text: "luma(accent) = " + PaletteExtra.luma(accent);
@@ -104,7 +105,7 @@ export component Calculations_LivePreview {
 }
 
 export component PaletteExtra_LivePreview {
-    private property <[{ name: string, bg: color, fg: color}]> items: [
+    private property <[{ name: string, bg: color, fg: color }]> items: [
         { name: "* regular", bg: Palette.background, fg: Palette.foreground },
         { name: "* control", bg: Palette.control-background, fg: Palette.control-foreground },
         {
@@ -142,9 +143,11 @@ export component PaletteExtra_LivePreview {
         { name: "separator", bg: Palette.background, fg: PaletteExtra.separator },
         { name: "accent", bg: PaletteExtra.accent },
     ];
+
     VerticalLayout {
         for item in items: HorizontalLayout {
             spacing: 12px;
+
             Text {
                 text: item.name;
                 horizontal-alignment: right;
@@ -155,6 +158,7 @@ export component PaletteExtra_LivePreview {
                 height: 32px;
                 width: 160px;
                 background: item.bg;
+
                 Text {
                     text: "Sample text";
                     color: item.fg;
@@ -175,9 +179,11 @@ export component PaletteExtra_LivePreview {
 
                 VerticalLayout {
                     alignment: center;
+
                     Rectangle {
                         background: Palette.control-background;
                         height: 32px;
+
                         Text {
                             text: "Control";
                         }
