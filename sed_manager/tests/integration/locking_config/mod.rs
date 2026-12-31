@@ -4,4 +4,5 @@
 //L-----------------------------------------------------------------------------
 
 mod access_control;
+mod common;
 mod locking_config_session;
