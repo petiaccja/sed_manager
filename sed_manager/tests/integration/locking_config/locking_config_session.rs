@@ -525,7 +525,8 @@ async fn erase_locking_range_by_user(#[case] ssc: Ssc) {
         let locking_sp = tper.locking.as_mut().unwrap();
         if let Some(gen_key_ace) = locking_sp.ace.get_mut(&locking::ace::K_AES_128_GLOBAL_RANGE_GEN_KEY) {
             gen_key_ace.boolean_expr = Some(ace_expr!(ANYBODY));
-        } else if let Some(gen_key_ace) = locking_sp.ace.get_mut(&locking::ace::K_AES_256_GLOBAL_RANGE_GEN_KEY) {
+        }
+        if let Some(gen_key_ace) = locking_sp.ace.get_mut(&locking::ace::K_AES_256_GLOBAL_RANGE_GEN_KEY) {
             gen_key_ace.boolean_expr = Some(ace_expr!(ANYBODY));
         }
     });
