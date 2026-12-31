@@ -154,8 +154,8 @@ mod tests {
     use googletest::matchers::*;
     use rstest::rstest;
     use sed_spec::objects::ace_expr;
-    use sed_spec::uid_registry::opal_2::locking::authority::{ADMIN, ADMINS, USER};
-    use sed_spec::uid_registry::opal_2::locking::locking::{GLOBAL_RANGE, RANGE};
+    use sed_spec::uid_registry::common::locking::authority::{ADMIN, ADMINS, USER};
+    use sed_spec::uid_registry::common::locking::locking::{GLOBAL_RANGE, RANGE};
 
     use crate::locking_config::access_control::ace_expr::AceExpr;
 

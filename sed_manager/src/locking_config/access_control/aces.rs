@@ -14,7 +14,7 @@ use sed_spec::objects::{
 };
 use sed_spec::types::AceOperand;
 use sed_spec::uid_registry::core::shared::table_id;
-use sed_spec::uid_registry::{core, enterprise, opal_2};
+use sed_spec::uid_registry::{common, core, enterprise};
 use sed_tper::{Error as TperError, Session};
 use tracing::instrument;
 
@@ -91,8 +91,8 @@ impl GlobalAces {
     }
 
     fn read_ace_table_source(ssc: Ssc) -> AceSource {
-        use opal_2::locking::ace::ACE_GET_ALL;
-        use opal_2::locking::authority::ADMINS;
+        use common::locking::ace::ACE_GET_ALL;
+        use common::locking::authority::ADMINS;
 
         match ssc {
             Ssc::Enterprise => AceSource::Fixed(ace_expr!()),
@@ -101,7 +101,7 @@ impl GlobalAces {
     }
 
     fn set_ace_expressions_source(ssc: Ssc) -> AceSource {
-        use opal_2::locking::authority::ADMINS;
+        use common::locking::authority::ADMINS;
 
         match ssc {
             Ssc::Enterprise => AceSource::Fixed(ace_expr!()),
@@ -110,9 +110,9 @@ impl GlobalAces {
     }
 
     fn read_authority_table_source(ssc: Ssc) -> AceSource {
+        use common::locking::ace::AUTHORITY_GET_ALL;
+        use common::locking::authority::ADMINS;
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
-        use opal_2::locking::ace::AUTHORITY_GET_ALL;
-        use opal_2::locking::authority::ADMINS;
 
         match ssc {
             // `AnyMaster` is needed to call `Next` on the authority table. The
@@ -123,9 +123,9 @@ impl GlobalAces {
     }
 
     fn read_data_store_source(ssc: Ssc) -> AceSource {
+        use common::locking::ace::DATA_STORE_GET_ALL;
+        use common::locking::authority::ADMINS;
         use core::shared::authority::ANYBODY;
-        use opal_2::locking::ace::DATA_STORE_GET_ALL;
-        use opal_2::locking::authority::ADMINS;
 
         match ssc {
             Ssc::Enterprise => AceSource::Fixed(ace_expr!(ANYBODY)),
@@ -134,9 +134,9 @@ impl GlobalAces {
     }
 
     fn write_data_store_source(ssc: Ssc) -> AceSource {
+        use common::locking::ace::DATA_STORE_SET_ALL;
+        use common::locking::authority::ADMINS;
         use enterprise::locking::authority::BAND_MASTERS;
-        use opal_2::locking::ace::DATA_STORE_SET_ALL;
-        use opal_2::locking::authority::ADMINS;
 
         match ssc {
             Ssc::Enterprise => AceSource::Fixed(ace_expr!(BAND_MASTERS)),
@@ -177,8 +177,8 @@ impl MbrAces {
     }
 
     fn set_enable_to_dor_source(ssc: Ssc) -> AceSource {
+        use common::locking::authority::ADMINS;
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
-        use opal_2::locking::authority::ADMINS;
 
         match ssc {
             Ssc::KeyPerIO => AceSource::Fixed(ace_expr!()),
@@ -188,9 +188,9 @@ impl MbrAces {
     }
 
     fn set_done_source(ssc: Ssc) -> AceSource {
+        use common::locking::ace::MBR_CONTROL_SET_DONE_TO_DOR;
+        use common::locking::authority::ADMINS;
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
-        use opal_2::locking::ace::MBR_CONTROL_SET_DONE_TO_DOR;
-        use opal_2::locking::authority::ADMINS;
 
         match ssc {
             Ssc::KeyPerIO => AceSource::Fixed(ace_expr!()),
@@ -202,8 +202,8 @@ impl MbrAces {
     }
 
     fn upload_source(ssc: Ssc) -> AceSource {
+        use common::locking::authority::ADMINS;
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
-        use opal_2::locking::authority::ADMINS;
 
         match ssc {
             Ssc::KeyPerIO => AceSource::Fixed(ace_expr!()),
@@ -257,12 +257,12 @@ impl LockingRangeAces {
 
     fn read_start_to_active_key_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use Ssc::*;
-        use core::shared::authority::ANYBODY;
-        use opal_2::locking::ace::{
+        use common::locking::ace::{
             LOCKING_GLOBAL_RANGE_GET_RANGE_START_TO_ACTIVE_KEY, LOCKING_RANGE_GET_RANGE_START_TO_ACTIVE_KEY,
         };
-        use opal_2::locking::authority::ADMINS;
-        use opal_2::locking::locking::{GLOBAL_RANGE, RANGE};
+        use common::locking::authority::ADMINS;
+        use common::locking::locking::{GLOBAL_RANGE, RANGE};
+        use core::shared::authority::ANYBODY;
 
         match ssc {
             // `Anybody_GetBand` covers `UID` to `ActiveKey`.
@@ -282,19 +282,19 @@ impl LockingRangeAces {
     }
 
     fn set_read_locked_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
-        use opal_2::locking::ace::{LOCKING_GLOBAL_RANGE_SET_RD_LOCKED, LOCKING_RANGE_SET_RD_LOCKED};
+        use common::locking::ace::{LOCKING_GLOBAL_RANGE_SET_RD_LOCKED, LOCKING_RANGE_SET_RD_LOCKED};
         set_locked_source(uid, ssc, LOCKING_GLOBAL_RANGE_SET_RD_LOCKED, |index| LOCKING_RANGE_SET_RD_LOCKED.get(index))
     }
 
     fn set_write_locked_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
-        use opal_2::locking::ace::{LOCKING_GLOBAL_RANGE_SET_WR_LOCKED, LOCKING_RANGE_SET_WR_LOCKED};
+        use common::locking::ace::{LOCKING_GLOBAL_RANGE_SET_WR_LOCKED, LOCKING_RANGE_SET_WR_LOCKED};
         set_locked_source(uid, ssc, LOCKING_GLOBAL_RANGE_SET_WR_LOCKED, |index| LOCKING_RANGE_SET_WR_LOCKED.get(index))
     }
 
     fn set_start_to_lor_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use Ssc::*;
-        use opal_2::locking::authority::ADMINS;
-        use opal_2::locking::locking::{GLOBAL_RANGE, RANGE};
+        use common::locking::authority::ADMINS;
+        use common::locking::locking::{GLOBAL_RANGE, RANGE};
 
         match ssc {
             // `BandMaster{n}_SetBand` (`ReadLockEnabled` to `LockOnReset` for
@@ -308,12 +308,12 @@ impl LockingRangeAces {
     }
 
     fn erase_128_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
-        use opal_2::locking::ace::{K_AES_128_GLOBAL_RANGE_GEN_KEY, K_AES_128_RANGE_GEN_KEY};
+        use common::locking::ace::{K_AES_128_GLOBAL_RANGE_GEN_KEY, K_AES_128_RANGE_GEN_KEY};
         erase_source(uid, ssc, K_AES_128_GLOBAL_RANGE_GEN_KEY, K_AES_128_RANGE_GEN_KEY)
     }
 
     fn erase_256_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
-        use opal_2::locking::ace::{K_AES_256_GLOBAL_RANGE_GEN_KEY, K_AES_256_RANGE_GEN_KEY};
+        use common::locking::ace::{K_AES_256_GLOBAL_RANGE_GEN_KEY, K_AES_256_RANGE_GEN_KEY};
         erase_source(uid, ssc, K_AES_256_GLOBAL_RANGE_GEN_KEY, K_AES_256_RANGE_GEN_KEY)
     }
 }
@@ -321,9 +321,9 @@ impl LockingRangeAces {
 /// Get the ACE source for erasing a locking range.
 fn erase_source(uid: LockingRangeRef, ssc: Ssc, global_range_ace: AceRef, range_ace: UidRange<AceRef>) -> AceSource {
     use Ssc::*;
+    use common::locking::authority::ADMINS;
+    use common::locking::locking::{GLOBAL_RANGE, RANGE};
     use enterprise::locking::authority::ERASE_MASTER;
-    use opal_2::locking::authority::ADMINS;
-    use opal_2::locking::locking::{GLOBAL_RANGE, RANGE};
 
     match ssc {
         Enterprise if enterprise_range_owner(uid).is_some() => AceSource::Fixed(ace_expr!(ERASE_MASTER)),
@@ -346,8 +346,8 @@ fn set_locked_source(
     range_ace: impl Fn(usize) -> Option<AceRef>,
 ) -> AceSource {
     use Ssc::*;
-    use opal_2::locking::authority::ADMINS;
-    use opal_2::locking::locking::{GLOBAL_RANGE, RANGE};
+    use common::locking::authority::ADMINS;
+    use common::locking::locking::{GLOBAL_RANGE, RANGE};
 
     match ssc {
         // `BandMaster{n}_SetBand` covers both `ReadLocked` and `WriteLocked`.
@@ -401,7 +401,7 @@ impl KeyTableSupport {
                 (k_aes_128::GLOBAL_RANGE_KEY, k_aes_256::GLOBAL_RANGE_KEY)
             }
             _ => {
-                use opal_2::locking::{k_aes_128, k_aes_256};
+                use common::locking::{k_aes_128, k_aes_256};
                 (k_aes_128::GLOBAL_RANGE_KEY, k_aes_256::GLOBAL_RANGE_KEY)
             }
         }
@@ -438,7 +438,7 @@ impl AuthorityAces {
 
     fn set_enabled_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
         use AuthorityKind::{AdminSec, User};
-        use opal_2::locking::authority::ADMINS;
+        use common::locking::authority::ADMINS;
 
         let kind = AuthorityKind::from(uid);
 
@@ -452,8 +452,8 @@ impl AuthorityAces {
     fn set_common_name_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
         use AuthorityKind::{AdminSec, User};
         use Ssc::*;
-        use opal_2::locking::ace::USER_SET_COMMON_NAME;
-        use opal_2::locking::authority::ADMINS;
+        use common::locking::ace::USER_SET_COMMON_NAME;
+        use common::locking::authority::ADMINS;
 
         let kind = AuthorityKind::from(uid);
 
@@ -470,8 +470,8 @@ impl AuthorityAces {
     fn set_pin_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
         use AuthorityKind::{AdminSec, BandMaster, EraseMaster, User};
         use Ssc::*;
-        use opal_2::locking::ace::C_PIN_USER_SET_PIN;
-        use opal_2::locking::authority::ADMINS;
+        use common::locking::ace::C_PIN_USER_SET_PIN;
+        use common::locking::authority::ADMINS;
 
         let kind = AuthorityKind::from(uid);
 
@@ -516,7 +516,6 @@ mod tests {
     use Ssc::*;
 
     use rstest::rstest;
-    use sed_spec::uid_registry::core as core_preconfig;
 
     const OPAL2_RUBY: [Ssc; 2] = [OpalV2, Ruby];
     const O1_OL_P1_P2: [Ssc; 4] = [OpalV1, Opalite, PyriteV1, PyriteV2];
@@ -531,10 +530,10 @@ mod tests {
     mod authority_aces {
         use super::*;
 
-        use core_preconfig::shared::authority::ANYBODY;
+        use common::locking::ace::{C_PIN_USER_SET_PIN, USER_SET_COMMON_NAME};
+        use common::locking::authority::{ADMIN, ADMINS, USER};
         use enterprise::locking::authority::{BAND_MASTER, ERASE_MASTER};
-        use opal_2::locking::ace::{C_PIN_USER_SET_PIN, USER_SET_COMMON_NAME};
-        use opal_2::locking::authority::{ADMIN, ADMINS, USER};
+        use sed_spec::uid_registry::core::shared::authority::ANYBODY;
 
         #[rstest]
         #[case::opal_anybody(&OPAL_FAMILY, ANYBODY, AceSource::Fixed(ace_expr!()))]
@@ -607,10 +606,10 @@ mod tests {
     mod global_aces {
         use super::*;
 
-        use core_preconfig::shared::authority::ANYBODY;
+        use common::locking::ace::{ACE_GET_ALL, AUTHORITY_GET_ALL, DATA_STORE_GET_ALL, DATA_STORE_SET_ALL};
+        use common::locking::authority::ADMINS;
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
-        use opal_2::locking::ace::{ACE_GET_ALL, AUTHORITY_GET_ALL, DATA_STORE_GET_ALL, DATA_STORE_SET_ALL};
-        use opal_2::locking::authority::ADMINS;
+        use sed_spec::uid_registry::core::shared::authority::ANYBODY;
 
         #[rstest]
         #[case::opal(&OPAL_FAMILY_KPIO, AceSource::Editable { ace: ACE_GET_ALL, default: ace_expr!(ADMINS) })]
@@ -665,8 +664,8 @@ mod tests {
     mod mbr_aces {
         use super::*;
 
-        use opal_2::locking::ace::MBR_CONTROL_SET_DONE_TO_DOR;
-        use opal_2::locking::authority::ADMINS;
+        use common::locking::ace::MBR_CONTROL_SET_DONE_TO_DOR;
+        use common::locking::authority::ADMINS;
         use sed_spec::uid_registry::enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
 
         #[rstest]
@@ -707,17 +706,17 @@ mod tests {
     mod locking_range_aces {
         use super::*;
 
-        use core_preconfig::shared::authority::ANYBODY;
-        use enterprise::locking::authority::{BAND_MASTER, ERASE_MASTER};
-        use enterprise::locking::locking::BAND;
-        use opal_2::locking::ace::{
+        use common::locking::ace::{
             K_AES_128_GLOBAL_RANGE_GEN_KEY, K_AES_128_RANGE_GEN_KEY, K_AES_256_GLOBAL_RANGE_GEN_KEY,
             K_AES_256_RANGE_GEN_KEY, LOCKING_GLOBAL_RANGE_GET_RANGE_START_TO_ACTIVE_KEY,
             LOCKING_GLOBAL_RANGE_SET_RD_LOCKED, LOCKING_GLOBAL_RANGE_SET_WR_LOCKED,
             LOCKING_RANGE_GET_RANGE_START_TO_ACTIVE_KEY, LOCKING_RANGE_SET_RD_LOCKED, LOCKING_RANGE_SET_WR_LOCKED,
         };
-        use opal_2::locking::authority::ADMINS;
-        use opal_2::locking::locking::{GLOBAL_RANGE, RANGE};
+        use common::locking::authority::ADMINS;
+        use common::locking::locking::{GLOBAL_RANGE, RANGE};
+        use enterprise::locking::authority::{BAND_MASTER, ERASE_MASTER};
+        use enterprise::locking::locking::BAND;
+        use sed_spec::uid_registry::core::shared::authority::ANYBODY;
 
         fn editable(ace: AceRef) -> AceSource {
             AceSource::Editable { ace, default: ace_expr!(ADMINS) }
@@ -841,7 +840,7 @@ mod tests {
         use super::*;
 
         #[rstest]
-        #[case::opal(&OPAL_FAMILY_KPIO, opal_2::locking::k_aes_128::GLOBAL_RANGE_KEY, opal_2::locking::k_aes_256::GLOBAL_RANGE_KEY)]
+        #[case::opal(&OPAL_FAMILY_KPIO, common::locking::k_aes_128::GLOBAL_RANGE_KEY, common::locking::k_aes_256::GLOBAL_RANGE_KEY)]
         #[case::enterprise(&[Enterprise], enterprise::locking::k_aes_128::GLOBAL_RANGE_KEY, enterprise::locking::k_aes_256::GLOBAL_RANGE_KEY)]
         fn global_range_keys(#[case] sscs: &[Ssc], #[case] key_128: KAes128Ref, #[case] key_256: KAes256Ref) {
             for ssc in sscs {

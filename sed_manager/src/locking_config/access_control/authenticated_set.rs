@@ -54,9 +54,9 @@ mod tests {
     use rstest::rstest;
     use sed_spec::objects::ace_expr;
     use sed_spec::types::AceOperand;
+    use sed_spec::uid_registry::common::locking::authority::{ADMIN, ADMINS, USER, USERS};
     use sed_spec::uid_registry::core::shared::authority::ANYBODY;
     use sed_spec::uid_registry::enterprise::locking::authority::{BAND_MASTER, BAND_MASTERS, ERASE_MASTER};
-    use sed_spec::uid_registry::opal_2::locking::authority::{ADMIN, ADMINS, USER, USERS};
 
     use super::*;
 
