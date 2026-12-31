@@ -23,26 +23,36 @@ This document is temporary, delete it once the tests are implemented.
     - `login_as_anybody(tper)`: log in as `ANYBODY` without a password.
     - `set_device_ace(device, ace, expr)`: overwrite an ACE's `BooleanExpr`
       through `device.modify`.
-    - `expected_aces(ssc, editable)`: build the expected `Aces` of an Opal-family
-      preconfiguration, see below.
+    - `expected_aces(device, wrap)`: derive the expected `Aces` of an Opal-family
+      device from its tables, see below.
 3. Update the documentation of `get_access_control`: it promises the initial
    configuration to authorities without read permission, but loading fails for
    `Anybody` on Enterprise.
 
-### The expected value builder
+### Deriving the expected values
 
-`expected_aces` takes a closure, `editable: impl Fn(AceRef, Vec<AceOperand>) ->
-AceExpr`, which receives the UID and the default expression of each editable ACE.
-Fixed slots are always filled with `AceExpr::Fixed`. The closure lets the test
-cases share the builder:
+`expected_aces` reads the tables of the virtual device's Locking SP through
+`device.inspect`. The preconfigurations are independent of `aces.rs`, so the tests
+don't verify the code against itself, and there is no need to copy the default
+expressions into the tests. Don't use the `*_source` functions for this.
 
-- A: `|_, default| Loaded(default)`
-- B, C: `|_, default| Assumed(default)`
-- D: like A, except for `ACE_ACE_Get_All`
-- E: `|ace, _| Loaded(unique[&ace])`
+| Needed                                 | Source                                                     |
+| -------------------------------------- | ---------------------------------------------------------- |
+| Expression                             | `boolean_expr` of the ACE                                  |
+| Editable or fixed                      | Editable if `AccessControl` has a `Set` row for the ACE    |
+| Whether an ACE applies to an authority | The ACL of `Set` on the authority, or on its `C_PIN`       |
+| Locking ranges and authorities         | Keys of the `Locking` and `Authority` tables               |
+| `erase_128`, `erase_256`, `mbr`        | Whether the `K_AES_128`, `K_AES_256`, and MBR tables exist |
 
-The builder should spell out the expected values, and not reuse the `*_source`
-functions, otherwise the tests would verify the code against itself.
+- Editable slots are wrapped by the `wrap` parameter, which is `AceExpr::Loaded`
+  or `AceExpr::Assumed`. Fixed slots are always `AceExpr::Fixed`.
+- If none of the slot's ACEs apply to an authority, the slot is `Fixed(empty)`.
+- The mapping from slots to ACEs (e.g. `set_read_locked` of `Range{n}` is
+  `ACE_Locking_Range{n}_Set_RdLocked`) is written by hand, because this is what E
+  verifies. It is the same for the whole Opal family.
+
+The builder reflects the current state of the device, so it matters if it's called
+before or after a test modifies the device.
 
 ## Preconfigurations of the virtual device
 
@@ -70,8 +80,11 @@ for each of Opal 1, Opal 2, Opalite, Pyrite 1, Pyrite 2, and Ruby.
 
 ### A. `load_as_admin` (Opal family)
 
-Log in as Admin1, and compare the whole `Aces` against the preconfiguration with
-a single `eq`. Every editable slot is `Loaded(default)`.
+Log in as Admin1, and compare the whole `Aces` against
+`expected_aces(device, Loaded)` with a single `eq`. This also verifies that the
+hardcoded expressions of the fixed slots match the device.
+
+The details below are for reference, the tests don't have to spell them out:
 
 - **Global**: `read_ace_table`, `read_authority_table`, `read_data_store`,
   `write_data_store` are editable, `Admins` by default. `set_ace_expressions` is
@@ -99,7 +112,10 @@ every authority on the other SSCs.
 ### B. `load_as_user` (Opal family)
 
 Enable User1, and log in as User1. The structure is the same as in A, but every
-editable slot is `Assumed(default)`, because `ACE_ACE_Get_All` is Admins-only.
+editable slot is `Assumed`, because `ACE_ACE_Get_All` is Admins-only. Comparing
+against `expected_aces(device, Assumed)` verifies that the hardcoded defaults match
+the device.
+
 The MBR and the key tables are still detected, which shows that the probes don't
 depend on the authority.
 
@@ -111,15 +127,16 @@ parametrized test body.
 ### D. `load_as_user_with_ace_read_access` (Opal family)
 
 Change `ACE_ACE_Get_All` to `Admins OR Users`, then load as User1. All editable
-slots are `Loaded`, and `read_ace_table` is `Loaded(Admins OR Users)`. This
-verifies that loading depends on what the device returns, not on who is logged in.
+slots are `Loaded`, and `read_ace_table` is `Loaded(Admins OR Users)`. Derive the
+expected value after the change. This verifies that loading depends on what the
+device returns, not on who is logged in.
 
 ### E. `load_maps_every_editable_ace_to_its_slot` (Opal family)
 
 Give every editable ACE on the device a unique expression, e.g. `USER.get(k)`
 with a distinct `k` for each ACE. The virtual device doesn't validate the
-operands. Load as Admin1, and compare against the `Aces` built from the same
-mapping. This catches wrong index arithmetic (e.g. `Range{n}` vs.
+operands. Load as Admin1, and compare against the expected value derived after the
+change. This catches wrong index arithmetic (e.g. `Range{n}` vs.
 `Range{n}_GenKey`), swapped fields, and mixups between the global range and the
 other ranges.
 
@@ -129,8 +146,9 @@ becomes `Assumed`.
 
 ### F. `load_ignores_device_values_of_fixed_aces` (Opal family)
 
-Change the non-editable ACEs on the device, then load as Admin1. The result is
-the same as in A, documenting that fixed slots are never read. The ACEs to change,
+Change the non-editable ACEs on the device, then load as Admin1. The result
+matches the expected value derived before the change, documenting that fixed slots
+are never read. The ACEs to change,
 where the device has them:
 
 - `ACE_ACE_Set_BooleanExpression`
@@ -147,7 +165,7 @@ where the device has them:
 
 Shadow MBR is optional for these SSCs, but the virtual devices have it. Set both
 `mbr` and `mbr_control` of the Locking SP to `None`, then load as Admin1. `mbr` is
-`None`, everything else is the same as in A.
+`None`, everything else matches the expected value derived before the change.
 
 The virtual device reports the removed table as `InvalidParameter`. The
 `NotAuthorized` response is covered by H, because Enterprise has no
@@ -155,8 +173,9 @@ The virtual device reports the removed table as `InvalidParameter`. The
 
 ### H. `load_enterprise` (Enterprise)
 
-Load as BandMaster1 and as EraseMaster. The result is the same for both, and every
-slot is `Fixed`:
+Load as BandMaster1 and as EraseMaster. The result is the same for both. Enterprise
+uses different ACEs than the Opal family, but every slot is `Fixed` and there are
+only a few patterns, so the expected values are written by hand:
 
 - **Global**: `read_ace_table` and `set_ace_expressions` are empty,
   `read_authority_table` is `BandMasters OR EraseMaster`, `read_data_store` is
@@ -172,8 +191,9 @@ slot is `Fixed`:
 ### I. `load_enterprise_as_anybody_fails` (Enterprise)
 
 Logging in as `Anybody` succeeds, but `get_access_control` returns
-`NotAuthorized`, because only the BandMasters and EraseMaster can list the
-authorities. This is intended: launching the locking configuration as `Anybody`
+`NotAuthorized`, because only the BandMasters and EraseMaster can call
+`Next` on the `Locking` table. (`Next` on the `Authority` table is allowed for
+`Anybody`.) This is intended: launching the locking configuration as `Anybody`
 is not a use case.
 
 ### J. `permissions_from_loaded_aces` (optional)
