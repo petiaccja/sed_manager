@@ -577,39 +577,39 @@
                 "acl": ["$Locking::ACE::ACE_Set_BooleanExpression"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::ACE::K_AES_256_GlobalRange_GenKey.$MethodID::Set": {
+            "$Locking::ACE::K_AES_128_GlobalRange_GenKey.$MethodID::Set": {
                 "acl": ["$Locking::ACE::ACE_Set_BooleanExpression"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::ACE::K_AES_256_Range1_GenKey.$MethodID::Set": {
+            "$Locking::ACE::K_AES_128_Range1_GenKey.$MethodID::Set": {
                 "acl": ["$Locking::ACE::ACE_Set_BooleanExpression"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::ACE::K_AES_256_Range2_GenKey.$MethodID::Set": {
+            "$Locking::ACE::K_AES_128_Range2_GenKey.$MethodID::Set": {
                 "acl": ["$Locking::ACE::ACE_Set_BooleanExpression"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::ACE::K_AES_256_Range3_GenKey.$MethodID::Set": {
+            "$Locking::ACE::K_AES_128_Range3_GenKey.$MethodID::Set": {
                 "acl": ["$Locking::ACE::ACE_Set_BooleanExpression"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::ACE::K_AES_256_Range4_GenKey.$MethodID::Set": {
+            "$Locking::ACE::K_AES_128_Range4_GenKey.$MethodID::Set": {
                 "acl": ["$Locking::ACE::ACE_Set_BooleanExpression"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::ACE::K_AES_256_Range5_GenKey.$MethodID::Set": {
+            "$Locking::ACE::K_AES_128_Range5_GenKey.$MethodID::Set": {
                 "acl": ["$Locking::ACE::ACE_Set_BooleanExpression"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::ACE::K_AES_256_Range6_GenKey.$MethodID::Set": {
+            "$Locking::ACE::K_AES_128_Range6_GenKey.$MethodID::Set": {
                 "acl": ["$Locking::ACE::ACE_Set_BooleanExpression"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::ACE::K_AES_256_Range7_GenKey.$MethodID::Set": {
+            "$Locking::ACE::K_AES_128_Range7_GenKey.$MethodID::Set": {
                 "acl": ["$Locking::ACE::ACE_Set_BooleanExpression"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::ACE::K_AES_256_Range8_GenKey.$MethodID::Set": {
+            "$Locking::ACE::K_AES_128_Range8_GenKey.$MethodID::Set": {
                 "acl": ["$Locking::ACE::ACE_Set_BooleanExpression"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
@@ -1128,76 +1128,76 @@
                 "acl": ["$Locking::ACE::Admin"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::GlobalRange_Key.$MethodID::Get": {
+            "$Locking::K_AES_128::GlobalRange_Key.$MethodID::Get": {
                 "acl": ["$Locking::ACE::K_AES_Mode"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::GlobalRange_Key.$MethodID::GenKey": {
-                "acl": ["$Locking::ACE::K_AES_256_GlobalRange_GenKey"],
+            "$Locking::K_AES_128::GlobalRange_Key.$MethodID::GenKey": {
+                "acl": ["$Locking::ACE::K_AES_128_GlobalRange_GenKey"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range1_Key.$MethodID::Get": {
+            "$Locking::K_AES_128::Range1_Key.$MethodID::Get": {
                 "acl": ["$Locking::ACE::K_AES_Mode"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range1_Key.$MethodID::GenKey": {
-                "acl": ["$Locking::ACE::K_AES_256_Range1_GenKey"],
+            "$Locking::K_AES_128::Range1_Key.$MethodID::GenKey": {
+                "acl": ["$Locking::ACE::K_AES_128_Range1_GenKey"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range2_Key.$MethodID::Get": {
+            "$Locking::K_AES_128::Range2_Key.$MethodID::Get": {
                 "acl": ["$Locking::ACE::K_AES_Mode"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range2_Key.$MethodID::GenKey": {
-                "acl": ["$Locking::ACE::K_AES_256_Range2_GenKey"],
+            "$Locking::K_AES_128::Range2_Key.$MethodID::GenKey": {
+                "acl": ["$Locking::ACE::K_AES_128_Range2_GenKey"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range3_Key.$MethodID::Get": {
+            "$Locking::K_AES_128::Range3_Key.$MethodID::Get": {
                 "acl": ["$Locking::ACE::K_AES_Mode"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range3_Key.$MethodID::GenKey": {
-                "acl": ["$Locking::ACE::K_AES_256_Range3_GenKey"],
+            "$Locking::K_AES_128::Range3_Key.$MethodID::GenKey": {
+                "acl": ["$Locking::ACE::K_AES_128_Range3_GenKey"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range4_Key.$MethodID::Get": {
+            "$Locking::K_AES_128::Range4_Key.$MethodID::Get": {
                 "acl": ["$Locking::ACE::K_AES_Mode"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range4_Key.$MethodID::GenKey": {
-                "acl": ["$Locking::ACE::K_AES_256_Range4_GenKey"],
+            "$Locking::K_AES_128::Range4_Key.$MethodID::GenKey": {
+                "acl": ["$Locking::ACE::K_AES_128_Range4_GenKey"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range5_Key.$MethodID::Get": {
+            "$Locking::K_AES_128::Range5_Key.$MethodID::Get": {
                 "acl": ["$Locking::ACE::K_AES_Mode"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range5_Key.$MethodID::GenKey": {
-                "acl": ["$Locking::ACE::K_AES_256_Range5_GenKey"],
+            "$Locking::K_AES_128::Range5_Key.$MethodID::GenKey": {
+                "acl": ["$Locking::ACE::K_AES_128_Range5_GenKey"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range6_Key.$MethodID::Get": {
+            "$Locking::K_AES_128::Range6_Key.$MethodID::Get": {
                 "acl": ["$Locking::ACE::K_AES_Mode"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range6_Key.$MethodID::GenKey": {
-                "acl": ["$Locking::ACE::K_AES_256_Range6_GenKey"],
+            "$Locking::K_AES_128::Range6_Key.$MethodID::GenKey": {
+                "acl": ["$Locking::ACE::K_AES_128_Range6_GenKey"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range7_Key.$MethodID::Get": {
+            "$Locking::K_AES_128::Range7_Key.$MethodID::Get": {
                 "acl": ["$Locking::ACE::K_AES_Mode"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range7_Key.$MethodID::GenKey": {
-                "acl": ["$Locking::ACE::K_AES_256_Range7_GenKey"],
+            "$Locking::K_AES_128::Range7_Key.$MethodID::GenKey": {
+                "acl": ["$Locking::ACE::K_AES_128_Range7_GenKey"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range8_Key.$MethodID::Get": {
+            "$Locking::K_AES_128::Range8_Key.$MethodID::Get": {
                 "acl": ["$Locking::ACE::K_AES_Mode"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
-            "$Locking::K_AES_256::Range8_Key.$MethodID::GenKey": {
-                "acl": ["$Locking::ACE::K_AES_256_Range8_GenKey"],
+            "$Locking::K_AES_128::Range8_Key.$MethodID::GenKey": {
+                "acl": ["$Locking::ACE::K_AES_128_Range8_GenKey"],
                 "get_acl_acl": ["$Locking::ACE::Anybody"]
             },
             "$Locking::TableID::DataStore.$MethodID::Get": {
@@ -1447,9 +1447,9 @@
                 ],
                 "columns": [3]
             },
-            "$Locking::ACE::K_AES_256_GlobalRange_GenKey": {
-                "uid": "$Locking::ACE::K_AES_256_GlobalRange_GenKey",
-                "name": "ACE_K_AES_256_GlobalRange_GenKey",
+            "$Locking::ACE::K_AES_128_GlobalRange_GenKey": {
+                "uid": "$Locking::ACE::K_AES_128_GlobalRange_GenKey",
+                "name": "ACE_K_AES_128_GlobalRange_GenKey",
                 "boolean_expr": [
                     {
                         "Authority": "$Locking::Authority::Admins"
@@ -1457,9 +1457,9 @@
                 ],
                 "columns": [0, 1, 2, 3, 4]
             },
-            "$Locking::ACE::K_AES_256_Range1_GenKey": {
-                "uid": "$Locking::ACE::K_AES_256_Range1_GenKey",
-                "name": "ACE_K_AES_256_Range1_GenKey",
+            "$Locking::ACE::K_AES_128_Range1_GenKey": {
+                "uid": "$Locking::ACE::K_AES_128_Range1_GenKey",
+                "name": "ACE_K_AES_128_Range1_GenKey",
                 "boolean_expr": [
                     {
                         "Authority": "$Locking::Authority::Admins"
@@ -1467,9 +1467,9 @@
                 ],
                 "columns": [0, 1, 2, 3, 4]
             },
-            "$Locking::ACE::K_AES_256_Range2_GenKey": {
-                "uid": "$Locking::ACE::K_AES_256_Range2_GenKey",
-                "name": "ACE_K_AES_256_Range2_GenKey",
+            "$Locking::ACE::K_AES_128_Range2_GenKey": {
+                "uid": "$Locking::ACE::K_AES_128_Range2_GenKey",
+                "name": "ACE_K_AES_128_Range2_GenKey",
                 "boolean_expr": [
                     {
                         "Authority": "$Locking::Authority::Admins"
@@ -1477,9 +1477,9 @@
                 ],
                 "columns": [0, 1, 2, 3, 4]
             },
-            "$Locking::ACE::K_AES_256_Range3_GenKey": {
-                "uid": "$Locking::ACE::K_AES_256_Range3_GenKey",
-                "name": "ACE_K_AES_256_Range3_GenKey",
+            "$Locking::ACE::K_AES_128_Range3_GenKey": {
+                "uid": "$Locking::ACE::K_AES_128_Range3_GenKey",
+                "name": "ACE_K_AES_128_Range3_GenKey",
                 "boolean_expr": [
                     {
                         "Authority": "$Locking::Authority::Admins"
@@ -1487,9 +1487,9 @@
                 ],
                 "columns": [0, 1, 2, 3, 4]
             },
-            "$Locking::ACE::K_AES_256_Range4_GenKey": {
-                "uid": "$Locking::ACE::K_AES_256_Range4_GenKey",
-                "name": "ACE_K_AES_256_Range4_GenKey",
+            "$Locking::ACE::K_AES_128_Range4_GenKey": {
+                "uid": "$Locking::ACE::K_AES_128_Range4_GenKey",
+                "name": "ACE_K_AES_128_Range4_GenKey",
                 "boolean_expr": [
                     {
                         "Authority": "$Locking::Authority::Admins"
@@ -1497,9 +1497,9 @@
                 ],
                 "columns": [0, 1, 2, 3, 4]
             },
-            "$Locking::ACE::K_AES_256_Range5_GenKey": {
-                "uid": "$Locking::ACE::K_AES_256_Range5_GenKey",
-                "name": "ACE_K_AES_256_Range5_GenKey",
+            "$Locking::ACE::K_AES_128_Range5_GenKey": {
+                "uid": "$Locking::ACE::K_AES_128_Range5_GenKey",
+                "name": "ACE_K_AES_128_Range5_GenKey",
                 "boolean_expr": [
                     {
                         "Authority": "$Locking::Authority::Admins"
@@ -1507,9 +1507,9 @@
                 ],
                 "columns": [0, 1, 2, 3, 4]
             },
-            "$Locking::ACE::K_AES_256_Range6_GenKey": {
-                "uid": "$Locking::ACE::K_AES_256_Range6_GenKey",
-                "name": "ACE_K_AES_256_Range6_GenKey",
+            "$Locking::ACE::K_AES_128_Range6_GenKey": {
+                "uid": "$Locking::ACE::K_AES_128_Range6_GenKey",
+                "name": "ACE_K_AES_128_Range6_GenKey",
                 "boolean_expr": [
                     {
                         "Authority": "$Locking::Authority::Admins"
@@ -1517,9 +1517,9 @@
                 ],
                 "columns": [0, 1, 2, 3, 4]
             },
-            "$Locking::ACE::K_AES_256_Range7_GenKey": {
-                "uid": "$Locking::ACE::K_AES_256_Range7_GenKey",
-                "name": "ACE_K_AES_256_Range7_GenKey",
+            "$Locking::ACE::K_AES_128_Range7_GenKey": {
+                "uid": "$Locking::ACE::K_AES_128_Range7_GenKey",
+                "name": "ACE_K_AES_128_Range7_GenKey",
                 "boolean_expr": [
                     {
                         "Authority": "$Locking::Authority::Admins"
@@ -1527,9 +1527,9 @@
                 ],
                 "columns": [0, 1, 2, 3, 4]
             },
-            "$Locking::ACE::K_AES_256_Range8_GenKey": {
-                "uid": "$Locking::ACE::K_AES_256_Range8_GenKey",
-                "name": "ACE_K_AES_256_Range8_GenKey",
+            "$Locking::ACE::K_AES_128_Range8_GenKey": {
+                "uid": "$Locking::ACE::K_AES_128_Range8_GenKey",
+                "name": "ACE_K_AES_128_Range8_GenKey",
                 "boolean_expr": [
                     {
                         "Authority": "$Locking::Authority::Admins"
@@ -2563,103 +2563,85 @@
                 "persistence": false
             }
         },
-        "k_aes_256": {
-            "$Locking::K_AES_256::GlobalRange_Key": {
-                "uid": "$Locking::K_AES_256::GlobalRange_Key",
-                "name": "K_AES_256_GlobalRange_Key",
+        "k_aes_128": {
+            "$Locking::K_AES_128::GlobalRange_Key": {
+                "uid": "$Locking::K_AES_128::GlobalRange_Key",
+                "name": "K_AES_128_GlobalRange_Key",
                 "key": [
                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
                 ],
                 "mode": "XTS"
             },
-            "$Locking::K_AES_256::Range1_Key": {
-                "uid": "$Locking::K_AES_256::Range1_Key",
-                "name": "K_AES_256_Range1_Key",
+            "$Locking::K_AES_128::Range1_Key": {
+                "uid": "$Locking::K_AES_128::Range1_Key",
+                "name": "K_AES_128_Range1_Key",
                 "key": [
                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
                 ],
                 "mode": "XTS"
             },
-            "$Locking::K_AES_256::Range2_Key": {
-                "uid": "$Locking::K_AES_256::Range2_Key",
-                "name": "K_AES_256_Range2_Key",
+            "$Locking::K_AES_128::Range2_Key": {
+                "uid": "$Locking::K_AES_128::Range2_Key",
+                "name": "K_AES_128_Range2_Key",
                 "key": [
                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
                 ],
                 "mode": "XTS"
             },
-            "$Locking::K_AES_256::Range3_Key": {
-                "uid": "$Locking::K_AES_256::Range3_Key",
-                "name": "K_AES_256_Range3_Key",
+            "$Locking::K_AES_128::Range3_Key": {
+                "uid": "$Locking::K_AES_128::Range3_Key",
+                "name": "K_AES_128_Range3_Key",
                 "key": [
                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
                 ],
                 "mode": "XTS"
             },
-            "$Locking::K_AES_256::Range4_Key": {
-                "uid": "$Locking::K_AES_256::Range4_Key",
-                "name": "K_AES_256_Range4_Key",
+            "$Locking::K_AES_128::Range4_Key": {
+                "uid": "$Locking::K_AES_128::Range4_Key",
+                "name": "K_AES_128_Range4_Key",
                 "key": [
                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
                 ],
                 "mode": "XTS"
             },
-            "$Locking::K_AES_256::Range5_Key": {
-                "uid": "$Locking::K_AES_256::Range5_Key",
-                "name": "K_AES_256_Range5_Key",
+            "$Locking::K_AES_128::Range5_Key": {
+                "uid": "$Locking::K_AES_128::Range5_Key",
+                "name": "K_AES_128_Range5_Key",
                 "key": [
                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
                 ],
                 "mode": "XTS"
             },
-            "$Locking::K_AES_256::Range6_Key": {
-                "uid": "$Locking::K_AES_256::Range6_Key",
-                "name": "K_AES_256_Range6_Key",
+            "$Locking::K_AES_128::Range6_Key": {
+                "uid": "$Locking::K_AES_128::Range6_Key",
+                "name": "K_AES_128_Range6_Key",
                 "key": [
                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
                 ],
                 "mode": "XTS"
             },
-            "$Locking::K_AES_256::Range7_Key": {
-                "uid": "$Locking::K_AES_256::Range7_Key",
-                "name": "K_AES_256_Range7_Key",
+            "$Locking::K_AES_128::Range7_Key": {
+                "uid": "$Locking::K_AES_128::Range7_Key",
+                "name": "K_AES_128_Range7_Key",
                 "key": [
                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
                 ],
                 "mode": "XTS"
             },
-            "$Locking::K_AES_256::Range8_Key": {
-                "uid": "$Locking::K_AES_256::Range8_Key",
-                "name": "K_AES_256_Range8_Key",
+            "$Locking::K_AES_128::Range8_Key": {
+                "uid": "$Locking::K_AES_128::Range8_Key",
+                "name": "K_AES_128_Range8_Key",
                 "key": [
                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
                 ],
                 "mode": "XTS"
             }
@@ -2676,7 +2658,7 @@
                 "read_locked": false,
                 "write_locked": false,
                 "lock_on_reset": ["PowerCycle"],
-                "active_key": "$Locking::K_AES_256::GlobalRange_Key"
+                "active_key": "$Locking::K_AES_128::GlobalRange_Key"
             },
             "$Locking::Locking::Range1": {
                 "uid": "$Locking::Locking::Range1",
@@ -2689,7 +2671,7 @@
                 "read_locked": false,
                 "write_locked": false,
                 "lock_on_reset": ["PowerCycle"],
-                "active_key": "$Locking::K_AES_256::Range1_Key"
+                "active_key": "$Locking::K_AES_128::Range1_Key"
             },
             "$Locking::Locking::Range2": {
                 "uid": "$Locking::Locking::Range2",
@@ -2702,7 +2684,7 @@
                 "read_locked": false,
                 "write_locked": false,
                 "lock_on_reset": ["PowerCycle"],
-                "active_key": "$Locking::K_AES_256::Range2_Key"
+                "active_key": "$Locking::K_AES_128::Range2_Key"
             },
             "$Locking::Locking::Range3": {
                 "uid": "$Locking::Locking::Range3",
@@ -2715,7 +2697,7 @@
                 "read_locked": false,
                 "write_locked": false,
                 "lock_on_reset": ["PowerCycle"],
-                "active_key": "$Locking::K_AES_256::Range3_Key"
+                "active_key": "$Locking::K_AES_128::Range3_Key"
             },
             "$Locking::Locking::Range4": {
                 "uid": "$Locking::Locking::Range4",
@@ -2728,7 +2710,7 @@
                 "read_locked": false,
                 "write_locked": false,
                 "lock_on_reset": ["PowerCycle"],
-                "active_key": "$Locking::K_AES_256::Range4_Key"
+                "active_key": "$Locking::K_AES_128::Range4_Key"
             },
             "$Locking::Locking::Range5": {
                 "uid": "$Locking::Locking::Range5",
@@ -2741,7 +2723,7 @@
                 "read_locked": false,
                 "write_locked": false,
                 "lock_on_reset": ["PowerCycle"],
-                "active_key": "$Locking::K_AES_256::Range5_Key"
+                "active_key": "$Locking::K_AES_128::Range5_Key"
             },
             "$Locking::Locking::Range6": {
                 "uid": "$Locking::Locking::Range6",
@@ -2754,7 +2736,7 @@
                 "read_locked": false,
                 "write_locked": false,
                 "lock_on_reset": ["PowerCycle"],
-                "active_key": "$Locking::K_AES_256::Range6_Key"
+                "active_key": "$Locking::K_AES_128::Range6_Key"
             },
             "$Locking::Locking::Range7": {
                 "uid": "$Locking::Locking::Range7",
@@ -2767,7 +2749,7 @@
                 "read_locked": false,
                 "write_locked": false,
                 "lock_on_reset": ["PowerCycle"],
-                "active_key": "$Locking::K_AES_256::Range7_Key"
+                "active_key": "$Locking::K_AES_128::Range7_Key"
             },
             "$Locking::Locking::Range8": {
                 "uid": "$Locking::Locking::Range8",
@@ -2780,7 +2762,7 @@
                 "read_locked": false,
                 "write_locked": false,
                 "lock_on_reset": ["PowerCycle"],
-                "active_key": "$Locking::K_AES_256::Range8_Key"
+                "active_key": "$Locking::K_AES_128::Range8_Key"
             }
         },
         "locking_info_ext": {
@@ -2867,9 +2849,9 @@
                 "mandatory_write_granularity": 1,
                 "recommended_access_granularity": 1
             },
-            "$Table::K_AES_256": {
-                "uid": "$Table::K_AES_256",
-                "name": "K_AES_256",
+            "$Table::K_AES_128": {
+                "uid": "$Table::K_AES_128",
+                "name": "K_AES_128",
                 "kind": "Object",
                 "mandatory_write_granularity": 0,
                 "recommended_access_granularity": 0
