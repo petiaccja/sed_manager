@@ -18,7 +18,7 @@ use sed_spec::methods::{
     SetBytes, SetObject, SetResult, extract_method,
 };
 use sed_spec::objects::{
-    AccessControlRef, Ace, Authority, AuthorityRef, CPin, EvalAceExpr, KAes256, LockingInfoExt, LockingRange,
+    AccessControlRef, Ace, Authority, AuthorityRef, CPin, EvalAceExpr, KAes128, KAes256, LockingInfoExt, LockingRange,
     LockingRangeRef, MbrControl, MediaKeyRef, MethodRef, SecurityProvider as SecurityProviderObj, SecurityProviderRef,
     TableDesc,
 };
@@ -148,6 +148,7 @@ impl Session {
                 SetAuthority(p) => make_result(self.set_obj(tper, invoking_id, p, Sp::authority_mut)),
                 SetBytes(params) => make_result(self.set_bytes(tper, invoking_id, params)),
                 SetCPin(p) => make_result(self.set_obj(tper, invoking_id, p, Sp::c_pin_mut)),
+                SetKAes128(p) => make_result(self.set_obj_opt(tper, invoking_id, p, Sp::k_aes_128_mut)),
                 SetKAes256(p) => make_result(self.set_obj_opt(tper, invoking_id, p, Sp::k_aes_256_mut)),
                 SetLockingRange(p) => make_result(self.set_obj_opt(tper, invoking_id, p, Sp::locking_mut)),
                 SetMbrControl(p) => make_result(self.set_obj_opt(tper, invoking_id, p, Sp::mbr_control_mut)),
@@ -278,6 +279,14 @@ impl Session {
                 table_id::C_PIN => {
                     get_slice(sp.c_pin(), object, start_column, end_column, permitted_columns).map(GetResult::CPin)
                 }
+                table_id::K_AES_128 => get_slice(
+                    sp.k_aes_128().ok_or(MethodStatus::InvalidParameter)?,
+                    object,
+                    start_column,
+                    end_column,
+                    permitted_columns,
+                )
+                .map(GetResult::KAes128),
                 table_id::K_AES_256 => get_slice(
                     sp.k_aes_256().ok_or(MethodStatus::InvalidParameter)?,
                     object,
@@ -442,6 +451,7 @@ impl Session {
             table_id::ACE => list_objects(Some(sp.ace()), params.where_, params.count)?,
             table_id::AUTHORITY => list_objects(Some(sp.authority()), params.where_, params.count)?,
             table_id::C_PIN => list_objects(Some(sp.c_pin()), params.where_, params.count)?,
+            table_id::K_AES_128 => list_objects(sp.k_aes_128(), params.where_, params.count)?,
             table_id::K_AES_256 => list_objects(sp.k_aes_256(), params.where_, params.count)?,
             table_id::LOCKING => list_objects(sp.locking(), params.where_, params.count)?,
             table_id::MBR_CONTROL => list_objects(sp.mbr_control(), params.where_, params.count)?,
@@ -784,6 +794,7 @@ enum GetResult<'tper> {
     Ace(ObjectSlice<'tper, Ace>),
     Authority(ObjectSlice<'tper, Authority>),
     CPin(ObjectSlice<'tper, CPin>),
+    KAes128(ObjectSlice<'tper, KAes128>),
     KAes256(ObjectSlice<'tper, KAes256>),
     LockingRange(ObjectSlice<'tper, LockingRange>),
     LockingInfoExt(ObjectSlice<'tper, LockingInfoExt>),
@@ -799,6 +810,7 @@ impl Tokenize for GetResult<'_> {
             GetResult::Ace(value) => value.tokenize(tokenizer),
             GetResult::Authority(value) => value.tokenize(tokenizer),
             GetResult::CPin(value) => value.tokenize(tokenizer),
+            GetResult::KAes128(value) => value.tokenize(tokenizer),
             GetResult::KAes256(value) => value.tokenize(tokenizer),
             GetResult::LockingRange(value) => value.tokenize(tokenizer),
             GetResult::LockingInfoExt(value) => value.tokenize(tokenizer),

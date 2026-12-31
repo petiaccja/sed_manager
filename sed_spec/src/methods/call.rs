@@ -11,7 +11,9 @@ use crate::methods::{
     PropertiesMethod, Random, Revert, RevertSp, SessionMethodParam as _, SetBytes, SetObject, StartSession,
     SyncSession,
 };
-use crate::objects::{Ace, Authority, CPin, KAes256, LockingRange, MbrControl, MethodRef, SecurityProvider, TableDesc};
+use crate::objects::{
+    Ace, Authority, CPin, KAes128, KAes256, LockingRange, MbrControl, MethodRef, SecurityProvider, TableDesc,
+};
 use crate::uid_registry::core::shared::invoking_id::SESSION_MANAGER;
 use crate::uid_registry::core::shared::{method_id, table_id};
 use crate::uid_registry::{data_store, enterprise, opal_2};
@@ -174,6 +176,7 @@ pub enum SessionMethodCallParams {
     SetAuthority(SetObject<Authority>),
     SetBytes(SetBytes),
     SetCPin(SetObject<CPin>),
+    SetKAes128(SetObject<KAes128>),
     SetKAes256(SetObject<KAes256>),
     SetLockingRange(SetObject<LockingRange>),
     SetMbrControl(SetObject<MbrControl>),
@@ -235,6 +238,10 @@ impl Tokenize for SessionMethodCall {
                 params.tokenize(tokenizer)?;
             }
             SessionMethodCallParams::SetCPin(params) => {
+                params.method_id().tokenize(tokenizer)?;
+                params.tokenize(tokenizer)?;
+            }
+            SessionMethodCallParams::SetKAes128(params) => {
                 params.method_id().tokenize(tokenizer)?;
                 params.tokenize(tokenizer)?;
             }
