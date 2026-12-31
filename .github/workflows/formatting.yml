@@ -15,7 +15,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           components: rustfmt
-          tools: licensesnip slint-lsp@=1.19.1
+          tools: licensesnip slint-lsp@1.19.1
 
       - name: Check Rust formatting
         run: python .github/ci.py fmt-rust
