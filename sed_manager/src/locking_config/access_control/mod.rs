@@ -8,5 +8,6 @@ mod aces;
 mod authenticated_set;
 mod permissions;
 
-pub use aces::*;
-pub use permissions::*;
+pub use ace_expr::AceExpr;
+pub use aces::{Aces, AuthorityAces, GlobalAces, LockingRangeAces, MbrAces};
+pub use permissions::{AuthorityPermissions, GlobalPermissions, LockingRangePermissions, MbrPermissions, Permissions};
