@@ -7,7 +7,7 @@ Meaning of the columns:
 - **Editable**: the ACE has an AccessControl `Set` row, gated by `ACE_ACE_Set_BooleanExpression`, so an Admin can rewrite its `BooleanExpr`. The `Columns` of every ACE are fixed.
 - **Assigning permissions**: a permission that the end-user can assign to an authority through the UI.
 - **Gating UI commands**: the object for which the ACE determines if the currently authenticated authority can read or write it
-- **SSCs**: O1 = Opal 1.00, O2 = Opal 2.x, Ol = Opalite, R = Ruby, P = Pyrite 2.
+- **SSCs**: O1 = Opal 1.00, O2 = Opal 2.x, Ol = Opalite, R = Ruby, P = Pyrite 1.00 and 2.x.
 
 ### Locking ranges
 
