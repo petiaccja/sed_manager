@@ -1,30 +1,28 @@
 {
-  "name": "Rust",
-  "build": {
-    "dockerfile": "Containerfile",
-    "context": "."
-  },
-  // Run the image's ENTRYPOINT/CMD instead of the CLI's `/bin/sh -c` wrapper,
-  // so a failing entrypoint actually stops the container.
-  "overrideCommand": false,
-  "init": true,
-  "containerUser": "root",
-  "remoteUser": "vscode",
-  "capAdd": ["NET_ADMIN"],
-  "securityOpt": ["no-new-privileges"],
-  "runArgs": [
-    "--name=${localWorkspaceFolderBasename}_dev"
-  ],
-  "mounts": [
-    "source=claude-code-config,target=/home/vscode/.claude,type=volume",
-    "source=${localWorkspaceFolder}/.devcontainer,target=/workspaces/${localWorkspaceFolderBasename}/.devcontainer,type=bind,readonly",
-    "source=${localWorkspaceFolder}/.git/hooks,target=/workspaces/${localWorkspaceFolderBasename}/.git/hooks,type=bind,readonly"
-  ],
-  "containerEnv": {
-    "CLAUDE_CODE_OAUTH_TOKEN": "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}",
-    "OTEL_EXPORTER_OTLP_PROTOCOL": "${localEnv:OTEL_EXPORTER_OTLP_PROTOCOL}",
-    "OTEL_EXPORTER_OTLP_ENDPOINT": "${localEnv:OTEL_EXPORTER_OTLP_ENDPOINT_DEVCONTAINER}",
-    "OTEL_EXPORTER_OTLP_HEADERS": "${localEnv:OTEL_EXPORTER_OTLP_HEADERS}",
-    "EGRESS_ALLOW_URLS": "${localEnv:OTEL_EXPORTER_OTLP_ENDPOINT_DEVCONTAINER}"
-  }
+    "name": "Rust",
+    "build": {
+        "dockerfile": "Containerfile",
+        "context": "."
+    },
+    // Run the image's ENTRYPOINT/CMD instead of the CLI's `/bin/sh -c` wrapper,
+    // so a failing entrypoint actually stops the container.
+    "overrideCommand": false,
+    "init": true,
+    "containerUser": "root",
+    "remoteUser": "vscode",
+    "capAdd": ["NET_ADMIN"],
+    "securityOpt": ["no-new-privileges"],
+    "runArgs": ["--name=${localWorkspaceFolderBasename}_dev"],
+    "mounts": [
+        "source=claude-code-config,target=/home/vscode/.claude,type=volume",
+        "source=${localWorkspaceFolder}/.devcontainer,target=/workspaces/${localWorkspaceFolderBasename}/.devcontainer,type=bind,readonly",
+        "source=${localWorkspaceFolder}/.git/hooks,target=/workspaces/${localWorkspaceFolderBasename}/.git/hooks,type=bind,readonly"
+    ],
+    "containerEnv": {
+        "CLAUDE_CODE_OAUTH_TOKEN": "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}",
+        "OTEL_EXPORTER_OTLP_PROTOCOL": "${localEnv:OTEL_EXPORTER_OTLP_PROTOCOL}",
+        "OTEL_EXPORTER_OTLP_ENDPOINT": "${localEnv:OTEL_EXPORTER_OTLP_ENDPOINT_DEVCONTAINER}",
+        "OTEL_EXPORTER_OTLP_HEADERS": "${localEnv:OTEL_EXPORTER_OTLP_HEADERS}",
+        "EGRESS_ALLOW_URLS": "${localEnv:OTEL_EXPORTER_OTLP_ENDPOINT_DEVCONTAINER}"
+    }
 }
