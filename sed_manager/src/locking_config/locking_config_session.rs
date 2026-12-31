@@ -277,9 +277,15 @@ impl LockingConfigSession {
 
     /// Get the most important access control elements from the device.
     ///
-    /// If you're authenticated as an authority that doesn't have permissions to
-    /// read the `Locking` and `ACE` tables, the returned ACEs are the initial
-    /// configuration of the device.
+    /// If you're authenticated as an authority that doesn't have permission to
+    /// read the ACE objects, the returned ACEs are the initial configuration of
+    /// the device.
+    ///
+    /// # Errors
+    ///
+    /// Besides the usual, a not authorized error is returned on Enterprise if
+    /// you're authenticated as `Anybody`, because only the `BandMaster`s and the
+    /// `EraseMaster` can list the locking ranges.
     #[instrument(skip(self), ret, err)]
     pub async fn get_access_control(&self) -> Result<Aces, Error> {
         Aces::load(&self.session, self.spec.ssc()).await
