@@ -10,16 +10,15 @@ use sed_packet::packet::{Packet, SubPacket, SubPacketKind};
 use sed_packet::session_id::SessionId;
 use sed_packet::token_stream::ToTokens;
 use sed_spec::methods::{
-    ExtractResult, MethodCall, MethodParam, MethodStatus, MgmtMethodCall, MgmtMethodCallParams, Properties,
-    PropertiesMethod, StartSession, SyncSession, extract_method,
+    AuthenticateResult, ExtractResult, MethodCall, MethodParam, MethodStatus, MgmtMethodCall, MgmtMethodCallParams,
+    Properties, PropertiesMethod, StartSession, SyncSession, extract_method,
 };
-use sed_spec::objects::CPinRef;
-use sed_spec::types::{AuthMethod, LifeCycleState};
+use sed_spec::types::LifeCycleState;
 use sed_spec::uid_registry::core::shared::authority::ANYBODY;
 use sed_spec::uid_registry::core::shared::invoking_id::SESSION_MANAGER;
 
 use crate::internal_error::Expect;
-use crate::session::Session;
+use crate::session::{Session, authenticate};
 use crate::tper::Tper;
 
 #[derive(Debug)]
@@ -174,21 +173,8 @@ impl ManagementSession {
         match tper.sp(sp_uid) {
             Some(sp) => {
                 let authority_uid = authority.unwrap_or(ANYBODY);
-                let authorities = sp.authority();
-                let authority = authorities.get(&authority_uid).ok_or(MethodStatus::InvalidParameter)?;
-                if authority.operation == Some(AuthMethod::Password) {
-                    let credential: CPinRef = authority
-                        .credential
-                        .expect("internal error: password-authority missing credential")
-                        .try_into()
-                        .expect("internal error: invalid credential ref");
-                    let c_pins = sp.c_pin();
-                    let credential = c_pins.get(&credential).expect_object("C_PIN", credential);
-                    if &credential.pin != password {
-                        return Err(MethodStatus::NotAuthorized);
-                    }
-                } else if authority.operation.is_some() && authority.operation != Some(AuthMethod::None) {
-                    // Unimplemented auth methods will just be denied.
+                let authorized = authenticate(sp, authority_uid, password.as_ref())?;
+                if authorized != AuthenticateResult::Success(true) {
                     return Err(MethodStatus::NotAuthorized);
                 }
                 let tsn = self.next_tsn.fetch_add(1, Ordering::Relaxed);

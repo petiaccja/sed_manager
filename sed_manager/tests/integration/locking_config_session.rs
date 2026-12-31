@@ -61,10 +61,6 @@ fn erasing_authority(ssc: Ssc) -> AuthorityRef {
     }
 }
 
-fn user_authority() -> AuthorityRef {
-    locking::authority::USER.get(0).unwrap()
-}
-
 async fn login_for_editing(tper: &Tper) -> Result<LockingConfigSession, Error> {
     let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
     let ssc = spec.ssc();
@@ -79,17 +75,17 @@ async fn login_for_erase(tper: &Tper) -> Result<LockingConfigSession, Error> {
     LockingConfigSession::login(tper, spec, authority, Some(NEW_PASSWORD)).await
 }
 
-async fn login_as_user1(tper: &Tper) -> Result<LockingConfigSession, Error> {
+async fn login_as_user(tper: &Tper, index: usize) -> Result<LockingConfigSession, Error> {
     let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
-    let authority = user_authority();
+    let authority = user_uid(index);
     LockingConfigSession::login(tper, spec, authority, Some(NEW_PASSWORD)).await
 }
 
-fn enable_user1(device: &VirtualDevice) {
+fn enable_user(device: &VirtualDevice, index: usize) {
     device.modify(|tper| {
         if tper.ssc != Enterprise {
             let locking = tper.locking.as_mut().unwrap();
-            let user1 = locking.authority.get_mut(&user_authority()).unwrap();
+            let user1 = locking.authority.get_mut(&user_uid(index)).unwrap();
             user1.enabled = Some(true);
             let user1_pin_ref = CPinRef::try_from(user1.credential.unwrap()).unwrap();
             let user1_pin = locking.c_pin.get_mut(&user1_pin_ref).unwrap();
@@ -204,9 +200,9 @@ async fn get_authorities_by_editor(#[case] ssc: Ssc) {
 #[case::ruby(Ssc::Ruby)]
 async fn get_authorities_by_user(#[case] ssc: Ssc) {
     let (tper, device) = setup(ssc).await;
-    enable_user1(&device);
+    enable_user(&device, 0);
 
-    let session = login_as_user1(&tper).await.unwrap();
+    let session = login_as_user(&tper, 0).await.unwrap();
     let authorities = session.get_authorities().await.unwrap();
 
     let actual = authorities.iter().map(|authority| *authority.uid.as_ref().unwrap()).collect::<BTreeSet<_>>();
@@ -251,9 +247,9 @@ async fn get_locking_ranges_by_editor(#[case] ssc: Ssc) {
 #[case::ruby(Ssc::Ruby)]
 async fn get_locking_ranges_by_user(#[case] ssc: Ssc) {
     let (tper, device) = setup(ssc).await;
-    enable_user1(&device);
+    enable_user(&device, 0);
 
-    let session = login_as_user1(&tper).await.unwrap();
+    let session = login_as_user(&tper, 0).await.unwrap();
     let locking_ranges = session.get_locking_ranges().await.unwrap();
 
     let actual = locking_ranges.iter().map(|lr| *lr.uid.as_ref().unwrap()).collect::<BTreeSet<_>>();
@@ -293,9 +289,9 @@ async fn get_mbr_size_by_editor(#[case] ssc: Ssc, #[case] expected: Result<u32, 
 #[case::ruby(Ssc::Ruby, Ok(128 * 1048576))]
 async fn get_mbr_size_by_user(#[case] ssc: Ssc, #[case] expected: Result<u32, Error>) {
     let (tper, device) = setup(ssc).await;
-    enable_user1(&device);
+    enable_user(&device, 0);
 
-    let session = login_as_user1(&tper).await.unwrap();
+    let session = login_as_user(&tper, 0).await.unwrap();
     let result = session.get_mbr_size().await;
     assert_that!(result, eq(&expected));
 }
@@ -313,7 +309,7 @@ async fn get_mbr_size_by_user(#[case] ssc: Ssc, #[case] expected: Result<u32, Er
 #[case::ruby(Ssc::Ruby, Ok(Some(false)))]
 async fn get_mbr_control(#[case] ssc: Ssc, #[case] enable_expected: Result<Option<bool>, Error>) {
     let (tper, device) = setup(ssc).await;
-    enable_user1(&device);
+    enable_user(&device, 0);
 
     {
         let session = login_for_editing(&tper).await.unwrap();
@@ -323,7 +319,7 @@ async fn get_mbr_control(#[case] ssc: Ssc, #[case] enable_expected: Result<Optio
     }
 
     if ssc != Ssc::Enterprise {
-        let session = login_as_user1(&tper).await.unwrap();
+        let session = login_as_user(&tper, 0).await.unwrap();
         let result = session.get_mbr_control().await;
         assert_that!(result.map(|mbr_control| mbr_control.enable), eq(&enable_expected));
         session.close().await.unwrap();
@@ -343,7 +339,7 @@ async fn get_mbr_control(#[case] ssc: Ssc, #[case] enable_expected: Result<Optio
 #[case::ruby(Ssc::Ruby, Alignment{ alignment_required: true, alignment_granularity: 8, lowest_aligned_lba: 0 })]
 async fn get_alignment(#[case] ssc: Ssc, #[case] expected: Alignment) {
     let (tper, device) = setup(ssc).await;
-    enable_user1(&device);
+    enable_user(&device, 0);
 
     {
         let session = login_for_editing(&tper).await.unwrap();
@@ -353,7 +349,7 @@ async fn get_alignment(#[case] ssc: Ssc, #[case] expected: Alignment) {
     }
 
     if ssc != Ssc::Enterprise {
-        let session = login_as_user1(&tper).await.unwrap();
+        let session = login_as_user(&tper, 0).await.unwrap();
         let result = session.get_alignment().await;
         assert_that!(result, ok(eq(&expected)));
         session.close().await.unwrap();
@@ -600,7 +596,7 @@ async fn erase_locking_range_with_media_encryption(#[case] ssc: Ssc) {
 async fn erase_locking_range_by_user(#[case] ssc: Ssc) {
     let range = locking::locking::GLOBAL_RANGE;
     let (tper, device) = setup(ssc).await;
-    enable_user1(&device);
+    enable_user(&device, 0);
 
     // Allow everyone to erase the global range.
     device.modify(|tper| {
@@ -612,7 +608,7 @@ async fn erase_locking_range_by_user(#[case] ssc: Ssc) {
         }
     });
 
-    let session = login_as_user1(&tper).await.unwrap();
+    let session = login_as_user(&tper, 0).await.unwrap();
 
     let ranges_before = session.get_locking_ranges().await.unwrap();
     let key_before = get_media_encryption_key(&device, range);
@@ -676,11 +672,11 @@ async fn set_authorities(#[case] ssc: Ssc) {
 #[case::pyrite_2(Ssc::PyriteV2)]
 #[case::ruby(Ssc::Ruby)]
 async fn change_password_other_authority(#[case] ssc: Ssc) {
-    let tper = setup_tper(ssc).await;
+    let (tper, device) = setup(ssc).await;
+    enable_user(&device, 1);
+
     let session = login_for_editing(&tper).await.unwrap();
-
     let authority = user_uid(1);
-
     session.change_password(authority, SECOND_PASSWORD).await.unwrap();
     session.close().await.unwrap();
 
@@ -700,7 +696,7 @@ async fn change_password_other_authority(#[case] ssc: Ssc) {
 #[case::ruby(Ssc::Ruby)]
 async fn change_password_self(#[case] ssc: Ssc) {
     let (tper, device) = setup(ssc).await;
-    enable_user1(&device);
+    enable_user(&device, 0);
 
     let authority = match ssc {
         Ssc::Enterprise => enterprise::locking::authority::ERASE_MASTER,
