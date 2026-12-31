@@ -224,7 +224,8 @@ def cmd_fmt_slint(args: argparse.Namespace) -> None:
                 ["slint-lsp", "format", slint_file], capture_output=True, check=False
             )
             if result.returncode != 0:
-                print(f"slint-lsp returned an error for `{slint_file}`")
+                print(f"slint-lsp returned an error for `{slint_file}`:")
+                print(result.stderr.decode(encoding="utf-8"))
                 sys.exit(result.returncode)
             formatted = result.stdout
             original = pathlib.Path(slint_file).read_bytes()
