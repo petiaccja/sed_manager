@@ -36,19 +36,23 @@ component AccessControlTable {
     viewport := TableFrame {
         table := GridLayout {
             spacing: 0.1rem;
+
             Detached {
                 row: 0;
                 col: 0;
                 z: 2;
                 offset-x: -viewport.content-x;
                 offset-y: -viewport.content-y;
+
                 HeaderCell { }
             }
+
             if mbr-supported: Detached {
                 row: 0;
                 col: 1;
                 z: 1;
                 offset-y: -viewport.content-y;
+
                 HeaderCell {
                     Text {
                         text: "MBR control";
@@ -63,6 +67,7 @@ component AccessControlTable {
                 col: index + (mbr-supported ? 2 : 1);
                 z: 1;
                 offset-y: -viewport.content-y;
+
                 HeaderCell {
                     Text {
                         text: locking-range-name;
@@ -77,9 +82,11 @@ component AccessControlTable {
                 col: 0;
                 offset-x: -viewport.content-x;
                 z: 1;
+
                 HeaderCell {
                     HorizontalLayout {
                         alignment: space-between;
+
                         Text {
                             text: authority-name;
                             vertical-alignment: center;
@@ -90,12 +97,15 @@ component AccessControlTable {
             for mbr-access[index] in mbr-accesses: Cell {
                 row: index + 1;
                 col: 1;
+
                 HorizontalLayout {
                     spacing: StyleMetrics.layout-spacing / 2;
                     alignment: center;
+
                     Text {
                         text: "Done";
                     }
+
                     CheckBox {
                         accessible-id: "mbr-access-done-" + authority-names[index];
                         checked <=> mbr-access.set-done;
@@ -107,34 +117,44 @@ component AccessControlTable {
                 property <int> locking-range-idx: index.mod(locking-range-names.length);
                 row: authority-idx + 1;
                 col: locking-range-idx + (mbr-supported ? 2 : 1);
+
                 HorizontalLayout {
                     spacing: StyleMetrics.layout-spacing * 1.5;
                     alignment: center;
+
                     HorizontalLayout {
                         spacing: StyleMetrics.layout-spacing / 2;
+
                         Text {
                             text: "R";
                         }
+
                         CheckBox {
                             accessible-id: "locking-range-access-rd-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
                             checked <=> locking-range-access.read-unlock;
                         }
                     }
+
                     HorizontalLayout {
                         spacing: StyleMetrics.layout-spacing / 2;
+
                         Text {
                             text: "W";
                         }
+
                         CheckBox {
                             accessible-id: "locking-range-access-wr-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
                             checked <=> locking-range-access.write-unlock;
                         }
                     }
+
                     HorizontalLayout {
                         spacing: StyleMetrics.layout-spacing / 2;
+
                         Text {
                             text: "E";
                         }
+
                         CheckBox {
                             accessible-id: "locking-range-access-rm-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
                             checked <=> locking-range-access.erase;

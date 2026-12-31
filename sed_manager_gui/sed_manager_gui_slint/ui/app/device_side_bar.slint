@@ -87,6 +87,7 @@ component DeviceSideBarItem inherits IslandButton {
 
         VerticalLayout {
             alignment: center;
+
             IconButton {
                 horizontal-stretch: 0.0;
                 icon-size: 1.6rem;
@@ -135,6 +136,7 @@ export component DeviceSideBar {
             horizontal-scrollbar-policy: always-off;
             vertical-stretch: 1.0;
             preferred-width: content.preferred-width;
+
             content := VerticalLayout {
                 alignment: start;
                 spacing: 0.2rem;

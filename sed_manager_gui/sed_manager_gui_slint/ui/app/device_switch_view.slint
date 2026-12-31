@@ -20,6 +20,7 @@ export component DeviceSwitchView {
             preferred-height: device.identity.path == selected ? content.preferred-height : 0px;
             visible: device.identity.path == selected;
             vertical-stretch: device.identity.path == selected ? 1.0 : 0.0;
+
             content := DeviceView {
                 width: parent.width;
                 height: device.identity.path == selected ? parent.height : self.min-height;

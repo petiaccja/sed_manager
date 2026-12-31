@@ -34,14 +34,17 @@ component AuthorityTable {
     viewport := TableFrame {
         table := GridLayout {
             spacing: 0.1rem;
+
             Detached {
                 row: 0;
                 col: 0;
                 z: 2;
                 offset-x: -viewport.content-x;
                 offset-y: -viewport.content-y;
+
                 HeaderCell { }
             }
+
             for column[index] in [
                 "Common name",
                 "Enabled",
@@ -50,6 +53,7 @@ component AuthorityTable {
                 col: index + 1;
                 z: 1;
                 offset-y: -viewport.content-y;
+
                 HeaderCell {
                     Text {
                         text: column;
@@ -63,9 +67,11 @@ component AuthorityTable {
                 col: 0;
                 offset-x: -viewport.content-x;
                 z: 1;
+
                 HeaderCell {
                     HorizontalLayout {
                         alignment: space-between;
+
                         Text {
                             text: authority.name;
                             color: {
@@ -82,6 +88,7 @@ component AuthorityTable {
                             vertical-alignment: center;
                             font-italic: AuthorityLib.is-individual-dirty(index, authorities);
                         }
+
                         if authority.has-password: IconButton {
                             accessible-id: "authority-change-password-" + authority.name;
                             icon-size: 1.4rem;
@@ -97,6 +104,7 @@ component AuthorityTable {
             for authority[index] in authorities: Detached {
                 row: index + 1;
                 col: 1;
+
                 Cell {
                     TextInput {
                         accessible-id: "authority-common-name-" + authority.name;
@@ -110,6 +118,7 @@ component AuthorityTable {
             for authority[index] in authorities: Detached {
                 row: index + 1;
                 col: 2;
+
                 Cell {
                     CheckBox {
                         accessible-id: "authority-enabled-" + authority.name;

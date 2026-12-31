@@ -184,6 +184,7 @@ component Header inherits Island {
 
             if identity.status.outcome == Outcome.pending: HorizontalLayout {
                 alignment: start;
+
                 Spinner {
                     indeterminate: true;
                     preferred-height: 4rem;
@@ -262,6 +263,7 @@ export component DeviceView {
             if activity-bar.selected-activity == DeviceActivity.change-password: ScrollView {
                 horizontal-scrollbar-policy: always-off;
                 min-width: content.min-width;
+
                 content := HorizontalLayout {
                     alignment: center;
 
@@ -290,6 +292,7 @@ export component DeviceView {
             if activity-bar.selected-activity == DeviceActivity.revert-device: ScrollView {
                 horizontal-scrollbar-policy: always-off;
                 min-width: revert-device-view.min-width;
+
                 revert-device-view := HorizontalLayout {
                     alignment: center;
 
@@ -317,6 +320,7 @@ export component DeviceView {
 
             HorizontalLayout {
                 alignment: center;
+
                 Spinner {
                     width: 8rem;
                     height: 8rem;
