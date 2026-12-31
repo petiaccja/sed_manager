@@ -7,6 +7,7 @@ mod access_control;
 mod authority_plan;
 mod locking_config_session;
 mod locking_range_plan;
+mod media_key;
 mod plan;
 
 pub use access_control::*;

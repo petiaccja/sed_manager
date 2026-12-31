@@ -9,8 +9,8 @@ use sed_packet::token_stream::token::{Atom, LongAtom};
 use sed_packet::{MaxBytes, Uid};
 use sed_spec::methods::{MethodStatus, SetBytes};
 use sed_spec::objects::{
-    Authority, AuthorityRef, AuthorityRefExt, CPinRef, CPinRefExt, KAes128RefExt, KAes256RefExt as _, LockingInfoExt,
-    LockingRange, LockingRangeRef, LockingRangeRefExt, MbrControl, MediaKeyRef, TableDescRefExt,
+    Authority, AuthorityRef, AuthorityRefExt, CPinRef, CPinRefExt, LockingInfoExt, LockingRange, LockingRangeRef,
+    LockingRangeRefExt, MbrControl, MediaKeyRef, TableDescRefExt,
 };
 use sed_spec::ssc::EraseMethod;
 use sed_spec::uid_registry::common;
@@ -20,6 +20,7 @@ use tracing::{debug, instrument};
 
 use crate::locking_config::authority_plan::{AuthorityPlanError, AuthorityPlanner};
 use crate::locking_config::locking_range_plan::{LockingRangePlanner, LockingRangeStep};
+use crate::locking_config::media_key::{get_locking_range_candidate_keys, media_key_exists};
 use crate::locking_config::plan::check_matching_current_all;
 use crate::{Aces, Alignment, DeviceSpec, Error, LockingRangePlanError};
 
@@ -336,11 +337,6 @@ impl LockingConfigSession {
     #[instrument(skip(self), ret, err)]
     async fn get_active_key(&self, locking_range: LockingRangeRef) -> Result<heapless::Vec<MediaKeyRef, 2>, TperError> {
         use MethodStatus::{InvalidParameter, NotAuthorized};
-        use common::locking::k_aes_128::{GLOBAL_RANGE_KEY as GLOBAL_RANGE_KEY_128, RANGE_KEY as RANGE_KEY_128};
-        use common::locking::k_aes_256::{GLOBAL_RANGE_KEY as GLOBAL_RANGE_KEY_256, RANGE_KEY as RANGE_KEY_256};
-        use common::locking::locking::{GLOBAL_RANGE, RANGE};
-
-        const INVALID_PARAMETER: TperError = TperError::MethodCallFailed(InvalidParameter);
 
         // Attempt to get the key directly from the locking range object. This
         // is not authorized for users by default.
@@ -352,25 +348,17 @@ impl LockingConfigSession {
         };
 
         // Fall back to probing.
-        let (candidate_128, candidate_256) = match locking_range {
-            GLOBAL_RANGE => (GLOBAL_RANGE_KEY_128, GLOBAL_RANGE_KEY_256),
-            _ if let Some(index) = RANGE.index_of(locking_range) => (
-                RANGE_KEY_128.get(index).ok_or(INVALID_PARAMETER)?,
-                RANGE_KEY_256.get(index).ok_or(INVALID_PARAMETER)?,
-            ),
-            _ => return Err(INVALID_PARAMETER),
-        };
-        let mut candidates = heapless::Vec::<MediaKeyRef, 2>::new();
-        match self.session.get_field(candidate_128.mode()).await {
-            Ok(_) => candidates.push(candidate_128.into()).expect("at most 2 pushes"),
-            Err(TperError::MethodCallFailed(NotAuthorized | InvalidParameter)) => (),
-            Err(err) => return Err(err),
+        let (candidate_128, candidate_256) =
+            get_locking_range_candidate_keys(locking_range).ok_or(TperError::MethodCallFailed(InvalidParameter))?;
+
+        let mut confirmed = heapless::Vec::<MediaKeyRef, 2>::new();
+        if media_key_exists(&self.session, candidate_128.into()).await? {
+            confirmed.push(candidate_128.into()).expect("at most 2 pushes");
         }
-        match self.session.get_field(candidate_256.mode()).await {
-            Ok(_) => candidates.push(candidate_256.into()).expect("at most 2 pushes"),
-            Err(TperError::MethodCallFailed(NotAuthorized | InvalidParameter)) => (),
-            Err(err) => return Err(err),
+        if media_key_exists(&self.session, candidate_256.into()).await? {
+            confirmed.push(candidate_256.into()).expect("at most 2 pushes");
         }
-        Ok(candidates)
+
+        Ok(confirmed)
     }
 }

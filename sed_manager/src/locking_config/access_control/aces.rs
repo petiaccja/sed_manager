@@ -8,10 +8,7 @@ use std::collections::BTreeMap;
 use sed_packet::UidRange;
 use sed_spec::ace_expr;
 use sed_spec::methods::MethodStatus;
-use sed_spec::objects::{
-    AceRef, AceRefExt, AuthorityKind, AuthorityRef, KAes128Ref, KAes128RefExt, KAes256Ref, KAes256RefExt,
-    LockingRangeRef,
-};
+use sed_spec::objects::{AceRef, AceRefExt, AuthorityKind, AuthorityRef, LockingRangeRef};
 use sed_spec::types::AceOperand;
 use sed_spec::uid_registry::core::shared::table_id;
 use sed_spec::uid_registry::{common, core, enterprise};
@@ -20,6 +17,7 @@ use tracing::instrument;
 
 use crate::Error;
 use crate::locking_config::access_control::ace_expr::AceExpr;
+use crate::locking_config::media_key::KeyTableSupport;
 use sed_spec::ssc::Ssc;
 
 /// The access control settings of the device.
@@ -45,7 +43,7 @@ pub struct Aces {
 impl Aces {
     #[instrument(skip(session), ret, err)]
     pub async fn load(session: &Session, ssc: Ssc) -> Result<Self, Error> {
-        let key_table_support = KeyTableSupport::query(session, ssc).await?;
+        let key_table_support = KeyTableSupport::query(session).await?;
         let locking_ranges_refs = session.next(None, None).await?;
         let mut locking_ranges = BTreeMap::new();
         for uid in locking_ranges_refs {
@@ -370,52 +368,6 @@ fn enterprise_range_owner(uid: LockingRangeRef) -> Option<AuthorityRef> {
         BAND_MASTER.get(0)
     } else {
         BAND_MASTER.get(BAND.index_of(uid)? + 1)
-    }
-}
-
-/// Which media encryption key tables the device has.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct KeyTableSupport {
-    pub aes_128: bool,
-    pub aes_256: bool,
-}
-
-impl KeyTableSupport {
-    /// Determine which of the `K_AES_128` and `K_AES_256` tables the device
-    /// supports.
-    #[instrument(skip(session), ret, err)]
-    pub async fn query(session: &Session, ssc: Ssc) -> Result<Self, Error> {
-        // The `GlobalRange` exists on all devices, and the `K_AES_*` tables'
-        // `Mode` column is readable by `Anybody`, so that's a good probe.
-        let (key_128, key_256) = Self::global_range_keys(ssc);
-        Ok(Self {
-            aes_128: Self::evaluate_probe_result(session.get_field(key_128.mode()).await)?,
-            aes_256: Self::evaluate_probe_result(session.get_field(key_256.mode()).await)?,
-        })
-    }
-
-    fn global_range_keys(ssc: Ssc) -> (KAes128Ref, KAes256Ref) {
-        match ssc {
-            Ssc::Enterprise => {
-                use enterprise::locking::{k_aes_128, k_aes_256};
-                (k_aes_128::GLOBAL_RANGE_KEY, k_aes_256::GLOBAL_RANGE_KEY)
-            }
-            _ => {
-                use common::locking::{k_aes_128, k_aes_256};
-                (k_aes_128::GLOBAL_RANGE_KEY, k_aes_256::GLOBAL_RANGE_KEY)
-            }
-        }
-    }
-
-    /// Interpret the result of reading the probed key's `Mode`.
-    fn evaluate_probe_result<T>(result: Result<T, TperError>) -> Result<bool, Error> {
-        match result {
-            Ok(_) => Ok(true),
-            // A missing table may be reported as an invalid object, or as a
-            // missing row in the AccessControl table.
-            Err(TperError::MethodCallFailed(MethodStatus::InvalidParameter | MethodStatus::NotAuthorized)) => Ok(false),
-            Err(err) => Err(err.into()),
-        }
     }
 }
 
@@ -829,33 +781,6 @@ mod tests {
             for ssc in sscs {
                 assert_eq!(LockingRangeAces::erase_256_source(range, *ssc), source, "{ssc:?}");
             }
-        }
-    }
-
-    //--------------------------------------------------------------------------
-    // Key table support
-    //--------------------------------------------------------------------------
-
-    mod key_table_support {
-        use super::*;
-
-        #[rstest]
-        #[case::opal(&OPAL_FAMILY_KPIO, common::locking::k_aes_128::GLOBAL_RANGE_KEY, common::locking::k_aes_256::GLOBAL_RANGE_KEY)]
-        #[case::enterprise(&[Enterprise], enterprise::locking::k_aes_128::GLOBAL_RANGE_KEY, enterprise::locking::k_aes_256::GLOBAL_RANGE_KEY)]
-        fn global_range_keys(#[case] sscs: &[Ssc], #[case] key_128: KAes128Ref, #[case] key_256: KAes256Ref) {
-            for ssc in sscs {
-                assert_eq!(KeyTableSupport::global_range_keys(*ssc), (key_128, key_256), "{ssc:?}");
-            }
-        }
-
-        #[rstest]
-        #[case::ok(Ok(()), Some(true))]
-        #[case::invalid_parameter(Err(TperError::MethodCallFailed(MethodStatus::InvalidParameter)), Some(false))]
-        #[case::not_authorized(Err(TperError::MethodCallFailed(MethodStatus::NotAuthorized)), Some(false))]
-        #[case::other_status(Err(TperError::MethodCallFailed(MethodStatus::Fail)), None)]
-        #[case::other_error(Err(TperError::Closed), None)]
-        fn exists(#[case] result: Result<(), TperError>, #[case] expected: Option<bool>) {
-            assert_eq!(KeyTableSupport::evaluate_probe_result(result).ok(), expected);
         }
     }
 }
