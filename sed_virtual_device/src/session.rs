@@ -9,7 +9,7 @@ use std::ops::{Add, Bound, Range};
 use sed_packet::packet::{Packet, SubPacket, SubPacketKind};
 use sed_packet::session_id::SessionId;
 use sed_packet::token_stream::{Command, ToTokens, Tokenize, Tokenizer};
-use sed_packet::{Bytes, Object, ObjectRef, TableRef, TokenizeField, Uid};
+use sed_packet::{Bytes, MaxBytes, Object, ObjectRef, TableRef, TokenizeField, Uid};
 use sed_spec::methods::{
     Activate, ActivateResult, Authenticate, AuthenticateResult, ByteCellBlock, CloseSession, Erase, EraseResult,
     ExtractResult, GenKey, GenKeyResult, Get, GetAcl, GetAclResult, MethodResult, MethodStatus, MgmtMethodCall,
@@ -22,7 +22,7 @@ use sed_spec::objects::{
     LockingRangeRef, MbrControl, MediaKeyRef, MethodRef, SecurityProvider as SecurityProviderObj, SecurityProviderRef,
     TableDesc,
 };
-use sed_spec::types::LifeCycleState;
+use sed_spec::types::{AuthMethod, LifeCycleState};
 use sed_spec::uid_registry::core::shared::authority::ANYBODY;
 use sed_spec::uid_registry::core::shared::invoking_id::THIS_SP;
 use sed_spec::uid_registry::core::shared::table_id;
@@ -211,32 +211,19 @@ impl Session {
     ) -> Result<AuthenticateResult, MethodStatus> {
         self.check_permission(tper, invoking_id, params.method_id(), [0].into_iter())?;
 
-        let this_sp = self.this_sp(tper)?;
+        let sp = self.this_sp(tper)?;
 
         let Self::Open { authenticated, .. } = self else {
             return Err(MethodStatus::Fail);
         };
 
-        let authority = this_sp.authority().get(&params.authority).ok_or(MethodStatus::InvalidParameter)?;
-        if authority.is_class == Some(true) {
-            return Err(MethodStatus::InvalidParameter);
+        let result = authenticate(sp, params.authority, params.proof.as_ref());
+        if result == Ok(AuthenticateResult::Success(true)) {
+            let authority = sp.authority().get(&params.authority).ok_or(MethodStatus::InvalidParameter)?;
+            let class = authority.class.filter(|class| !class.is_null());
+            authenticated.extend(std::iter::once(params.authority).chain(class).chain(std::iter::once(ANYBODY)));
         }
-        if let Some(c_pin_uid) = authority.credential {
-            let c_pin_uid = c_pin_uid.try_into().expect("internal error: non-PIN authentication");
-            let c_pin = this_sp.c_pin().get(&c_pin_uid).expect_object("C_PIN", c_pin_uid);
-            if c_pin.pin == params.proof {
-                authenticated.insert(params.authority);
-                if let Some(class) = authority.class {
-                    authenticated.insert(class);
-                }
-                Ok(AuthenticateResult::Success(true))
-            } else {
-                Ok(AuthenticateResult::Success(false))
-            }
-        } else {
-            authenticated.insert(params.authority);
-            Ok(AuthenticateResult::Success(true))
-        }
+        result
     }
 
     fn gen_key(&self, tper: &mut Tper, invoking_id: Uid, params: &GenKey) -> Result<GenKeyResult, MethodStatus> {
@@ -720,6 +707,33 @@ impl Session {
             }
         }
         Ok(permitted_columns)
+    }
+}
+
+pub fn authenticate(
+    sp: &dyn SecurityProvider,
+    authority: AuthorityRef,
+    proof: Option<&MaxBytes<32>>,
+) -> Result<AuthenticateResult, MethodStatus> {
+    let authority = sp.authority().get(&authority).ok_or(MethodStatus::InvalidParameter)?;
+    if authority.is_class == Some(true) {
+        return Err(MethodStatus::InvalidParameter);
+    }
+
+    let enabled = authority.enabled.expect("internal error: authority missing enabled");
+
+    match authority.operation {
+        Some(AuthMethod::Password) => {
+            let credential = authority.credential.expect("internal error: authority missing credential");
+            let c_pin_uid = credential.try_into().expect("internal error: credential must be a C_PIN");
+            let c_pin = sp.c_pin().get(&c_pin_uid).expect_object("C_PIN", c_pin_uid);
+            Ok(AuthenticateResult::Success(c_pin.pin.as_ref() == proof && enabled))
+        }
+        Some(AuthMethod::None) => Ok(AuthenticateResult::Success(enabled)),
+        _ => {
+            // Deny additional authorization methods.
+            Err(MethodStatus::NotAuthorized)
+        }
     }
 }
 
