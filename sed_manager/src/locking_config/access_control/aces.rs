@@ -113,8 +113,9 @@ impl GlobalAces {
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
 
         match ssc {
-            // `AnyMaster` is needed to call `Next` on the authority table. The
-            // authority objects themselves are only readable by themselves.
+            // The table is only partially readable: each master can read its own
+            // authority object and the `BandMasters` class. Unreadable fields
+            // are omitted by `Get`, so it's still worth reading the table.
             Ssc::Enterprise => AceSource::Fixed(ace_expr!(BAND_MASTERS ERASE_MASTER ||)),
             _ => AceSource::Editable { ace: AUTHORITY_GET_ALL, default: ace_expr!(ADMINS) },
         }
