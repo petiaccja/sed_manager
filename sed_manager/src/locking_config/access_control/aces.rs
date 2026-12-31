@@ -478,6 +478,9 @@ impl AuthorityAces {
         match (ssc, kind) {
             (Enterprise, BandMaster(_) | EraseMaster) => AceSource::Fixed(ace_expr!(uid)),
             (_, AdminSec(_)) => AceSource::Fixed(ace_expr!(ADMINS)),
+            // Opal 1.0 has the same ACE and default, but its AccessControl table
+            // has no `Set` row for the ACE, so it can't be edited.
+            (OpalV1, User(_)) => AceSource::Fixed(ace_expr!(ADMINS uid ||)),
             (_, User(index)) if let Some(ace) = C_PIN_USER_SET_PIN.get(index) => {
                 AceSource::Editable { ace, default: ace_expr!(ADMINS uid ||) }
             }
@@ -518,6 +521,7 @@ mod tests {
     const OPAL2_RUBY: [Ssc; 2] = [OpalV2, Ruby];
     const O1_OL_P1_P2: [Ssc; 4] = [OpalV1, Opalite, PyriteV1, PyriteV2];
     const OPAL_FAMILY: [Ssc; 6] = [OpalV1, OpalV2, Opalite, PyriteV1, PyriteV2, Ruby];
+    const OPAL_FAMILY_EXCEPT_O1: [Ssc; 5] = [OpalV2, Opalite, PyriteV1, PyriteV2, Ruby];
     const OPAL_FAMILY_KPIO: [Ssc; 7] = [OpalV1, OpalV2, Opalite, PyriteV1, PyriteV2, Ruby, KeyPerIO];
 
     //--------------------------------------------------------------------------
@@ -579,8 +583,10 @@ mod tests {
         #[case::opal_admins(&OPAL_FAMILY, ADMINS, AceSource::Fixed(ace_expr!()))]
         #[case::opal_admin1(&OPAL_FAMILY, ADMIN.get(0).unwrap(), AceSource::Fixed(ace_expr!(ADMINS)))]
         #[case::opal_admin2(&OPAL_FAMILY, ADMIN.get(1).unwrap(), AceSource::Fixed(ace_expr!(ADMINS)))]
-        #[case::opal_user1(&OPAL_FAMILY, USER.get(0).unwrap(), AceSource::Editable{ ace: C_PIN_USER_SET_PIN.get(0).unwrap(), default: ace_expr!(ADMINS (USER.get(0).unwrap()) ||) })]
-        #[case::opal_user2(&OPAL_FAMILY, USER.get(1).unwrap(), AceSource::Editable{ ace: C_PIN_USER_SET_PIN.get(1).unwrap(), default: ace_expr!(ADMINS (USER.get(1).unwrap()) ||) })]
+        #[case::opal_1_user1(&[OpalV1], USER.get(0).unwrap(), AceSource::Fixed(ace_expr!(ADMINS (USER.get(0).unwrap()) ||)))]
+        #[case::opal_1_user2(&[OpalV1], USER.get(1).unwrap(), AceSource::Fixed(ace_expr!(ADMINS (USER.get(1).unwrap()) ||)))]
+        #[case::opal_user1(&OPAL_FAMILY_EXCEPT_O1, USER.get(0).unwrap(), AceSource::Editable{ ace: C_PIN_USER_SET_PIN.get(0).unwrap(), default: ace_expr!(ADMINS (USER.get(0).unwrap()) ||) })]
+        #[case::opal_user2(&OPAL_FAMILY_EXCEPT_O1, USER.get(1).unwrap(), AceSource::Editable{ ace: C_PIN_USER_SET_PIN.get(1).unwrap(), default: ace_expr!(ADMINS (USER.get(1).unwrap()) ||) })]
         #[case::kpio_admin1(&[KeyPerIO], ADMIN.get(0).unwrap(), AceSource::Fixed(ace_expr!(ADMINS)))]
         #[case::kpio_admin2(&[KeyPerIO], ADMIN.get(1).unwrap(), AceSource::Fixed(ace_expr!(ADMINS)))]
         #[case::enterprise_anybody(&[Enterprise], ANYBODY, AceSource::Fixed(ace_expr!()))]

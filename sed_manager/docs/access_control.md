@@ -34,12 +34,17 @@ Meaning of the columns:
 | -------------------------------- | --------------------- | ------------------------------------------ | -------- | ---------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------- |
 | `ACE_Authority_Get_All`          | Admins                | All                                        | Y        | `Authority_*.Get`                  | Global: "read authorities"        | Display authority tab                                                                              | all                       |
 | `ACE_User{n}_Set_CommonName`     | Admins                | CommonName                                 | Y        | `User{n}.Set`                      | Per-user "rename" cell            | Rename user                                                                                        | O2, R                     |
-| `ACE_C_PIN_User{n}_Set_PIN`      | **Admins OR User{n}** | PIN                                        | Y        | `C_PIN_User{n}.Set`                | Per-user "change password" button | Change user password. This is the only default that grants a non-Admin anything.                   | all (Ol, P: User1–2 only) |
+| `ACE_C_PIN_User{n}_Set_PIN`      | **Admins OR User{n}** | PIN                                        | Not O1   | `C_PIN_User{n}.Set`                | Per-user "change password" button | Change user password. This is the only default that grants a non-Admin anything.                   | all (Ol, P: User1–2 only) |
 | `ACE_Authority_Set_Enabled`      | Admins                | Enabled                                    | N        | `Admin{2..}.Set`, `User{n}.Set`    | –                                 | Authority enable toggle. **Admin1 is not in any `Set_Enabled` ACL**, so nobody can disable Admin1. | all                       |
 | `ACE_Admins_Set_CommonName`      | Admins                | CommonName                                 | N        | `Admin*.Set`, `Locking_*.Set`      | –                                 | Rename admin / range                                                                               | O2, R                     |
 | `ACE_Anybody_Get_CommonName`     | Anybody               | UID, CommonName                            | N        | `Authority_*.Get`, `Locking_*.Get` | –                                 | Lets every authority list names                                                                    | O2, R                     |
 | `ACE_C_PIN_Admins_Get_All_NOPIN` | Admins                | UID, CharSet, TryLimit, Tries, Persistence | N        | `C_PIN_*.Get`                      | –                                 | Try counters / limits                                                                              | all                       |
 | `ACE_C_PIN_Admins_Set_PIN`       | Admins                | PIN                                        | N        | `C_PIN_Admin*.Set`                 | –                                 | Change admin password                                                                              | all                       |
+
+Note:
+
+- Opal 1.00 has no AccessControl `Set` row for `ACE_C_PIN_User{n}_Set_PIN`, so
+  its expression is fixed to the default there.
 
 ### ACE table, DataStore and generic
 
@@ -162,7 +167,7 @@ Note:
 | --------------- | ---------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------- |
 | Set enabled     | `ACE_Authority_Set_Enabled`                                | Admins                                      | When true: enable the authority enable checkbox               | Fixed (ACL membership queried per authority, see below) |
 | Set common name | `ACE_Admins_Set_CommonName` / `ACE_User{n}_Set_CommonName` | Admins (O2, R), nobody (O1, Ol, P) / Admins | When true: enable the common name text edit for the authority | Fixed by SSC / Editable                                 |
-| Set PIN         | `ACE_C_PIN_Admins_Set_PIN` / `ACE_C_PIN_User{n}_Set_PIN`   | Admins / Admins OR User{n}                  | When true: enable the set password button for the authority   | Fixed / Editable                                        |
+| Set PIN         | `ACE_C_PIN_Admins_Set_PIN` / `ACE_C_PIN_User{n}_Set_PIN`   | Admins / Admins OR User{n}                  | When true: enable the set password button for the authority   | Fixed / Editable (O1: Fixed)                            |
 
 Notes:
 
