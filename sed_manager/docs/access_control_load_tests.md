@@ -1,176 +1,206 @@
 # Testing plan for loading the ACEs
 
-This plan covers integration tests for the `load` functions in
+This plan covers integration tests for `LockingConfigSession::get_access_control`,
+which loads the `Aces` in
 `sed_manager/src/locking_config/access_control/aces.rs`. The tests go into
-`sed_manager/tests/integration/locking_config/access_control.rs` and run against
-the virtual device. The pure `*_source` functions are already covered by unit
-tests in `aces.rs`.
+`sed_manager/tests/integration/locking_config/access_control.rs`, replacing the
+ignored `load_aces` placeholder, and run against the virtual device.
 
-## Prerequisites
+Already covered by unit tests, and not repeated here:
 
-1. Implement `LockingConfigSession::get_access_control` as
-   `Aces::load(&self.session, Ssc::from(&self.spec.ssc_desc))`, keeping the
-   Enterprise guard. The integration tests can't call `Aces::load` directly:
-   `Ssc` is private, and the `Session` inside a `LockingConfigSession` is not
-   accessible. Going through `get_access_control` tests the public API.
-2. Export `AceExpr` from `access_control/mod.rs`, so the tests can name its
-   variants.
-3. Move the shared helpers (`setup`, `login_admin1`, `NEW_SID_PASSWORD`,
-   `range_uid`, `user_uid`) from `locking_config_session.rs` to
-   `locking_config/mod.rs` or a `common` module.
-4. Add helpers:
-    - `login_as(tper, authority, password)`, and `login_anybody(tper)` (`ANYBODY`
-      without a password).
-    - `setup_user1(admin1_session)`: enable User1 via `set_authorities` and set
-      its password via `change_password`.
+- The pure `*_source` functions, in `aces.rs`.
+- Detecting the key tables, in `media_key.rs`.
+- Evaluating permissions from ACEs, in `permissions.rs`.
+
+This document is temporary, delete it once the tests are implemented.
+
+## Preparation
+
+1. Move the helpers shared with `locking_config_session.rs` to a common module
+   under `tests/integration/locking_config`: `setup`, `login_for_editing`,
+   `login_for_erase`, `login_as_user`, `enable_user`, `range_uid`, `user_uid`.
+2. Add new helpers:
+    - `login_as_anybody(tper)`: log in as `ANYBODY` without a password.
     - `set_device_ace(device, ace, expr)`: overwrite an ACE's `BooleanExpr`
       through `device.modify`.
-    - `fixed(expr)`, `loaded(expr)`, `assumed(expr)` shorthands.
-    - A builder for the expected Opal 2 preconfiguration, parametrized by how
-      editable slots are wrapped (`loaded` or `assumed`).
+    - `expected_aces(ssc, editable)`: build the expected `Aces` of an Opal-family
+      preconfiguration, see below.
+3. Update the documentation of `get_access_control`: it promises the initial
+   configuration to authorities without read permission, but loading fails for
+   `Anybody` on Enterprise.
 
-## Virtual device behavior
+### The expected value builder
 
-| Behavior                                                                                 | Consequence for the tests                                                                                                         |
-| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Opal 2 only: 8 ranges + GlobalRange, 4 admins, 8 users                                   | No Enterprise, Pyrite, Opal 1, Opalite, or Ruby paths.                                                                            |
-| `Get` never returns `NotAuthorized`, it filters out unpermitted columns                  | The `FieldNotReturned` → `Assumed` path is exercised. The `NotAuthorized` arms are unreachable.                                   |
-| Only a `K_AES_256` table; no AccessControl `Get` row for the keys; `Mode` is `None`      | The key table probe takes `FieldNotReturned` → present for 256-bit, and `InvalidParameter` → absent for 128-bit. `Ok` is never hit. |
-| The MBR byte table has no permission check                                               | The MBR probe always succeeds unless the MBR is emptied.                                                                          |
-| Session start doesn't check `Enabled`                                                    | Don't rely on it: enable User1 properly, so the tests stay valid if the virtual device starts enforcing it.                       |
-| `Next` on the Authority table also returns `Anybody`, `Admins`, `Users`                   | The `authorities` map has 15 entries, three of which are all `Fixed(empty)`. Assert this explicitly.                              |
+`expected_aces` takes a closure, `editable: impl Fn(AceRef, Vec<AceOperand>) ->
+AceExpr`, which receives the UID and the default expression of each editable ACE.
+Fixed slots are always filled with `AceExpr::Fixed`. The closure lets the test
+cases share the builder:
 
-## Virtual device improvements
+- A: `|_, default| Loaded(default)`
+- B, C: `|_, default| Assumed(default)`
+- D: like A, except for `ACE_ACE_Get_All`
+- E: `|ace, _| Loaded(unique[&ace])`
 
-These would make the tests more faithful to real devices, and are worth adding
-before writing the tests:
+The builder should spell out the expected values, and not reuse the `*_source`
+functions, otherwise the tests would verify the code against itself.
 
-- **`K_AES` mode reading**: `Get` rows using `ACE_K_AES_Mode` on the key
-  objects, and actual `Mode` values. This matches the specification and
-  exercises the probe's `Ok` path.
-- **Optional `K_AES_128` table**: allows testing a device with both key tables,
-  and with only the `K_AES_128` table.
-- **Optional MBR**: make `Locking::mbr` an `Option` to model a device without
-  shadow MBR, instead of emptying the vector.
-- **Optional `K_AES_256` table**: same as the MBR, to model a device without
-  media encryption.
-- **`NotAuthorized` for `Get`**: a test-only switch to return `NotAuthorized`
-  instead of filtering columns, to exercise those arms in `AceSource::load` and
-  the probes.
-- **Enforcing `Enabled` at session start**: disabled authorities should not be
-  able to authenticate.
-- **Other SSCs**: preconfigurations for Pyrite, Opal 1, Opalite, Ruby, and
-  Enterprise, to test SSC-specific loading.
+## Preconfigurations of the virtual device
+
+| SSC        | Ranges besides the global | Admins | Users | Key table   | MBR |
+| ---------- | ------------------------- | ------ | ----- | ----------- | --- |
+| Opal 1     | 4                         | 4      | 4     | `K_AES_256` | yes |
+| Opal 2     | 8                         | 4      | 8     | `K_AES_256` | yes |
+| Opalite    | 0                         | 1      | 2     | `K_AES_256` | yes |
+| Pyrite 1   | 0                         | 1      | 2     | none        | yes |
+| Pyrite 2   | 0                         | 4      | 2     | none        | yes |
+| Ruby       | 8                         | 4      | 8     | `K_AES_128` | yes |
+| Enterprise | 8 (bands)                 | -      | -     | `K_AES_256` | no  |
+
+- On the Opal family, `Next` on the Authority table also returns the `Anybody`,
+  `Admins`, and `Users` authorities, so these have entries in `Aces` as well.
+- Enterprise has 12 authorities: `Anybody`, the `BandMasters` class,
+  `BandMaster0` to `BandMaster8`, and `EraseMaster`.
+- Disabled authorities can't log in, so users must be enabled with `enable_user`
+  first.
 
 ## Test cases
 
-Each test starts with a fresh device via `setup()`.
+Each test starts with a fresh device via `setup(ssc)`. "Opal family" means a case
+for each of Opal 1, Opal 2, Opalite, Pyrite 1, Pyrite 2, and Ruby.
 
-### A. `load_as_admin_preconfig`
+### A. `load_as_admin` (Opal family)
 
-Log in as Admin1 and compare the whole `Aces` against the expected
-preconfiguration with a single `eq`:
+Log in as Admin1, and compare the whole `Aces` against the preconfiguration with
+a single `eq`. Every editable slot is `Loaded(default)`.
 
 - **Global**: `read_ace_table`, `read_authority_table`, `read_data_store`,
-  `write_data_store` are `Loaded(Admins)`; `set_ace_expressions` is
+  `write_data_store` are editable, `Admins` by default. `set_ace_expressions` is
   `Fixed(Admins)`.
-- **MBR** (`Some`): `set_enable_to_dor` and `upload` are `Fixed(Admins)`;
-  `set_done` is `Loaded(Admins)`.
-- **Locking ranges**: the keys are exactly GlobalRange and Range1 to Range8.
-  Each has `read_start_to_active_key`, `set_read_locked`, `set_write_locked` as
-  `Loaded(Admins)`; `set_start_to_lor` as `Fixed(Admins)`; `erase_128: None`;
-  `erase_256: Some(Loaded(Admins))`.
-- **Authorities** (15 entries):
-    - Admin1: `set_enabled` is `Fixed(empty)`, `set_common_name` and `set_pin`
-      are `Fixed(Admins)`.
-    - Admin2 to Admin4: `set_enabled` is `Fixed(Admins)`.
-    - User{n}: `set_enabled` is `Fixed(Admins)`, `set_common_name` is
-      `Loaded(Admins)`, `set_pin` is `Loaded(Admins OR User{n})`.
-    - `Anybody`, `Admins`, `Users`: all `Fixed(empty)`.
+- **MBR** (`Some`): `set_enable_to_dor` and `upload` are `Fixed(Admins)`.
+  `set_done` is editable, `Admins` by default.
+- **Locking ranges**: the global range and the ranges in the table above.
+    - `read_start_to_active_key`, `set_read_locked`, `set_write_locked` are
+      editable, `Admins` by default.
+    - `set_start_to_lor` is `Fixed(Admins)`.
+    - `erase_128` (Ruby) or `erase_256` (Opal 1, Opal 2, Opalite) is editable,
+      `Admins` by default. The other one is `None`. Both are `None` on Pyrite.
+- **Authorities**: see the table below. `Anybody`, `Admins`, and `Users` have
+  `Fixed(empty)` in every slot.
 
-### B. `load_as_user_preconfig`
+| Slot              | Admin1          | Admin2..        | User{n}                                                 |
+| ----------------- | --------------- | --------------- | ------------------------------------------------------- |
+| `set_enabled`     | `Fixed(empty)`  | `Fixed(Admins)` | `Fixed(Admins)`                                         |
+| `set_common_name` | `Fixed(Admins)` | `Fixed(Admins)` | editable, `Admins`                                      |
+| `set_pin`         | `Fixed(Admins)` | `Fixed(Admins)` | editable, `Admins OR User{n}` (Opal 1: the same, fixed) |
 
-Admin1 enables User1 and sets its password, then log in as User1.
+`set_common_name` as shown applies to Opal 2 and Ruby. It's `Fixed(empty)` for
+every authority on the other SSCs.
 
-- The same structure as A, but every editable slot is `Assumed(default)`,
-  because `ACE_ACE_Get_All` is Admins-only.
-- `Fixed` slots are unchanged, `mbr` is still `Some`, and `erase_256` is still
-  `Some`. This shows the probes don't depend on the authority.
+### B. `load_as_user` (Opal family)
 
-### C. `load_as_anybody_preconfig`
+Enable User1, and log in as User1. The structure is the same as in A, but every
+editable slot is `Assumed(default)`, because `ACE_ACE_Get_All` is Admins-only.
+The MBR and the key tables are still detected, which shows that the probes don't
+depend on the authority.
 
-Same expectation as B, but as `Anybody`. This shows both probes work without
-authentication. A, B, and C can share one `#[rstest]` over the login function
-and the expected wrapper.
+### C. `load_as_anybody` (Opal family)
 
-### D. `load_as_user_with_ace_read_access`
+Same expectation as B, but logged in as `Anybody`. A, B, and C can share a
+parametrized test body.
 
-Widen `ACE_ACE_Get_All` to `Admins OR Users` via `set_device_ace`, then log in
-as User1. All editable slots are now `Loaded`, and `read_ace_table` is
-`Loaded(Admins OR Users)`. This verifies that loading depends on what the device
-returns, not on who is logged in.
+### D. `load_as_user_with_ace_read_access` (Opal family)
 
-### E. `load_maps_every_editable_ace_to_its_slot`
+Change `ACE_ACE_Get_All` to `Admins OR Users`, then load as User1. All editable
+slots are `Loaded`, and `read_ace_table` is `Loaded(Admins OR Users)`. This
+verifies that loading depends on what the device returns, not on who is logged in.
 
-The end-to-end equivalent of the unit tests where each ACE grants a different
-user. Give every editable ACE on the device a unique expression (e.g.
-`USER.get(k)` with a distinct `k` per ACE; the range has 2048 UIDs and the
-virtual device doesn't validate operands). Log in as Admin1, load, and compare
-against the expected `Aces` built from the same mapping. This catches wrong
-index arithmetic (e.g. `Range{n}` vs. `Range{n}_GenKey`), swapped fields, and
-mixups between the global range and the other ranges.
+### E. `load_maps_every_editable_ace_to_its_slot` (Opal family)
 
-### F. `load_ignores_device_values_of_fixed_aces`
+Give every editable ACE on the device a unique expression, e.g. `USER.get(k)`
+with a distinct `k` for each ACE. The virtual device doesn't validate the
+operands. Load as Admin1, and compare against the `Aces` built from the same
+mapping. This catches wrong index arithmetic (e.g. `Range{n}` vs.
+`Range{n}_GenKey`), swapped fields, and mixups between the global range and the
+other ranges.
 
-Change `ACE_Locking_Admins_RangeStartToLOR`, `ACE_ACE_Set_BooleanExpression`,
-and `ACE_MBRControl_Admins_Set` on the device, then load as Admin1. The result
-is still `Fixed(Admins)`, documenting that fixed slots are never read.
+`ACE_ACE_Get_All` must keep granting access to `Admins` (e.g.
+`Admins OR USER.get(k)`), otherwise Admin1 can't read the ACEs, and every slot
+becomes `Assumed`.
 
-### G. `load_without_mbr`
+### F. `load_ignores_device_values_of_fixed_aces` (Opal family)
 
-Remove the MBR from the device (or empty it until the MBR is optional in the
-virtual device). `aces.mbr` is `None`.
+Change the non-editable ACEs on the device, then load as Admin1. The result is
+the same as in A, documenting that fixed slots are never read. The ACEs to change,
+where the device has them:
 
-### H. `load_without_key_tables`
+- `ACE_ACE_Set_BooleanExpression`
+- `ACE_MBRControl_Admins_Set`
+- `ACE_Locking_GlblRng_Admins_Set`
+- `ACE_Locking_Admins_RangeStartToLOR` (Opal 2, Ruby), called
+  `…RangeStartToLocked` on Opal 1
+- `ACE_Authority_Set_Enabled`
+- `ACE_C_PIN_Admins_Set_PIN`
+- `ACE_Admins_Set_CommonName` (Opal 2, Ruby)
+- `ACE_C_PIN_User{n}_Set_PIN` (Opal 1 only)
 
-Remove the `K_AES_256` table (or replace it with an empty table). `erase_128`
-and `erase_256` are `None` for every range. Optionally, check that
-`Permissions::effective_of(admin1, &aces)` gives `erase == None`, the
-Pyrite-like path end to end.
+### G. `load_without_mbr` (Pyrite 1, Pyrite 2, Ruby)
 
-### I. `load_fails_on_missing_editable_ace`
+Shadow MBR is optional for these SSCs, but the virtual devices have it. Set both
+`mbr` and `mbr_control` of the Locking SP to `None`, then load as Admin1. `mbr` is
+`None`, everything else is the same as in A.
 
-Remove an editable ACE object (e.g. `ACE_Locking_Range8_Set_RdLocked`) from the
-device's ACE table. `get_access_control` returns an error. This pins down the
-chosen strict behavior: a missing ACE is a device deviation and is reported.
-Revisit if loading is made lenient.
+The virtual device reports the removed table as `InvalidParameter`. The
+`NotAuthorized` response is covered by H, because Enterprise has no
+`AccessControl` row for the MBR.
+
+### H. `load_enterprise` (Enterprise)
+
+Load as BandMaster1 and as EraseMaster. The result is the same for both, and every
+slot is `Fixed`:
+
+- **Global**: `read_ace_table` and `set_ace_expressions` are empty,
+  `read_authority_table` is `BandMasters OR EraseMaster`, `read_data_store` is
+  `Anybody`, `write_data_store` is `BandMasters`.
+- **MBR**: `None`.
+- **Locking ranges**: the global range belongs to `BandMaster0`, `Band{n}` belongs
+  to `BandMaster{n}`. `read_start_to_active_key` is `Anybody`. `set_read_locked`,
+  `set_write_locked`, and `set_start_to_lor` are the owner. `erase_128` is `None`,
+  `erase_256` is `EraseMaster`.
+- **Authorities**: `set_pin` of each `BandMaster{n}` and `EraseMaster` is the
+  authority itself. Everything else is empty.
+
+### I. `load_enterprise_as_anybody_fails` (Enterprise)
+
+Logging in as `Anybody` succeeds, but `get_access_control` returns
+`NotAuthorized`, because only the BandMasters and EraseMaster can list the
+authorities. This is intended: launching the locking configuration as `Anybody`
+is not a use case.
 
 ### J. `permissions_from_loaded_aces` (optional)
 
-A short end-to-end check of `Permissions::effective_of` on the results of A and
-B:
+A short end-to-end check of `Permissions::effective_of` on loaded ACEs:
 
-- As Admin1: everything is granted, except Admin1's `set_enabled`.
-- As User1 (preconfiguration): own `set_pin` is granted; User2's `set_pin`,
-  `set_read_locked` of every range, and `erase` (`Some(false)`) are denied.
+- **Opal family, Admin1**: all global, MBR, and locking range permissions are
+  granted. `erase` is `None` on Pyrite. `set_enabled` is denied for Admin1, but
+  granted for the users.
+- **Opal family, User1**: the only thing granted is User1's own `set_pin`. `erase`
+  is `Some(false)`, or `None` on Pyrite.
+- **Enterprise, BandMaster1**: can modify `Band1`, but not the other ranges, and
+  can't erase any of them.
+- **Enterprise, EraseMaster**: can erase all ranges, but can't modify any of them.
 
-### Cases enabled by the virtual device improvements
+## Not covered
 
-- **Both key tables**: `erase_128` and `erase_256` are both `Some`, and erase
-  permission is the AND of the two (e.g. change only one of them on the
-  device).
-- **Only `K_AES_128`**: `erase_128` is `Some`, `erase_256` is `None`.
-- **Probe `Ok` path**: with `Mode` readable, the key table probe succeeds
-  without `FieldNotReturned`.
-- **`NotAuthorized`**: editable slots become `Assumed`, and the probes report
-  absent tables.
-
-## Not coverable without other SSCs in the virtual device
-
-Enterprise, Pyrite, Opal 1, Opalite, and Ruby are only covered by the
-`*_source` unit tests until the virtual device supports their preconfiguration.
+- **Devices with both key tables**: allowed by the specification, but unlikely to
+  exist. Combining the two erase ACEs is covered by the unit tests in
+  `permissions.rs`.
+- **Both key sizes for each SSC**: Ruby covers `K_AES_128`, the others cover
+  `K_AES_256`.
+- **Missing editable ACEs**: the ACEs are mandatory, so this would test a
+  non-compliant device.
+- **Key Per I/O**: logging in to the locking configuration is already rejected.
 
 ## Order
 
-Implement A, B, and E first. A and B lock in the two main loading modes, and E
-is the test most likely to catch a real wiring bug.
+Implement A, B, and E first. A and B lock in the two main loading modes, and E is
+the test most likely to catch a real wiring bug.
