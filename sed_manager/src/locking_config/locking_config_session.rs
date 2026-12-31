@@ -12,7 +12,7 @@ use sed_spec::objects::{
     Authority, AuthorityRef, AuthorityRefExt, CPinRef, CPinRefExt, KAes128RefExt, KAes256RefExt as _, LockingInfoExt,
     LockingRange, LockingRangeRef, LockingRangeRefExt, MbrControl, MediaKeyRef, TableDescRefExt,
 };
-use sed_spec::ssc::{EraseMethod, Ssc};
+use sed_spec::ssc::EraseMethod;
 use sed_spec::uid_registry::common;
 use sed_spec::uid_registry::core::shared::{locking_info, mbr_control, table, table_id};
 use sed_tper::{Error as TperError, Session, Tper};
@@ -277,17 +277,11 @@ impl LockingConfigSession {
     /// Get the most important access control elements from the device.
     ///
     /// If you're authenticated as an authority that doesn't have permissions to
-    /// read the `Locking` and `ACE` tables, this method will fail.
-    ///
-    /// # Notes
-    ///
-    /// Currently, Enterprise is not implemented and an error is always returned.
+    /// read the `Locking` and `ACE` tables, the returned ACEs are the initial
+    /// configuration of the device.
     #[instrument(skip(self), ret, err)]
     pub async fn get_access_control(&self) -> Result<Aces, Error> {
-        if self.spec.ssc() == Ssc::Enterprise {
-            return Err(Error::NotImplemented);
-        }
-        todo!()
+        Aces::load(&self.session, self.spec.ssc()).await
     }
 
     /// Set the new values for the MBR control object.
