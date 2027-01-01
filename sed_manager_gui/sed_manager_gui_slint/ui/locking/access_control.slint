@@ -351,7 +351,7 @@ component LockingRangeAccessTable {
 
                         CheckBox {
                             accessible-id: "locking-range-access-rd-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
-                            checked <=> locking-range-access.read-unlock;
+                            checked <=> locking-range-access.set-read-locked;
                         }
                     }
 
@@ -363,7 +363,7 @@ component LockingRangeAccessTable {
 
                         CheckBox {
                             accessible-id: "locking-range-access-wr-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
-                            checked <=> locking-range-access.write-unlock;
+                            checked <=> locking-range-access.set-write-locked;
                         }
                     }
 

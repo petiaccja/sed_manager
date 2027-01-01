@@ -117,14 +117,17 @@ export struct LockingRange {
 export struct LockingRangeAccess {
     locking-range: Uid,
     authority: Uid,
-    read-unlock: bool,
-    write-unlock: bool,
+    read-start-to-active-key: bool,
+    set-read-locked: bool,
+    set-write-locked: bool,
     erase: bool,
+    set-start-to-lor: bool,
 }
 
 export struct GlobalAccess {
     authority: Uid,
     read-ace-table: bool,
+    set-ace-expressions: bool,
     read-authority-table: bool,
     read-data-store: bool,
     write-data-store: bool,
@@ -132,7 +135,9 @@ export struct GlobalAccess {
 
 export struct MbrAccess {
     authority: Uid,
+    set-enabled-to-dor: bool,
     set-done: bool,
+    upload: bool,
 }
 
 export struct AccessControl {

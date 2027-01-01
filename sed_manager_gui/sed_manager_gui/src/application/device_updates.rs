@@ -162,6 +162,7 @@ pub fn set_access_control(mut ctx: DeviceUpdateContext<'_>, aces: Aces) {
         .map(|(authority, permissions)| ui::GlobalAccess {
             authority: authority.into_ui(),
             read_ace_table: permissions.global.read_ace_table,
+            set_ace_expressions: permissions.global.set_ace_expressions,
             read_authority_table: permissions.global.read_authority_table,
             read_data_store: permissions.global.read_data_store,
             write_data_store: permissions.global.write_data_store,
@@ -173,7 +174,9 @@ pub fn set_access_control(mut ctx: DeviceUpdateContext<'_>, aces: Aces) {
             .iter()
             .map(|(authority, permissions)| ui::MbrAccess {
                 authority: authority.into_ui(),
+                set_enabled_to_dor: permissions.mbr.as_ref().map(|mbr| mbr.set_enabled).unwrap_or_default(),
                 set_done: permissions.mbr.as_ref().map(|mbr| mbr.set_done).unwrap_or_default(),
+                upload: permissions.mbr.as_ref().map(|mbr| mbr.upload).unwrap_or_default(),
             })
             .collect()
     } else {
@@ -185,10 +188,12 @@ pub fn set_access_control(mut ctx: DeviceUpdateContext<'_>, aces: Aces) {
         for (locking_range, locking_range_permissions) in &permissions.locking_ranges {
             locking_range_accesses.push(ui::LockingRangeAccess {
                 authority: authority.into_ui(),
-                erase: locking_range_permissions.erase.unwrap_or_default(),
                 locking_range: locking_range.into_ui(),
-                read_unlock: locking_range_permissions.set_read_locked,
-                write_unlock: locking_range_permissions.set_write_locked,
+                read_start_to_active_key: locking_range_permissions.read_start_to_active_key,
+                set_read_locked: locking_range_permissions.set_read_locked,
+                set_write_locked: locking_range_permissions.set_write_locked,
+                erase: locking_range_permissions.erase.unwrap_or_default(),
+                set_start_to_lor: locking_range_permissions.set_start_to_lor,
             });
         }
     }
