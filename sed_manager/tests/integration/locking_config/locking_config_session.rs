@@ -4,103 +4,25 @@
 //L-----------------------------------------------------------------------------
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
 use googletest::assert_that;
 use googletest::matchers::*;
 use rstest::rstest;
-use sed_async::TokioRuntime;
-use sed_manager::{Alignment, DeviceSpec, Error, LockingConfigSession, LockingRangePlanError, SetupSession};
-use sed_packet::com_id::ComIdExt;
+use sed_manager::{Alignment, DeviceSpec, Error, LockingConfigSession, LockingRangePlanError};
 use sed_spec::ace_expr;
-use sed_spec::objects::{Authority, AuthorityRef, CPinRef, LockingRange, LockingRangeRef, MbrControl, MediaKeyRef};
+use sed_spec::objects::{Authority, LockingRange, LockingRangeRef, MbrControl, MediaKeyRef};
 use sed_spec::ssc::Ssc;
-use sed_spec::ssc::Ssc::Enterprise;
 use sed_spec::uid_registry::common::locking;
 use sed_spec::uid_registry::core::shared::authority::ANYBODY;
 use sed_spec::uid_registry::core::shared::mbr_control;
 use sed_spec::uid_registry::enterprise;
 use sed_spec::uid_registry::opal_2::admin::sp;
 use sed_telemetry::with_tracing;
-use sed_tper::Tper;
 use sed_virtual_device::credentials::*;
-use sed_virtual_device::{BASE_COM_ID, LOGICAL_SECTOR_COUNT, VirtualDevice};
+use sed_virtual_device::{LOGICAL_SECTOR_COUNT, VirtualDevice};
 use tracing::instrument;
 
-async fn setup_tper(ssc: Ssc) -> Tper {
-    let (tper, _device) = setup(ssc).await;
-    tper
-}
-
-async fn setup(ssc: Ssc) -> (Tper, Arc<VirtualDevice>) {
-    let runtime = TokioRuntime::current().unwrap();
-    let device = Arc::new(VirtualDevice::with_ssc(ssc));
-    let tper = Tper::connect(BASE_COM_ID, ComIdExt(0), None, device.clone(), &runtime);
-    let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
-    let setup_session = SetupSession::new(&tper, spec);
-
-    setup_session.take_ownership(NEW_PASSWORD).await.unwrap();
-    if ssc.activate_supported() {
-        setup_session.activate_secondary_sp(NEW_PASSWORD).await.unwrap();
-    }
-
-    (tper, device)
-}
-
-fn editing_authority(ssc: Ssc) -> AuthorityRef {
-    match ssc {
-        Ssc::Enterprise => enterprise::locking::authority::BAND_MASTER.get(1).unwrap(),
-        _ => locking::authority::ADMIN.get(0).unwrap(),
-    }
-}
-
-fn erasing_authority(ssc: Ssc) -> AuthorityRef {
-    match ssc {
-        Ssc::Enterprise => enterprise::locking::authority::ERASE_MASTER,
-        _ => locking::authority::ADMIN.get(0).unwrap(),
-    }
-}
-
-async fn login_for_editing(tper: &Tper) -> Result<LockingConfigSession, Error> {
-    let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
-    let ssc = spec.ssc();
-    let authority = editing_authority(ssc);
-    LockingConfigSession::login(tper, spec, authority, Some(NEW_PASSWORD)).await
-}
-
-async fn login_for_erase(tper: &Tper) -> Result<LockingConfigSession, Error> {
-    let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
-    let ssc = spec.ssc();
-    let authority = erasing_authority(ssc);
-    LockingConfigSession::login(tper, spec, authority, Some(NEW_PASSWORD)).await
-}
-
-async fn login_as_user(tper: &Tper, index: usize) -> Result<LockingConfigSession, Error> {
-    let spec = DeviceSpec::try_new(tper.discover_current().await.unwrap()).unwrap();
-    let authority = user_uid(index);
-    LockingConfigSession::login(tper, spec, authority, Some(NEW_PASSWORD)).await
-}
-
-fn enable_user(device: &VirtualDevice, index: usize) {
-    device.modify(|tper| {
-        if tper.ssc != Enterprise {
-            let locking = tper.locking.as_mut().unwrap();
-            let user1 = locking.authority.get_mut(&user_uid(index)).unwrap();
-            user1.enabled = Some(true);
-            let user1_pin_ref = CPinRef::try_from(user1.credential.unwrap()).unwrap();
-            let user1_pin = locking.c_pin.get_mut(&user1_pin_ref).unwrap();
-            user1_pin.pin = Some(NEW_PASSWORD);
-        }
-    });
-}
-
-fn range_uid(index: usize) -> LockingRangeRef {
-    locking::locking::RANGE.get(index).unwrap()
-}
-
-fn user_uid(index: usize) -> AuthorityRef {
-    locking::authority::USER.get(index).unwrap()
-}
+use crate::locking_config::common::*;
 
 fn make_range_from_span(index: usize, start: u64, length: u64) -> LockingRange {
     LockingRange {
@@ -603,7 +525,8 @@ async fn erase_locking_range_by_user(#[case] ssc: Ssc) {
         let locking_sp = tper.locking.as_mut().unwrap();
         if let Some(gen_key_ace) = locking_sp.ace.get_mut(&locking::ace::K_AES_128_GLOBAL_RANGE_GEN_KEY) {
             gen_key_ace.boolean_expr = Some(ace_expr!(ANYBODY));
-        } else if let Some(gen_key_ace) = locking_sp.ace.get_mut(&locking::ace::K_AES_256_GLOBAL_RANGE_GEN_KEY) {
+        }
+        if let Some(gen_key_ace) = locking_sp.ace.get_mut(&locking::ace::K_AES_256_GLOBAL_RANGE_GEN_KEY) {
             gen_key_ace.boolean_expr = Some(ace_expr!(ANYBODY));
         }
     });

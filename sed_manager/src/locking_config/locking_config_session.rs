@@ -9,8 +9,8 @@ use sed_packet::token_stream::token::{Atom, LongAtom};
 use sed_packet::{MaxBytes, Uid};
 use sed_spec::methods::{MethodStatus, SetBytes};
 use sed_spec::objects::{
-    Authority, AuthorityRef, AuthorityRefExt, CPinRef, CPinRefExt, KAes128RefExt, KAes256RefExt as _, LockingInfoExt,
-    LockingRange, LockingRangeRef, LockingRangeRefExt, MbrControl, MediaKeyRef, TableDescRefExt,
+    Authority, AuthorityRef, AuthorityRefExt, CPinRef, CPinRefExt, LockingInfoExt, LockingRange, LockingRangeRef,
+    LockingRangeRefExt, MbrControl, MediaKeyRef, TableDescRefExt,
 };
 use sed_spec::ssc::EraseMethod;
 use sed_spec::uid_registry::common;
@@ -20,8 +20,9 @@ use tracing::{debug, instrument};
 
 use crate::locking_config::authority_plan::{AuthorityPlanError, AuthorityPlanner};
 use crate::locking_config::locking_range_plan::{LockingRangePlanner, LockingRangeStep};
+use crate::locking_config::media_key::{get_locking_range_candidate_keys, media_key_exists};
 use crate::locking_config::plan::check_matching_current_all;
-use crate::{Alignment, DeviceSpec, Error, LockingRangePlanError};
+use crate::{Aces, Alignment, DeviceSpec, Error, LockingRangePlanError};
 
 /// Configures the locking SP of the TPer, like locking ranges and authorities.
 ///
@@ -94,7 +95,7 @@ impl LockingConfigSession {
     /// in this session.
     #[instrument(level = "info", skip(self), ret, err)]
     pub async fn get_locking_ranges(&self) -> Result<Vec<LockingRange>, Error> {
-        let range_refs = self.session.next::<{ table_id::LOCKING.to_u64() }>(None, None).await?;
+        let range_refs = self.session.next(None, None).await?;
         let mut ranges = Vec::new();
         for range_ref in range_refs {
             let range: LockingRange = self.session.get_object(range_ref, ..).await?;
@@ -219,10 +220,10 @@ impl LockingConfigSession {
             (true, EraseMethod::Erase) => self.session.erase(locking_range).await.map_err(Into::into),
             (true, EraseMethod::GenKey) => {
                 let keys = self.get_active_key(locking_range).await?;
-                for key in keys {
-                    self.session.gen_key(key, None, None).await?;
+                for key in &keys {
+                    self.session.gen_key(*key, None, None).await?;
                 }
-                Ok(())
+                if keys.is_empty() { Err(Error::NotSupported) } else { Ok(()) }
             }
             _ => Err(Error::NotSupported),
         }
@@ -272,6 +273,22 @@ impl LockingConfigSession {
             Err(err) => return Err(err.into()),
         };
         self.session.set_field(c_pin_ref.pin(), password).await.map_err(Into::into)
+    }
+
+    /// Get the most important access control elements from the device.
+    ///
+    /// If you're authenticated as an authority that doesn't have permission to
+    /// read the ACE objects, the returned ACEs are the initial configuration of
+    /// the device.
+    ///
+    /// # Errors
+    ///
+    /// Besides the usual, a not authorized error is returned on Enterprise if
+    /// you're authenticated as `Anybody`, because only the `BandMaster`s and the
+    /// `EraseMaster` can list the locking ranges.
+    #[instrument(skip(self), ret, err)]
+    pub async fn get_access_control(&self) -> Result<Aces, Error> {
+        Aces::load(&self.session, self.spec.ssc()).await
     }
 
     /// Set the new values for the MBR control object.
@@ -326,11 +343,6 @@ impl LockingConfigSession {
     #[instrument(skip(self), ret, err)]
     async fn get_active_key(&self, locking_range: LockingRangeRef) -> Result<heapless::Vec<MediaKeyRef, 2>, TperError> {
         use MethodStatus::{InvalidParameter, NotAuthorized};
-        use common::locking::k_aes_128::{GLOBAL_RANGE_KEY as GLOBAL_RANGE_KEY_128, RANGE_KEY as RANGE_KEY_128};
-        use common::locking::k_aes_256::{GLOBAL_RANGE_KEY as GLOBAL_RANGE_KEY_256, RANGE_KEY as RANGE_KEY_256};
-        use common::locking::locking::{GLOBAL_RANGE, RANGE};
-
-        const INVALID_PARAMETER: TperError = TperError::MethodCallFailed(InvalidParameter);
 
         // Attempt to get the key directly from the locking range object. This
         // is not authorized for users by default.
@@ -342,25 +354,17 @@ impl LockingConfigSession {
         };
 
         // Fall back to probing.
-        let (candidate_128, candidate_256) = match locking_range {
-            GLOBAL_RANGE => (GLOBAL_RANGE_KEY_128, GLOBAL_RANGE_KEY_256),
-            _ if let Some(index) = RANGE.index_of(locking_range) => (
-                RANGE_KEY_128.get(index).ok_or(INVALID_PARAMETER)?,
-                RANGE_KEY_256.get(index).ok_or(INVALID_PARAMETER)?,
-            ),
-            _ => return Err(INVALID_PARAMETER),
-        };
-        let mut candidates = heapless::Vec::<MediaKeyRef, 2>::new();
-        match self.session.get_field(candidate_128.mode()).await {
-            Ok(_) => candidates.push(candidate_128.into()).expect("at most 2 pushes"),
-            Err(TperError::MethodCallFailed(NotAuthorized | InvalidParameter)) => (),
-            Err(err) => return Err(err),
+        let (candidate_128, candidate_256) =
+            get_locking_range_candidate_keys(locking_range).ok_or(TperError::MethodCallFailed(InvalidParameter))?;
+
+        let mut confirmed = heapless::Vec::<MediaKeyRef, 2>::new();
+        if media_key_exists(&self.session, candidate_128.into()).await? {
+            confirmed.push(candidate_128.into()).expect("at most 2 pushes");
         }
-        match self.session.get_field(candidate_256.mode()).await {
-            Ok(_) => candidates.push(candidate_256.into()).expect("at most 2 pushes"),
-            Err(TperError::MethodCallFailed(NotAuthorized | InvalidParameter)) => (),
-            Err(err) => return Err(err),
+        if media_key_exists(&self.session, candidate_256.into()).await? {
+            confirmed.push(candidate_256.into()).expect("at most 2 pushes");
         }
-        Ok(candidates)
+
+        Ok(confirmed)
     }
 }
