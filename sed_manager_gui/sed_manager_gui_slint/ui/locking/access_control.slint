@@ -119,7 +119,9 @@ component GlobalAccessTable {
                         }
 
                         HorizontalLayout {
-                            spacing: StyleMetrics.layout-spacing;
+                            spacing: StyleMetrics.layout-spacing * 0.6;
+                            padding-left: StyleMetrics.layout-padding / 2;
+                            padding-right: StyleMetrics.layout-padding / 2;
 
                             Text {
                                 text: "Read";
@@ -208,7 +210,9 @@ component GlobalAccessTable {
                 col: mbr-supported ? 4 : 3;
 
                 HorizontalLayout {
-                    spacing: StyleMetrics.layout-spacing;
+                    spacing: StyleMetrics.layout-spacing * 0.6;
+                    padding-left: StyleMetrics.layout-padding / 2;
+                    padding-right: StyleMetrics.layout-padding / 2;
 
                     HorizontalLayout {
                         alignment: center;
@@ -219,7 +223,7 @@ component GlobalAccessTable {
                         }
                     }
 
-                    VerticalSeparator { }
+                    Rectangle { }
 
                     HorizontalLayout {
                         alignment: center;
@@ -277,7 +281,9 @@ component LockingRangeAccessTable {
                         }
 
                         HorizontalLayout {
-                            spacing: StyleMetrics.layout-spacing;
+                            spacing: StyleMetrics.layout-spacing * 0.6;
+                            padding-left: StyleMetrics.layout-padding / 2;
+                            padding-right: StyleMetrics.layout-padding / 2;
 
                             Text {
                                 text: "Read";
@@ -335,7 +341,9 @@ component LockingRangeAccessTable {
                 col: locking-range-idx + 1;
 
                 HorizontalLayout {
-                    spacing: StyleMetrics.layout-spacing;
+                    spacing: StyleMetrics.layout-spacing * 0.6;
+                    padding-left: StyleMetrics.layout-padding / 2;
+                    padding-right: StyleMetrics.layout-padding / 2;
 
                     HorizontalLayout {
                         alignment: center;
@@ -347,7 +355,7 @@ component LockingRangeAccessTable {
                         }
                     }
 
-                    VerticalSeparator { }
+                    Rectangle { }
 
                     HorizontalLayout {
                         alignment: center;
@@ -359,7 +367,7 @@ component LockingRangeAccessTable {
                         }
                     }
 
-                    VerticalSeparator { }
+                    Rectangle { }
 
                     HorizontalLayout {
                         alignment: center;

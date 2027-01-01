@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use sed_manager::{Alignment, DeviceSpec, Geometry};
+use sed_manager::{Aces, Alignment, AuthenticatedSet, DeviceSpec, Geometry, Permissions};
 use sed_manager_gui_slint as ui;
 use sed_packet::com_id::{ComId, ComIdExt};
 use sed_packet::com_id_request::ComIdState;
@@ -133,6 +133,73 @@ pub fn set_locking_ranges(mut ctx: DeviceUpdateContext<'_>, locking_ranges: Vec<
     let locking_ranges: Vec<_> =
         locking_ranges.iter().map(|range| range.into_ui_name(&features, secondary_sp)).collect();
     ctx.device().secondary_sp.locking_ranges = Rc::from(DiffModel::from(locking_ranges)).into();
+}
+
+//------------------------------------------------------------------------------
+// Access control
+//------------------------------------------------------------------------------
+
+#[instrument(skip(ctx))]
+pub fn set_access_control(mut ctx: DeviceUpdateContext<'_>, aces: Aces) {
+    let spec = ctx.spec();
+    let features = spec.map(|spec| spec.feature_descriptors().collect::<Vec<_>>()).unwrap_or_default();
+    let secondary_sp = spec.map(|spec| spec.ssc().secondary_sp());
+
+    let authority_names: Vec<SharedString> =
+        aces.authorities.keys().map(|authoprity| authoprity.into_ui_name(&features, secondary_sp)).collect();
+
+    let locking_range_names: Vec<SharedString> =
+        aces.locking_ranges.keys().map(|range| range.into_ui_name(&features, secondary_sp)).collect();
+
+    let permissions: Vec<_> = aces
+        .authorities
+        .keys()
+        .map(|authority| (*authority, Permissions::of(&AuthenticatedSet::alone(*authority), &aces)))
+        .collect();
+
+    let global_accesses: Vec<_> = permissions
+        .iter()
+        .map(|(authority, permissions)| ui::GlobalAccess {
+            authority: authority.into_ui(),
+            read_ace_table: permissions.global.read_ace_table,
+            read_authority_table: permissions.global.read_authority_table,
+            read_data_store: permissions.global.read_data_store,
+            write_data_store: permissions.global.write_data_store,
+        })
+        .collect();
+
+    let mbr_accesses: Vec<_> = if aces.mbr.is_some() {
+        permissions
+            .iter()
+            .map(|(authority, permissions)| ui::MbrAccess {
+                authority: authority.into_ui(),
+                set_done: permissions.mbr.as_ref().map(|mbr| mbr.set_done).unwrap_or_default(),
+            })
+            .collect()
+    } else {
+        vec![]
+    };
+
+    let mut locking_range_accesses = Vec::new();
+    for (authority, permissions) in &permissions {
+        for (locking_range, locking_range_permissions) in &permissions.locking_ranges {
+            locking_range_accesses.push(ui::LockingRangeAccess {
+                authority: authority.into_ui(),
+                erase: locking_range_permissions.erase.unwrap_or_default(),
+                locking_range: locking_range.into_ui(),
+                read_unlock: locking_range_permissions.set_read_locked,
+                write_unlock: locking_range_permissions.set_write_locked,
+            });
+        }
+    }
+
+    ctx.device().secondary_sp.access_control = ui::AccessControl {
+        authority_names: Rc::from(DiffModel::from(authority_names)).into(),
+        global_accesses: Rc::from(DiffModel::from(global_accesses)).into(),
+        locking_range_accesses: Rc::from(DiffModel::from(locking_range_accesses)).into(),
+        locking_range_names: Rc::from(DiffModel::from(locking_range_names)).into(),
+        mbr_accesses: Rc::from(DiffModel::from(mbr_accesses)).into(),
+    };
 }
 
 //------------------------------------------------------------------------------

@@ -31,6 +31,12 @@ impl AuthenticatedSet {
         Self(authenticated)
     }
 
+    /// Construct an authenticated set ONLY from the `authority`. The set does
+    /// NOT include the `authority`'s class or `Anybody`.
+    pub fn alone(authority: AuthorityRef) -> Self {
+        Self([authority].into())
+    }
+
     /// Evaluates the ACE `expr` with the authenticated authorities.
     ///
     /// Invalid expressions can never be satisfied on the device, so they
