@@ -475,7 +475,7 @@ export component AccessControlTab {
                 apply-id: "save-access-control-submit";
                 discard-id: "discard-access-control-submit";
                 can-apply: AccessControlLib.is-any-dirty(access-control);
-                can-discard: true; // TODO: check dirty!
+                can-discard: AccessControlLib.is-any-dirty(access-control);
 
                 apply => {
                     LockingCommands.commit-access-control(device-path);
