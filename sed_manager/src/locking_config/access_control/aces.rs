@@ -45,9 +45,13 @@ impl Aces {
     pub fn matches(&self, current: &Self) -> bool {
         let Self { global, mbr, locking_ranges, authorities } = self;
         global.matches(&current.global)
-            && option_matches(mbr.as_ref(), current.mbr.as_ref(), MbrAces::matches)
-            && map_matches(locking_ranges, &current.locking_ranges, LockingRangeAces::matches)
-            && map_matches(authorities, &current.authorities, AuthorityAces::matches)
+            && all_match(mbr, &current.mbr, MbrAces::matches)
+            && all_match(locking_ranges, &current.locking_ranges, |(uid, aces), (current_uid, current_aces)| {
+                uid == current_uid && aces.matches(current_aces)
+            })
+            && all_match(authorities, &current.authorities, |(uid, aces), (current_uid, current_aces)| {
+                uid == current_uid && aces.matches(current_aces)
+            })
     }
 
     #[instrument(skip(session), ret, err)]
@@ -270,8 +274,8 @@ impl LockingRangeAces {
         read_start_to_active_key.matches(&current.read_start_to_active_key)
             && set_read_locked.matches(&current.set_read_locked)
             && set_write_locked.matches(&current.set_write_locked)
-            && option_matches(erase_128.as_ref(), current.erase_128.as_ref(), AceExpr::matches)
-            && option_matches(erase_256.as_ref(), current.erase_256.as_ref(), AceExpr::matches)
+            && all_match(erase_128, &current.erase_128, AceExpr::matches)
+            && all_match(erase_256, &current.erase_256, AceExpr::matches)
             && set_start_to_lor.matches(&current.set_start_to_lor)
     }
 
@@ -496,23 +500,17 @@ impl AuthorityAces {
     }
 }
 
-fn option_matches<T>(expected: Option<&T>, current: Option<&T>, matches: impl Fn(&T, &T) -> bool) -> bool {
-    match (expected, current) {
-        (Some(expected), Some(current)) => matches(expected, current),
-        (None, None) => true,
-        _ => false,
-    }
-}
-
-fn map_matches<K: Ord, V>(
-    expected: &BTreeMap<K, V>,
-    current: &BTreeMap<K, V>,
-    matches: impl Fn(&V, &V) -> bool,
+/// Whether both sequences have the same length and `matches` holds pairwise.
+fn all_match<T>(
+    expected: impl IntoIterator<Item = T>,
+    current: impl IntoIterator<Item = T>,
+    matches: impl Fn(T, T) -> bool,
 ) -> bool {
-    expected.len() == current.len()
-        && expected
-            .iter()
-            .all(|(key, expected)| current.get(key).is_some_and(|current| matches(expected, current)))
+    let mut current = current.into_iter();
+    expected
+        .into_iter()
+        .all(|expected| current.next().is_some_and(|current| matches(expected, current)))
+        && current.next().is_none()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
