@@ -11,8 +11,8 @@ mod media_key;
 mod plan;
 
 pub use access_control::{
-    AceExpr, Aces, AuthorityAces, AuthorityPermissions, GlobalAces, GlobalPermissions, LockingRangeAces,
-    LockingRangePermissions, MbrAces, MbrPermissions, Permissions,
+    AceExpr, Aces, AuthenticatedSet, AuthorityAces, AuthorityPermissions, GlobalAces, GlobalPermissions,
+    LockingRangeAces, LockingRangePermissions, MbrAces, MbrPermissions, Permissions,
 };
 pub use authority_plan::AuthorityPlanError;
 pub use locking_config_session::LockingConfigSession;

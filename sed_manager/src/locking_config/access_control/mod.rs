@@ -10,4 +10,5 @@ mod permissions;
 
 pub use ace_expr::AceExpr;
 pub use aces::{Aces, AuthorityAces, GlobalAces, LockingRangeAces, MbrAces};
+pub use authenticated_set::AuthenticatedSet;
 pub use permissions::{AuthorityPermissions, GlobalPermissions, LockingRangePermissions, MbrPermissions, Permissions};

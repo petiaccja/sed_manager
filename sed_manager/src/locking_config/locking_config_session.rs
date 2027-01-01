@@ -220,10 +220,10 @@ impl LockingConfigSession {
             (true, EraseMethod::Erase) => self.session.erase(locking_range).await.map_err(Into::into),
             (true, EraseMethod::GenKey) => {
                 let keys = self.get_active_key(locking_range).await?;
-                for key in keys {
-                    self.session.gen_key(key, None, None).await?;
+                for key in &keys {
+                    self.session.gen_key(*key, None, None).await?;
                 }
-                Ok(())
+                if keys.is_empty() { Err(Error::NotSupported) } else { Ok(()) }
             }
             _ => Err(Error::NotSupported),
         }

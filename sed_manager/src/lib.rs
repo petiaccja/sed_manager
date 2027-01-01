@@ -20,8 +20,8 @@ pub use host::{
     VIRTUAL_DEVICE_DIR,
 };
 pub use locking_config::{
-    AceExpr, Aces, AuthorityAces, AuthorityPermissions, AuthorityPlanError, GlobalAces, GlobalPermissions,
-    LockingConfigSession, LockingRangeAces, LockingRangePermissions, LockingRangePlanError, MbrAces, MbrPermissions,
-    Permissions,
+    AceExpr, Aces, AuthenticatedSet, AuthorityAces, AuthorityPermissions, AuthorityPlanError, GlobalAces,
+    GlobalPermissions, LockingConfigSession, LockingRangeAces, LockingRangePermissions, LockingRangePlanError, MbrAces,
+    MbrPermissions, Permissions,
 };
 pub use setup_session::SetupSession;
