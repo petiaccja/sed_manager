@@ -9,8 +9,8 @@ use sed_packet::token_stream::token::{Atom, LongAtom};
 use sed_packet::{MaxBytes, Uid};
 use sed_spec::methods::{MethodStatus, SetBytes};
 use sed_spec::objects::{
-    Authority, AuthorityRef, AuthorityRefExt, CPinRef, CPinRefExt, LockingInfoExt, LockingRange, LockingRangeRef,
-    LockingRangeRefExt, MbrControl, MediaKeyRef, TableDescRefExt,
+    AceRefExt, Authority, AuthorityRef, AuthorityRefExt, CPinRef, CPinRefExt, LockingInfoExt, LockingRange,
+    LockingRangeRef, LockingRangeRefExt, MbrControl, MediaKeyRef, TableDescRefExt,
 };
 use sed_spec::ssc::EraseMethod;
 use sed_spec::uid_registry::common;
@@ -18,11 +18,12 @@ use sed_spec::uid_registry::core::shared::{locking_info, mbr_control, table, tab
 use sed_tper::{Error as TperError, Session, Tper};
 use tracing::{debug, instrument};
 
+use crate::locking_config::access_control::plan_aces;
 use crate::locking_config::authority_plan::{AuthorityPlanError, AuthorityPlanner};
 use crate::locking_config::locking_range_plan::{LockingRangePlanner, LockingRangeStep};
 use crate::locking_config::media_key::{get_locking_range_candidate_keys, media_key_exists};
 use crate::locking_config::plan::check_matching_current_all;
-use crate::{Aces, Alignment, DeviceSpec, Error, LockingRangePlanError};
+use crate::{AccessControlPlanError, Aces, Alignment, DeviceSpec, Error, LockingRangePlanError};
 
 /// Configures the locking SP of the TPer, like locking ranges and authorities.
 ///
@@ -250,6 +251,27 @@ impl LockingConfigSession {
         for step in plan {
             let changes = Authority { uid: None, ..step.changes };
             self.session.set_object(step.uid, changes).await.map_err(Error::AuthorityUpdateFailed)?;
+        }
+
+        Ok(())
+    }
+
+    #[instrument(skip(self), err)]
+    pub async fn set_access_control(&self, expected: Option<&Aces>, desired: &Aces) -> Result<(), Error> {
+        let current = self.get_access_control().await?;
+        if let Some(expected) = expected
+            && expected != &current
+        {
+            return Err(AccessControlPlanError::CurrentNotMatchingExpected.into());
+        }
+
+        let plan = plan_aces(self.spec.ssc(), &current, desired)?;
+
+        for (ace, boolean_expr) in plan {
+            self.session
+                .set_field(ace.boolean_expr(), boolean_expr)
+                .await
+                .map_err(Error::AccessControlUpdateFailed)?;
         }
 
         Ok(())

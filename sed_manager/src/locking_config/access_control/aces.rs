@@ -88,7 +88,7 @@ impl GlobalAces {
         })
     }
 
-    fn read_ace_table_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn read_ace_table_source(ssc: Ssc) -> AceSource {
         use common::locking::ace::ACE_GET_ALL;
         use common::locking::authority::ADMINS;
 
@@ -98,7 +98,7 @@ impl GlobalAces {
         }
     }
 
-    fn set_ace_expressions_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn set_ace_expressions_source(ssc: Ssc) -> AceSource {
         use common::locking::authority::ADMINS;
 
         match ssc {
@@ -107,7 +107,7 @@ impl GlobalAces {
         }
     }
 
-    fn read_authority_table_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn read_authority_table_source(ssc: Ssc) -> AceSource {
         use common::locking::ace::AUTHORITY_GET_ALL;
         use common::locking::authority::ADMINS;
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
@@ -121,7 +121,7 @@ impl GlobalAces {
         }
     }
 
-    fn read_data_store_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn read_data_store_source(ssc: Ssc) -> AceSource {
         use common::locking::ace::DATA_STORE_GET_ALL;
         use common::locking::authority::ADMINS;
         use core::shared::authority::ANYBODY;
@@ -132,7 +132,7 @@ impl GlobalAces {
         }
     }
 
-    fn write_data_store_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn write_data_store_source(ssc: Ssc) -> AceSource {
         use common::locking::ace::DATA_STORE_SET_ALL;
         use common::locking::authority::ADMINS;
         use enterprise::locking::authority::BAND_MASTERS;
@@ -175,7 +175,7 @@ impl MbrAces {
         }))
     }
 
-    fn set_enable_to_dor_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn set_enable_to_dor_source(ssc: Ssc) -> AceSource {
         use common::locking::authority::ADMINS;
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
 
@@ -186,7 +186,7 @@ impl MbrAces {
         }
     }
 
-    fn set_done_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn set_done_source(ssc: Ssc) -> AceSource {
         use common::locking::ace::MBR_CONTROL_SET_DONE_TO_DOR;
         use common::locking::authority::ADMINS;
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
@@ -200,7 +200,7 @@ impl MbrAces {
         }
     }
 
-    fn upload_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn upload_source(ssc: Ssc) -> AceSource {
         use common::locking::authority::ADMINS;
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
 
@@ -254,7 +254,7 @@ impl LockingRangeAces {
         })
     }
 
-    fn read_start_to_active_key_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn read_start_to_active_key_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use Ssc::*;
         use common::locking::ace::{
             LOCKING_GLOBAL_RANGE_GET_RANGE_START_TO_ACTIVE_KEY, LOCKING_RANGE_GET_RANGE_START_TO_ACTIVE_KEY,
@@ -280,17 +280,17 @@ impl LockingRangeAces {
         }
     }
 
-    fn set_read_locked_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn set_read_locked_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use common::locking::ace::{LOCKING_GLOBAL_RANGE_SET_RD_LOCKED, LOCKING_RANGE_SET_RD_LOCKED};
         set_locked_source(uid, ssc, LOCKING_GLOBAL_RANGE_SET_RD_LOCKED, |index| LOCKING_RANGE_SET_RD_LOCKED.get(index))
     }
 
-    fn set_write_locked_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn set_write_locked_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use common::locking::ace::{LOCKING_GLOBAL_RANGE_SET_WR_LOCKED, LOCKING_RANGE_SET_WR_LOCKED};
         set_locked_source(uid, ssc, LOCKING_GLOBAL_RANGE_SET_WR_LOCKED, |index| LOCKING_RANGE_SET_WR_LOCKED.get(index))
     }
 
-    fn set_start_to_lor_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn set_start_to_lor_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use Ssc::*;
         use common::locking::authority::ADMINS;
         use common::locking::locking::{GLOBAL_RANGE, RANGE};
@@ -306,12 +306,12 @@ impl LockingRangeAces {
         }
     }
 
-    fn erase_128_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn erase_128_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use common::locking::ace::{K_AES_128_GLOBAL_RANGE_GEN_KEY, K_AES_128_RANGE_GEN_KEY};
         erase_source(uid, ssc, K_AES_128_GLOBAL_RANGE_GEN_KEY, K_AES_128_RANGE_GEN_KEY)
     }
 
-    fn erase_256_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn erase_256_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use common::locking::ace::{K_AES_256_GLOBAL_RANGE_GEN_KEY, K_AES_256_RANGE_GEN_KEY};
         erase_source(uid, ssc, K_AES_256_GLOBAL_RANGE_GEN_KEY, K_AES_256_RANGE_GEN_KEY)
     }
@@ -389,7 +389,7 @@ impl AuthorityAces {
         Ok(Self { set_enabled, set_common_name, set_pin })
     }
 
-    fn set_enabled_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn set_enabled_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
         use AuthorityKind::{AdminSec, User};
         use common::locking::authority::ADMINS;
 
@@ -402,7 +402,7 @@ impl AuthorityAces {
         }
     }
 
-    fn set_common_name_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn set_common_name_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
         use AuthorityKind::{AdminSec, User};
         use Ssc::*;
         use common::locking::ace::USER_SET_COMMON_NAME;
@@ -420,7 +420,7 @@ impl AuthorityAces {
         }
     }
 
-    fn set_pin_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn set_pin_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
         use AuthorityKind::{AdminSec, BandMaster, EraseMaster, User};
         use Ssc::*;
         use common::locking::ace::C_PIN_USER_SET_PIN;
@@ -443,7 +443,7 @@ impl AuthorityAces {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum AceSource {
+pub(crate) enum AceSource {
     Fixed(Vec<AceOperand>),
     Editable { ace: AceRef, default: Vec<AceOperand> },
 }

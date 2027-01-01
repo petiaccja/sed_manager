@@ -23,6 +23,35 @@ pub enum AceExpr {
     Fixed(Vec<AceOperand>),
 }
 
+impl AceExpr {
+    pub fn len(&self) -> usize {
+        // Make sure it's an exact size iterator, for performance.
+        ExactSizeIterator::len(&self.into_iter())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn is_fixed(&self) -> bool {
+        matches!(self, Self::Fixed(_))
+    }
+
+    pub fn is_assumed(&self) -> bool {
+        matches!(self, Self::Assumed(_))
+    }
+
+    pub fn is_loaded(&self) -> bool {
+        matches!(self, Self::Loaded(_))
+    }
+
+    pub fn operands(&self) -> &[AceOperand] {
+        match self {
+            Self::Loaded(operands) | Self::Assumed(operands) | Self::Fixed(operands) => operands,
+        }
+    }
+}
+
 impl<'a> IntoIterator for &'a AceExpr {
     type Item = &'a AceOperand;
 
@@ -45,6 +74,14 @@ impl IntoIterator for AceExpr {
         use AceExpr::*;
         match self {
             Loaded(inner) | Assumed(inner) | Fixed(inner) => inner.into_iter(),
+        }
+    }
+}
+
+impl From<AceExpr> for Vec<AceOperand> {
+    fn from(value: AceExpr) -> Self {
+        match value {
+            AceExpr::Loaded(operands) | AceExpr::Assumed(operands) | AceExpr::Fixed(operands) => operands,
         }
     }
 }
