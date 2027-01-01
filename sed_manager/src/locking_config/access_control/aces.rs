@@ -41,6 +41,15 @@ pub struct Aces {
 }
 
 impl Aces {
+    /// See [`AceExpr::matches`].
+    pub fn matches(&self, current: &Self) -> bool {
+        let Self { global, mbr, locking_ranges, authorities } = self;
+        global.matches(&current.global)
+            && option_matches(mbr.as_ref(), current.mbr.as_ref(), MbrAces::matches)
+            && map_matches(locking_ranges, &current.locking_ranges, LockingRangeAces::matches)
+            && map_matches(authorities, &current.authorities, AuthorityAces::matches)
+    }
+
     #[instrument(skip(session), ret, err)]
     pub async fn load(session: &Session, ssc: Ssc) -> Result<Self, Error> {
         let key_table_support = KeyTableSupport::query(session).await?;
@@ -77,6 +86,17 @@ pub struct GlobalAces {
 }
 
 impl GlobalAces {
+    /// See [`AceExpr::matches`].
+    pub fn matches(&self, current: &Self) -> bool {
+        let Self { read_ace_table, set_ace_expressions, read_authority_table, read_data_store, write_data_store } =
+            self;
+        read_ace_table.matches(&current.read_ace_table)
+            && set_ace_expressions.matches(&current.set_ace_expressions)
+            && read_authority_table.matches(&current.read_authority_table)
+            && read_data_store.matches(&current.read_data_store)
+            && write_data_store.matches(&current.write_data_store)
+    }
+
     #[instrument(skip(session), ret, err)]
     pub async fn load(session: &Session, ssc: Ssc) -> Result<Self, Error> {
         Ok(Self {
@@ -153,6 +173,14 @@ pub struct MbrAces {
 }
 
 impl MbrAces {
+    /// See [`AceExpr::matches`].
+    pub fn matches(&self, current: &Self) -> bool {
+        let Self { set_enable_to_dor, set_done, upload } = self;
+        set_enable_to_dor.matches(&current.set_enable_to_dor)
+            && set_done.matches(&current.set_done)
+            && upload.matches(&current.upload)
+    }
+
     /// Load the MBR ACEs, or [`None`] if the device does not support shadow
     /// MBR.
     #[instrument(skip(session), ret, err)]
@@ -229,6 +257,24 @@ pub struct LockingRangeAces {
 }
 
 impl LockingRangeAces {
+    /// See [`AceExpr::matches`].
+    pub fn matches(&self, current: &Self) -> bool {
+        let Self {
+            read_start_to_active_key,
+            set_read_locked,
+            set_write_locked,
+            erase_128,
+            erase_256,
+            set_start_to_lor,
+        } = self;
+        read_start_to_active_key.matches(&current.read_start_to_active_key)
+            && set_read_locked.matches(&current.set_read_locked)
+            && set_write_locked.matches(&current.set_write_locked)
+            && option_matches(erase_128.as_ref(), current.erase_128.as_ref(), AceExpr::matches)
+            && option_matches(erase_256.as_ref(), current.erase_256.as_ref(), AceExpr::matches)
+            && set_start_to_lor.matches(&current.set_start_to_lor)
+    }
+
     #[instrument(skip(session), ret, err)]
     pub async fn load(
         session: &Session,
@@ -381,6 +427,14 @@ pub struct AuthorityAces {
 }
 
 impl AuthorityAces {
+    /// See [`AceExpr::matches`].
+    pub fn matches(&self, current: &Self) -> bool {
+        let Self { set_enabled, set_common_name, set_pin } = self;
+        set_enabled.matches(&current.set_enabled)
+            && set_common_name.matches(&current.set_common_name)
+            && set_pin.matches(&current.set_pin)
+    }
+
     #[instrument(skip(session), ret, err)]
     pub async fn load(session: &Session, uid: AuthorityRef, ssc: Ssc) -> Result<Self, Error> {
         let set_enabled = Self::set_enabled_source(uid, ssc).load(session).await?;
@@ -440,6 +494,25 @@ impl AuthorityAces {
             _ => AceSource::Fixed(ace_expr!()),
         }
     }
+}
+
+fn option_matches<T>(expected: Option<&T>, current: Option<&T>, matches: impl Fn(&T, &T) -> bool) -> bool {
+    match (expected, current) {
+        (Some(expected), Some(current)) => matches(expected, current),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+fn map_matches<K: Ord, V>(
+    expected: &BTreeMap<K, V>,
+    current: &BTreeMap<K, V>,
+    matches: impl Fn(&V, &V) -> bool,
+) -> bool {
+    expected.len() == current.len()
+        && expected
+            .iter()
+            .all(|(key, expected)| current.get(key).is_some_and(|current| matches(expected, current)))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

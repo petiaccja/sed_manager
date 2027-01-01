@@ -45,6 +45,17 @@ impl AceExpr {
         matches!(self, Self::Loaded(_))
     }
 
+    /// Whether `self` is known to be the same as the `current` expression on
+    /// the device, as needed for compare-and-swap.
+    ///
+    /// Unlike `==`, this is always false when either side is [`Assumed`],
+    /// because the actual value on the device is unknown in that case.
+    ///
+    /// [`Assumed`]: Self::Assumed
+    pub fn matches(&self, current: &Self) -> bool {
+        !self.is_assumed() && !current.is_assumed() && self == current
+    }
+
     pub fn operands(&self) -> &[AceOperand] {
         match self {
             Self::Loaded(operands) | Self::Assumed(operands) | Self::Fixed(operands) => operands,

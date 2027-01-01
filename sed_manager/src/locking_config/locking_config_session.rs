@@ -256,16 +256,34 @@ impl LockingConfigSession {
         Ok(())
     }
 
+    /// Set the access control elements to their `desired` value.
+    ///
+    /// Only the [`Loaded`] expressions of `desired` are written, and only those
+    /// that differ from what's on the device. To change an ACE, its expression
+    /// must therefore be `Loaded`.
+    ///
+    /// When `expected` is provided, this function performs a compare-and-swap,
+    /// like [`set_locking_ranges`]. The comparison always fails for [`Assumed`]
+    /// expressions, so authorities that can't read the ACEs have to pass
+    /// [`None`], which writes without comparing.
+    ///
+    /// The update procedure may fail in the middle, leaving some ACEs updated
+    /// and others not.
+    ///
+    /// [`Loaded`]: crate::AceExpr::Loaded
+    /// [`Assumed`]: crate::AceExpr::Assumed
+    /// [`set_locking_ranges`]: Self::set_locking_ranges
     #[instrument(skip(self), err)]
     pub async fn set_access_control(&self, expected: Option<&Aces>, desired: &Aces) -> Result<(), Error> {
         let current = self.get_access_control().await?;
         if let Some(expected) = expected
-            && expected != &current
+            && !expected.matches(&current)
         {
             return Err(AccessControlPlanError::CurrentNotMatchingExpected.into());
         }
 
         let plan = plan_aces(self.spec.ssc(), &current, desired)?;
+        debug!(plan = ?plan);
 
         for (ace, boolean_expr) in plan {
             self.session

@@ -1,7 +1,11 @@
+//L-----------------------------------------------------------------------------
+//L Copyright (C) Péter Kardos
+//L Please refer to the full license distributed with this software.
+//L-----------------------------------------------------------------------------
+
 use std::collections::BTreeMap;
 
 use sed_spec::{
-    ace_expr,
     objects::{AceRef, AuthorityRef, LockingRangeRef},
     ssc::Ssc,
     types::AceOperand,
@@ -26,8 +30,19 @@ pub enum AccessControlPlanError {
     MissingLockingRange { locking_range: LockingRangeRef },
     #[error("The current value of the ACEs of the authority `{authority}` is unknown, therefore they cannot be set")]
     MissingAuthority { authority: AuthorityRef },
+    #[error("The current value of the MBR ACEs is unknown, therefore they cannot be set")]
+    MissingMbr,
 }
 
+/// Plan the writes that bring the ACEs of the device from `current` to
+/// `desired`.
+///
+/// Only [`Loaded`] expressions of `desired` are written, and only when they are
+/// not known to be on the device already. [`Assumed`] values of `current` are
+/// always overwritten.
+///
+/// [`Loaded`]: AceExpr::Loaded
+/// [`Assumed`]: AceExpr::Assumed
 pub fn plan_aces(
     ssc: Ssc,
     current: &Aces,
@@ -37,10 +52,10 @@ pub fn plan_aces(
 
     let updates = [
         plan_global_aces(ssc, &current.global, global)?,
-        if let (Some(current), Some(desired)) = (&current.mbr, mbr) {
-            plan_mbr_aces(ssc, current, desired)?
-        } else {
-            vec![]
+        match (&current.mbr, mbr) {
+            (Some(current), Some(desired)) => plan_mbr_aces(ssc, current, desired)?,
+            (None, Some(_)) => return Err(AccessControlPlanError::MissingMbr),
+            (_, None) => vec![],
         },
         plan_locking_range_aces(ssc, &current.locking_ranges, locking_ranges)?,
         plan_authority_aces(ssc, &current.authorities, authorities)?,
@@ -58,11 +73,15 @@ fn plan_global_aces(
         desired;
 
     let updates = [
-        plan_ace(GlobalAces::read_ace_table_source(ssc), &current.read_ace_table, read_ace_table)?,
-        plan_ace(GlobalAces::set_ace_expressions_source(ssc), &current.set_ace_expressions, set_ace_expressions)?,
-        plan_ace(GlobalAces::read_authority_table_source(ssc), &current.read_authority_table, read_authority_table)?,
-        plan_ace(GlobalAces::read_data_store_source(ssc), &current.read_data_store, read_data_store)?,
-        plan_ace(GlobalAces::write_data_store_source(ssc), &current.write_data_store, write_data_store)?,
+        plan_ace(GlobalAces::read_ace_table_source(ssc), Some(&current.read_ace_table), read_ace_table)?,
+        plan_ace(GlobalAces::set_ace_expressions_source(ssc), Some(&current.set_ace_expressions), set_ace_expressions)?,
+        plan_ace(
+            GlobalAces::read_authority_table_source(ssc),
+            Some(&current.read_authority_table),
+            read_authority_table,
+        )?,
+        plan_ace(GlobalAces::read_data_store_source(ssc), Some(&current.read_data_store), read_data_store)?,
+        plan_ace(GlobalAces::write_data_store_source(ssc), Some(&current.write_data_store), write_data_store)?,
     ];
     Ok(updates.into_iter().flatten().collect())
 }
@@ -75,9 +94,9 @@ fn plan_mbr_aces(
     let MbrAces { set_enable_to_dor, set_done, upload } = desired;
 
     let updates = [
-        plan_ace(MbrAces::set_enable_to_dor_source(ssc), &current.set_enable_to_dor, set_enable_to_dor)?,
-        plan_ace(MbrAces::set_done_source(ssc), &current.set_done, set_done)?,
-        plan_ace(MbrAces::upload_source(ssc), &current.upload, upload)?,
+        plan_ace(MbrAces::set_enable_to_dor_source(ssc), Some(&current.set_enable_to_dor), set_enable_to_dor)?,
+        plan_ace(MbrAces::set_done_source(ssc), Some(&current.set_done), set_done)?,
+        plan_ace(MbrAces::upload_source(ssc), Some(&current.upload), upload)?,
     ];
     Ok(updates.into_iter().flatten().collect())
 }
@@ -105,23 +124,23 @@ fn plan_locking_range_aces(
         let locking_range_updates = [
             plan_ace(
                 LockingRangeAces::read_start_to_active_key_source(*locking_range, ssc),
-                &current.read_start_to_active_key,
+                Some(&current.read_start_to_active_key),
                 read_start_to_active_key,
             )?,
             plan_ace(
                 LockingRangeAces::set_read_locked_source(*locking_range, ssc),
-                &current.set_read_locked,
+                Some(&current.set_read_locked),
                 set_read_locked,
             )?,
             plan_ace(
                 LockingRangeAces::set_write_locked_source(*locking_range, ssc),
-                &current.set_write_locked,
+                Some(&current.set_write_locked),
                 set_write_locked,
             )?,
             if let Some(erase_128) = erase_128 {
                 plan_ace(
                     LockingRangeAces::erase_128_source(*locking_range, ssc),
-                    &current.erase_128.as_ref().unwrap_or(&AceExpr::Fixed(ace_expr!())),
+                    current.erase_128.as_ref(),
                     erase_128,
                 )?
             } else {
@@ -130,7 +149,7 @@ fn plan_locking_range_aces(
             if let Some(erase_256) = erase_256 {
                 plan_ace(
                     LockingRangeAces::erase_256_source(*locking_range, ssc),
-                    &current.erase_256.as_ref().unwrap_or(&AceExpr::Fixed(ace_expr!())),
+                    current.erase_256.as_ref(),
                     erase_256,
                 )?
             } else {
@@ -138,7 +157,7 @@ fn plan_locking_range_aces(
             },
             plan_ace(
                 LockingRangeAces::set_start_to_lor_source(*locking_range, ssc),
-                &current.set_start_to_lor,
+                Some(&current.set_start_to_lor),
                 set_start_to_lor,
             )?,
         ];
@@ -161,16 +180,16 @@ fn plan_authority_aces(
         };
         let AuthorityAces { set_enabled, set_common_name, set_pin } = desired;
 
-        let locking_range_updates = [
-            plan_ace(AuthorityAces::set_enabled_source(*authority, ssc), &current.set_enabled, set_enabled)?,
+        let authority_updates = [
+            plan_ace(AuthorityAces::set_enabled_source(*authority, ssc), Some(&current.set_enabled), set_enabled)?,
             plan_ace(
                 AuthorityAces::set_common_name_source(*authority, ssc),
-                &current.set_common_name,
+                Some(&current.set_common_name),
                 set_common_name,
             )?,
-            plan_ace(AuthorityAces::set_pin_source(*authority, ssc), &current.set_pin, set_pin)?,
+            plan_ace(AuthorityAces::set_pin_source(*authority, ssc), Some(&current.set_pin), set_pin)?,
         ];
-        updates.extend(locking_range_updates.into_iter().flatten());
+        updates.extend(authority_updates.into_iter().flatten());
     }
 
     Ok(updates)
@@ -178,7 +197,7 @@ fn plan_authority_aces(
 
 fn plan_ace(
     source: AceSource,
-    current: &AceExpr,
+    current: Option<&AceExpr>,
     desired: &AceExpr,
 ) -> Result<Option<(AceRef, Vec<AceOperand>)>, AccessControlPlanError> {
     match source {
@@ -191,11 +210,203 @@ fn plan_ace(
             }
         }
         AceSource::Editable { ace, .. } => {
-            if current.is_loaded() {
-                Ok(Some((ace, desired.clone().into())))
-            } else {
-                Err(AccessControlPlanError::CannotSetUnknownAce { ace })
+            if !desired.is_loaded() {
+                return Ok(None);
+            }
+            match current {
+                None => Err(AccessControlPlanError::CannotSetUnknownAce { ace }),
+                Some(current) if current.is_loaded() && current.operands() == desired.operands() => Ok(None),
+                Some(_) => Ok(Some((ace, desired.operands().to_vec()))),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use googletest::assert_that;
+    use googletest::matchers::*;
+    use rstest::rstest;
+    use sed_spec::ace_expr;
+    use sed_spec::uid_registry::common::locking::ace::{ACE_GET_ALL, K_AES_128_GLOBAL_RANGE_GEN_KEY};
+    use sed_spec::uid_registry::common::locking::authority::{ADMINS, USER, USERS};
+    use sed_spec::uid_registry::common::locking::locking::{GLOBAL_RANGE, RANGE};
+
+    use super::*;
+
+    fn loaded() -> AceExpr {
+        AceExpr::Loaded(ace_expr!(ADMINS))
+    }
+
+    fn loaded_other() -> AceExpr {
+        AceExpr::Loaded(ace_expr!(USERS))
+    }
+
+    fn assumed() -> AceExpr {
+        AceExpr::Assumed(ace_expr!(ADMINS))
+    }
+
+    fn fixed_empty() -> AceExpr {
+        AceExpr::Fixed(ace_expr!())
+    }
+
+    fn editable() -> AceSource {
+        AceSource::Editable { ace: ACE_GET_ALL, default: ace_expr!(ADMINS) }
+    }
+
+    #[rstest]
+    #[case::unchanged(Some(loaded()), loaded(), None)]
+    #[case::changed(Some(loaded()), loaded_other(), Some(ace_expr!(USERS)))]
+    #[case::restore_assumed(Some(assumed()), loaded(), Some(ace_expr!(ADMINS)))]
+    #[case::change_assumed(Some(assumed()), loaded_other(), Some(ace_expr!(USERS)))]
+    #[case::desired_assumed(Some(loaded_other()), assumed(), None)]
+    #[case::desired_fixed(Some(loaded_other()), fixed_empty(), None)]
+    #[case::missing_current_not_written(None, assumed(), None)]
+    fn editable_ace(
+        #[case] current: Option<AceExpr>,
+        #[case] desired: AceExpr,
+        #[case] written: Option<Vec<AceOperand>>,
+    ) {
+        let update = plan_ace(editable(), current.as_ref(), &desired);
+        assert_eq!(update, Ok(written.map(|operands| (ACE_GET_ALL, operands))));
+    }
+
+    #[test]
+    fn editable_ace_with_missing_current() {
+        let update = plan_ace(editable(), None, &loaded());
+        assert_eq!(update, Err(AccessControlPlanError::CannotSetUnknownAce { ace: ACE_GET_ALL }));
+    }
+
+    #[rstest]
+    #[case::same_operands(AceExpr::Fixed(ace_expr!(ADMINS)), true)]
+    #[case::same_operands_loaded(loaded(), true)]
+    #[case::unspecified(fixed_empty(), true)]
+    #[case::different_fixed(AceExpr::Fixed(ace_expr!(USERS)), false)]
+    #[case::different_loaded(loaded_other(), false)]
+    #[case::empty_loaded(AceExpr::Loaded(ace_expr!()), false)]
+    fn fixed_ace(#[case] desired: AceExpr, #[case] accepted: bool) {
+        let source = AceSource::Fixed(ace_expr!(ADMINS));
+        let update = plan_ace(source, Some(&AceExpr::Fixed(ace_expr!(ADMINS))), &desired);
+        let expected = match accepted {
+            true => Ok(None),
+            false => Err(AccessControlPlanError::CannotSetFixedAce { ace: AceRef::null() }),
+        };
+        assert_eq!(update, expected);
+    }
+
+    fn global_aces() -> GlobalAces {
+        GlobalAces {
+            read_ace_table: loaded(),
+            set_ace_expressions: fixed_empty(),
+            read_authority_table: loaded(),
+            read_data_store: loaded(),
+            write_data_store: loaded(),
+        }
+    }
+
+    fn mbr_aces() -> MbrAces {
+        MbrAces { set_enable_to_dor: fixed_empty(), set_done: loaded(), upload: fixed_empty() }
+    }
+
+    fn range_aces(erase_128: Option<AceExpr>) -> LockingRangeAces {
+        LockingRangeAces {
+            read_start_to_active_key: loaded(),
+            set_read_locked: loaded(),
+            set_write_locked: loaded(),
+            erase_128,
+            erase_256: None,
+            set_start_to_lor: fixed_empty(),
+        }
+    }
+
+    fn authority_aces() -> AuthorityAces {
+        AuthorityAces { set_enabled: fixed_empty(), set_common_name: fixed_empty(), set_pin: loaded() }
+    }
+
+    fn aces() -> Aces {
+        Aces {
+            global: global_aces(),
+            mbr: Some(mbr_aces()),
+            locking_ranges: [(GLOBAL_RANGE, range_aces(Some(loaded())))].into(),
+            authorities: [(USER.get(0).unwrap(), authority_aces())].into(),
+        }
+    }
+
+    #[test]
+    fn subset_of_current_is_left_alone() {
+        let desired = Aces { mbr: None, locking_ranges: BTreeMap::new(), authorities: BTreeMap::new(), ..aces() };
+        assert_that!(plan_aces(Ssc::OpalV2, &aces(), &desired), ok(is_empty()));
+    }
+
+    #[test]
+    fn missing_mbr() {
+        let current = Aces { mbr: None, ..aces() };
+        let plan = plan_aces(Ssc::OpalV2, &current, &aces());
+        assert_eq!(plan, Err(AccessControlPlanError::MissingMbr));
+    }
+
+    #[test]
+    fn missing_locking_range() {
+        let current = Aces { locking_ranges: BTreeMap::new(), ..aces() };
+        let plan = plan_aces(Ssc::OpalV2, &current, &aces());
+        assert_eq!(plan, Err(AccessControlPlanError::MissingLockingRange { locking_range: GLOBAL_RANGE }));
+    }
+
+    #[test]
+    fn missing_authority() {
+        let current = Aces { authorities: BTreeMap::new(), ..aces() };
+        let plan = plan_aces(Ssc::OpalV2, &current, &aces());
+        assert_eq!(plan, Err(AccessControlPlanError::MissingAuthority { authority: USER.get(0).unwrap() }));
+    }
+
+    #[test]
+    fn missing_erase_ace() {
+        let current = Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(None))].into(), ..aces() };
+        let plan = plan_aces(Ssc::OpalV2, &current, &aces());
+        let ace = K_AES_128_GLOBAL_RANGE_GEN_KEY;
+        assert_eq!(plan, Err(AccessControlPlanError::CannotSetUnknownAce { ace }));
+    }
+
+    #[test]
+    fn omitted_erase_ace_is_left_alone() {
+        let desired = Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(None))].into(), ..aces() };
+        assert_that!(plan_aces(Ssc::OpalV2, &aces(), &desired), ok(is_empty()));
+    }
+
+    #[test]
+    fn unknown_locking_range_in_current_only() {
+        let mut current = aces();
+        current.locking_ranges.insert(RANGE.get(0).unwrap(), range_aces(Some(loaded())));
+        assert_that!(plan_aces(Ssc::OpalV2, &current, &aces()), ok(is_empty()));
+    }
+
+    #[rstest]
+    #[case::same_loaded(loaded(), loaded(), true)]
+    #[case::same_fixed(fixed_empty(), fixed_empty(), true)]
+    #[case::different(loaded(), loaded_other(), false)]
+    #[case::assumed_expected(assumed(), loaded(), false)]
+    #[case::assumed_current(loaded(), assumed(), false)]
+    #[case::assumed_both(assumed(), assumed(), false)]
+    fn expr_matches(#[case] expected: AceExpr, #[case] current: AceExpr, #[case] matches: bool) {
+        assert_eq!(expected.matches(&current), matches);
+    }
+
+    #[test]
+    fn aces_match() {
+        assert!(aces().matches(&aces()));
+    }
+
+    #[rstest]
+    #[case::global(Aces { global: GlobalAces { write_data_store: loaded_other(), ..global_aces() }, ..aces() })]
+    #[case::mbr(Aces { mbr: Some(MbrAces { set_done: loaded_other(), ..mbr_aces() }), ..aces() })]
+    #[case::no_mbr(Aces { mbr: None, ..aces() })]
+    #[case::range(Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(Some(loaded_other())))].into(), ..aces() })]
+    #[case::no_erase(Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(None))].into(), ..aces() })]
+    #[case::no_range(Aces { locking_ranges: BTreeMap::new(), ..aces() })]
+    #[case::other_range(Aces { locking_ranges: [(RANGE.get(0).unwrap(), range_aces(Some(loaded())))].into(), ..aces() })]
+    #[case::no_authority(Aces { authorities: BTreeMap::new(), ..aces() })]
+    fn aces_do_not_match(#[case] other: Aces) {
+        assert!(!aces().matches(&other));
+        assert!(!other.matches(&aces()));
     }
 }
