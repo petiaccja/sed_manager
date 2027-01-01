@@ -268,7 +268,7 @@ mod tests {
     #[case::change_assumed(assumed(), loaded_other(), Some(ace_expr!(USERS)))]
     #[case::desired_assumed(loaded_other(), assumed(), None)]
     #[case::desired_fixed(loaded_other(), fixed_empty(), None)]
-    fn editable_ace(#[case] current: AceExpr, #[case] desired: AceExpr, #[case] written: Option<Vec<AceOperand>>) {
+    fn plan_editable_ace(#[case] current: AceExpr, #[case] desired: AceExpr, #[case] written: Option<Vec<AceOperand>>) {
         let update = plan_ace(editable(), &current, &desired);
         assert_eq!(update, Ok(written.map(|operands| (ACE_GET_ALL, operands))));
     }
@@ -277,19 +277,19 @@ mod tests {
     #[case::omitted(Some(loaded()), None)]
     #[case::omitted_and_missing(None, None)]
     #[case::missing_and_not_written(None, Some(assumed()))]
-    fn optional_ace_without_update(#[case] current: Option<AceExpr>, #[case] desired: Option<AceExpr>) {
+    fn plan_optional_ace_without_update(#[case] current: Option<AceExpr>, #[case] desired: Option<AceExpr>) {
         let update = plan_optional_ace(editable(), current.as_ref(), desired.as_ref());
         assert_eq!(update, Ok(None));
     }
 
     #[test]
-    fn optional_ace_with_update() {
+    fn plan_optional_ace_with_update() {
         let update = plan_optional_ace(editable(), Some(&loaded()), Some(&loaded_other()));
         assert_eq!(update, Ok(Some((ACE_GET_ALL, ace_expr!(USERS)))));
     }
 
     #[test]
-    fn optional_ace_with_missing_current() {
+    fn plan_optional_ace_with_missing_current() {
         let update = plan_optional_ace(editable(), None, Some(&loaded()));
         assert_eq!(update, Err(AccessControlPlanError::CannotSetUnknownAce { ace: ACE_GET_ALL }));
     }
@@ -301,7 +301,7 @@ mod tests {
     #[case::different_fixed(AceExpr::Fixed(ace_expr!(USERS)), false)]
     #[case::different_loaded(loaded_other(), false)]
     #[case::empty_loaded(AceExpr::Loaded(ace_expr!()), false)]
-    fn fixed_ace(#[case] desired: AceExpr, #[case] accepted: bool) {
+    fn plan_fixed_ace(#[case] desired: AceExpr, #[case] accepted: bool) {
         let source = AceSource::Fixed(ace_expr!(ADMINS));
         let update = plan_ace(source, &AceExpr::Fixed(ace_expr!(ADMINS)), &desired);
         let expected = match accepted {
@@ -350,34 +350,34 @@ mod tests {
     }
 
     #[test]
-    fn subset_of_current_is_left_alone() {
+    fn subset_of_current_produces_no_updates() {
         let desired = Aces { mbr: None, locking_ranges: BTreeMap::new(), authorities: BTreeMap::new(), ..aces() };
         assert_that!(plan_aces(Ssc::OpalV2, &aces(), &desired), ok(is_empty()));
     }
 
     #[test]
-    fn missing_mbr() {
+    fn missing_mbr_is_rejected() {
         let current = Aces { mbr: None, ..aces() };
         let plan = plan_aces(Ssc::OpalV2, &current, &aces());
         assert_eq!(plan, Err(AccessControlPlanError::MissingMbr));
     }
 
     #[test]
-    fn missing_locking_range() {
+    fn missing_locking_range_is_rejected() {
         let current = Aces { locking_ranges: BTreeMap::new(), ..aces() };
         let plan = plan_aces(Ssc::OpalV2, &current, &aces());
         assert_eq!(plan, Err(AccessControlPlanError::MissingLockingRange { locking_range: GLOBAL_RANGE }));
     }
 
     #[test]
-    fn missing_authority() {
+    fn missing_authority_is_rejected() {
         let current = Aces { authorities: BTreeMap::new(), ..aces() };
         let plan = plan_aces(Ssc::OpalV2, &current, &aces());
         assert_eq!(plan, Err(AccessControlPlanError::MissingAuthority { authority: USER.get(0).unwrap() }));
     }
 
     #[test]
-    fn missing_erase_ace() {
+    fn missing_erase_ace_is_rejected() {
         let current = Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(None))].into(), ..aces() };
         let plan = plan_aces(Ssc::OpalV2, &current, &aces());
         let ace = K_AES_128_GLOBAL_RANGE_GEN_KEY;
@@ -385,13 +385,13 @@ mod tests {
     }
 
     #[test]
-    fn omitted_erase_ace_is_left_alone() {
+    fn omitted_erase_ace_produces_no_update() {
         let desired = Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(None))].into(), ..aces() };
         assert_that!(plan_aces(Ssc::OpalV2, &aces(), &desired), ok(is_empty()));
     }
 
     #[test]
-    fn unknown_locking_range_in_current_only() {
+    fn locking_range_missing_from_desired_accepted() {
         let mut current = aces();
         current.locking_ranges.insert(RANGE.get(0).unwrap(), range_aces(Some(loaded())));
         assert_that!(plan_aces(Ssc::OpalV2, &current, &aces()), ok(is_empty()));
