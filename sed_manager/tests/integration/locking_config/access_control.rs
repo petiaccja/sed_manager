@@ -167,45 +167,87 @@ fn expected_authority_aces(
     }
 }
 
-/// The ACEs of an Enterprise device with 8 bands, none of which are editable.
-fn expected_enterprise_aces() -> Aces {
-    use enterprise::locking::authority::{BAND_MASTER, BAND_MASTERS, ERASE_MASTER};
+/// Derive the expected ACEs of an Enterprise device from its current tables.
+///
+/// Like [`expected_opal_family_aces`], but different ACEs belong to the slots,
+/// and none of them are editable.
+fn expected_enterprise_aces(device: &VirtualDevice) -> Aces {
+    device.inspect(|tper| {
+        let locking_sp = tper.locking.as_ref().unwrap();
+        // The kind has no effect, because the ACEs are not editable.
+        let get_ace = |ace: AceRef| get_ace(locking_sp, ace, ExpectedAceKind::Loaded);
+        // There are no ACEs to derive the MBR slots from.
+        assert!(locking_sp.mbr.is_none(), "the Enterprise virtual device has no MBR");
+        Aces {
+            global: expected_enterprise_global_aces(get_ace),
+            mbr: None,
+            locking_ranges: locking_sp
+                .locking
+                .keys()
+                .map(|uid| (*uid, expected_enterprise_locking_range_aces(locking_sp, *uid, get_ace)))
+                .collect(),
+            authorities: locking_sp
+                .authority
+                .keys()
+                .map(|uid| (*uid, expected_enterprise_authority_aces(*uid, get_ace)))
+                .collect(),
+        }
+    })
+}
+
+fn expected_enterprise_global_aces(get_ace: impl Fn(AceRef) -> AceExpr) -> GlobalAces {
+    use enterprise::locking::ace::*;
+
+    GlobalAces {
+        // The ACE table is not accessible at all.
+        read_ace_table: AceExpr::Fixed(ace_expr!()),
+        set_ace_expressions: AceExpr::Fixed(ace_expr!()),
+        // Each master can read only a part of the table.
+        read_authority_table: get_ace(ANY_MASTER),
+        read_data_store: get_ace(ANYBODY),
+        write_data_store: get_ace(BAND_MASTERS),
+    }
+}
+
+fn expected_enterprise_locking_range_aces(
+    locking_sp: &Locking,
+    locking_range: LockingRangeRef,
+    get_ace: impl Fn(AceRef) -> AceExpr,
+) -> LockingRangeAces {
+    use enterprise::locking::ace::*;
     use enterprise::locking::locking::{BAND, GLOBAL_RANGE};
 
-    const NUM_BANDS: usize = 8;
-
-    let nobody = || AceExpr::Fixed(ace_expr!());
-    let only = |authority: AuthorityRef| AceExpr::Fixed(ace_expr!(authority));
-
     // `BandMaster0` owns the global range, and `BandMaster{n}` owns `Band{n}`.
-    let ranges = std::iter::once(GLOBAL_RANGE).chain(BAND.take(NUM_BANDS));
-    let band_masters = BAND_MASTER.take(NUM_BANDS + 1);
-
-    let range_aces = |owner| LockingRangeAces {
-        read_start_to_active_key: only(ANYBODY),
-        set_read_locked: only(owner),
-        set_write_locked: only(owner),
-        erase_128: None,
-        erase_256: Some(only(ERASE_MASTER)),
-        set_start_to_lor: only(owner),
+    let owner_index = match locking_range {
+        GLOBAL_RANGE => 0,
+        _ => BAND.index_of(locking_range).unwrap() + 1,
     };
-    let authority_aces = |set_pin| AuthorityAces { set_enabled: nobody(), set_common_name: nobody(), set_pin };
+    let set_band_ace = BAND_MASTER_SET_BAND.get(owner_index).unwrap();
 
-    Aces {
-        global: GlobalAces {
-            read_ace_table: nobody(),
-            set_ace_expressions: nobody(),
-            read_authority_table: AceExpr::Fixed(ace_expr!(BAND_MASTERS ERASE_MASTER ||)),
-            read_data_store: only(ANYBODY),
-            write_data_store: only(BAND_MASTERS),
-        },
-        mbr: None,
-        locking_ranges: ranges.zip(band_masters.clone()).map(|(range, owner)| (range, range_aces(owner))).collect(),
-        authorities: [ANYBODY, BAND_MASTERS]
-            .map(|uid| (uid, authority_aces(nobody())))
-            .into_iter()
-            .chain(band_masters.chain([ERASE_MASTER]).map(|uid| (uid, authority_aces(only(uid)))))
-            .collect(),
+    LockingRangeAces {
+        read_start_to_active_key: get_ace(ANYBODY_GET_BAND),
+        set_read_locked: get_ace(set_band_ace),
+        set_write_locked: get_ace(set_band_ace),
+        erase_128: locking_sp.k_aes_128.is_some().then(|| get_ace(ERASE_MASTER)),
+        erase_256: locking_sp.k_aes_256.is_some().then(|| get_ace(ERASE_MASTER)),
+        set_start_to_lor: get_ace(set_band_ace),
+    }
+}
+
+fn expected_enterprise_authority_aces(authority: AuthorityRef, get_ace: impl Fn(AceRef) -> AceExpr) -> AuthorityAces {
+    use enterprise::locking::ace::{BAND_MASTER_SET_SELF, ERASE_MASTER_SET_SELF};
+    use enterprise::locking::authority::{BAND_MASTER, ERASE_MASTER};
+
+    let pin_ace = match authority {
+        ERASE_MASTER => Some(ERASE_MASTER_SET_SELF),
+        // `Anybody` and the `BandMasters` class have no password.
+        _ => BAND_MASTER.index_of(authority).map(|index| BAND_MASTER_SET_SELF.get(index).unwrap()),
+    };
+
+    AuthorityAces {
+        set_enabled: AceExpr::Fixed(ace_expr!()),
+        set_common_name: AceExpr::Fixed(ace_expr!()),
+        set_pin: pin_ace.map_or(AceExpr::Fixed(ace_expr!()), get_ace),
     }
 }
 
@@ -408,22 +450,24 @@ mod enterprise_ {
     #[tokio::test]
     #[with_tracing]
     async fn load_as_band_master() {
-        let tper = setup_tper(Ssc::Enterprise).await;
+        let (tper, device) = setup(Ssc::Enterprise).await;
 
         let session = login_for_editing(&tper).await.unwrap();
         let aces = session.get_access_control().await;
-        assert_that!(aces, ok(eq(&expected_enterprise_aces())));
+        let expected = expected_enterprise_aces(&device);
+        assert_that!(aces, ok(eq(&expected)));
     }
 
     #[instrument]
     #[tokio::test]
     #[with_tracing]
     async fn load_as_erase_master() {
-        let tper = setup_tper(Ssc::Enterprise).await;
+        let (tper, device) = setup(Ssc::Enterprise).await;
 
         let session = login_for_erase(&tper).await.unwrap();
         let aces = session.get_access_control().await;
-        assert_that!(aces, ok(eq(&expected_enterprise_aces())));
+        let expected = expected_enterprise_aces(&device);
+        assert_that!(aces, ok(eq(&expected)));
     }
 
     #[instrument]
