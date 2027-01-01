@@ -122,6 +122,14 @@ export struct LockingRangeAccess {
     erase: bool,
 }
 
+export struct GlobalAccess {
+    authority: Uid,
+    read-ace-table: bool,
+    read-authority-table: bool,
+    read-data-store: bool,
+    write-data-store: bool,
+}
+
 export struct MbrAccess {
     authority: Uid,
     set-done: bool,
@@ -130,8 +138,9 @@ export struct MbrAccess {
 export struct AccessControl {
     authority-names: [string],
     locking-range-names: [string],
-    locking-range-accesses: [LockingRangeAccess],
+    global-accesses: [GlobalAccess],
     mbr-accesses: [MbrAccess],
+    locking-range-accesses: [LockingRangeAccess],
 }
 
 export struct Authority {
