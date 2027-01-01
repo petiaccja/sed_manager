@@ -73,15 +73,11 @@ fn plan_global_aces(
         desired;
 
     let updates = [
-        plan_ace(GlobalAces::read_ace_table_source(ssc), Some(&current.read_ace_table), read_ace_table)?,
-        plan_ace(GlobalAces::set_ace_expressions_source(ssc), Some(&current.set_ace_expressions), set_ace_expressions)?,
-        plan_ace(
-            GlobalAces::read_authority_table_source(ssc),
-            Some(&current.read_authority_table),
-            read_authority_table,
-        )?,
-        plan_ace(GlobalAces::read_data_store_source(ssc), Some(&current.read_data_store), read_data_store)?,
-        plan_ace(GlobalAces::write_data_store_source(ssc), Some(&current.write_data_store), write_data_store)?,
+        plan_ace(GlobalAces::read_ace_table_source(ssc), &current.read_ace_table, read_ace_table)?,
+        plan_ace(GlobalAces::set_ace_expressions_source(ssc), &current.set_ace_expressions, set_ace_expressions)?,
+        plan_ace(GlobalAces::read_authority_table_source(ssc), &current.read_authority_table, read_authority_table)?,
+        plan_ace(GlobalAces::read_data_store_source(ssc), &current.read_data_store, read_data_store)?,
+        plan_ace(GlobalAces::write_data_store_source(ssc), &current.write_data_store, write_data_store)?,
     ];
     Ok(updates.into_iter().flatten().collect())
 }
@@ -94,9 +90,9 @@ fn plan_mbr_aces(
     let MbrAces { set_enable_to_dor, set_done, upload } = desired;
 
     let updates = [
-        plan_ace(MbrAces::set_enable_to_dor_source(ssc), Some(&current.set_enable_to_dor), set_enable_to_dor)?,
-        plan_ace(MbrAces::set_done_source(ssc), Some(&current.set_done), set_done)?,
-        plan_ace(MbrAces::upload_source(ssc), Some(&current.upload), upload)?,
+        plan_ace(MbrAces::set_enable_to_dor_source(ssc), &current.set_enable_to_dor, set_enable_to_dor)?,
+        plan_ace(MbrAces::set_done_source(ssc), &current.set_done, set_done)?,
+        plan_ace(MbrAces::upload_source(ssc), &current.upload, upload)?,
     ];
     Ok(updates.into_iter().flatten().collect())
 }
@@ -124,40 +120,32 @@ fn plan_locking_range_aces(
         let locking_range_updates = [
             plan_ace(
                 LockingRangeAces::read_start_to_active_key_source(*locking_range, ssc),
-                Some(&current.read_start_to_active_key),
+                &current.read_start_to_active_key,
                 read_start_to_active_key,
             )?,
             plan_ace(
                 LockingRangeAces::set_read_locked_source(*locking_range, ssc),
-                Some(&current.set_read_locked),
+                &current.set_read_locked,
                 set_read_locked,
             )?,
             plan_ace(
                 LockingRangeAces::set_write_locked_source(*locking_range, ssc),
-                Some(&current.set_write_locked),
+                &current.set_write_locked,
                 set_write_locked,
             )?,
-            if let Some(erase_128) = erase_128 {
-                plan_ace(
-                    LockingRangeAces::erase_128_source(*locking_range, ssc),
-                    current.erase_128.as_ref(),
-                    erase_128,
-                )?
-            } else {
-                None
-            },
-            if let Some(erase_256) = erase_256 {
-                plan_ace(
-                    LockingRangeAces::erase_256_source(*locking_range, ssc),
-                    current.erase_256.as_ref(),
-                    erase_256,
-                )?
-            } else {
-                None
-            },
+            plan_optional_ace(
+                LockingRangeAces::erase_128_source(*locking_range, ssc),
+                current.erase_128.as_ref(),
+                erase_128.as_ref(),
+            )?,
+            plan_optional_ace(
+                LockingRangeAces::erase_256_source(*locking_range, ssc),
+                current.erase_256.as_ref(),
+                erase_256.as_ref(),
+            )?,
             plan_ace(
                 LockingRangeAces::set_start_to_lor_source(*locking_range, ssc),
-                Some(&current.set_start_to_lor),
+                &current.set_start_to_lor,
                 set_start_to_lor,
             )?,
         ];
@@ -181,13 +169,13 @@ fn plan_authority_aces(
         let AuthorityAces { set_enabled, set_common_name, set_pin } = desired;
 
         let authority_updates = [
-            plan_ace(AuthorityAces::set_enabled_source(*authority, ssc), Some(&current.set_enabled), set_enabled)?,
+            plan_ace(AuthorityAces::set_enabled_source(*authority, ssc), &current.set_enabled, set_enabled)?,
             plan_ace(
                 AuthorityAces::set_common_name_source(*authority, ssc),
-                Some(&current.set_common_name),
+                &current.set_common_name,
                 set_common_name,
             )?,
-            plan_ace(AuthorityAces::set_pin_source(*authority, ssc), Some(&current.set_pin), set_pin)?,
+            plan_ace(AuthorityAces::set_pin_source(*authority, ssc), &current.set_pin, set_pin)?,
         ];
         updates.extend(authority_updates.into_iter().flatten());
     }
@@ -197,29 +185,48 @@ fn plan_authority_aces(
 
 fn plan_ace(
     source: AceSource,
-    current: Option<&AceExpr>,
+    current: &AceExpr,
     desired: &AceExpr,
 ) -> Result<Option<(AceRef, Vec<AceOperand>)>, AccessControlPlanError> {
     match source {
-        AceSource::Fixed(operands) => {
-            if operands == desired.operands() || (desired.is_fixed() && desired.is_empty()) {
-                Ok(None)
-            } else {
-                // TODO: no function currently gives as the ACE reference for fixed ACEs.
-                Err(AccessControlPlanError::CannotSetFixedAce { ace: AceRef::null() })
-            }
-        }
+        AceSource::Fixed(operands) => match is_current_changed(&operands, desired) {
+            // TODO: no function currently gives as the ACE reference for fixed ACEs.
+            true => Err(AccessControlPlanError::CannotSetFixedAce { ace: AceRef::null() }),
+            false => Ok(None),
+        },
         AceSource::Editable { ace, .. } => {
-            if !desired.is_loaded() {
-                return Ok(None);
-            }
-            match current {
-                None => Err(AccessControlPlanError::CannotSetUnknownAce { ace }),
-                Some(current) if current.is_loaded() && current.operands() == desired.operands() => Ok(None),
-                Some(_) => Ok(Some((ace, desired.operands().to_vec()))),
-            }
+            let on_device = current.is_loaded() && current.operands() == desired.operands();
+            Ok((desired.is_loaded() && !on_device).then(|| (ace, desired.operands().to_vec())))
         }
     }
+}
+
+/// Like [`plan_ace`], for ACEs which not all devices have.
+fn plan_optional_ace(
+    source: AceSource,
+    current: Option<&AceExpr>,
+    desired: Option<&AceExpr>,
+) -> Result<Option<(AceRef, Vec<AceOperand>)>, AccessControlPlanError> {
+    let Some(desired) = desired else {
+        return Ok(None);
+    };
+    match (current, source) {
+        (Some(current), source) => plan_ace(source, current, desired),
+        (None, AceSource::Fixed(operands)) => match is_current_changed(&operands, desired) {
+            // TODO: no function currently gives as the ACE reference for fixed ACEs.
+            true => Err(AccessControlPlanError::CannotSetFixedAce { ace: AceRef::null() }),
+            false => Ok(None),
+        },
+        (None, AceSource::Editable { ace, .. }) if desired.is_loaded() => {
+            Err(AccessControlPlanError::CannotSetUnknownAce { ace })
+        }
+        (None, AceSource::Editable { .. }) => Ok(None),
+    }
+}
+
+/// Check that if the `desired` changes the `current` boolean expression.
+fn is_current_changed(current: &[AceOperand], desired: &AceExpr) -> bool {
+    !(current == desired.operands() || (desired.is_fixed() && desired.is_empty()))
 }
 
 #[cfg(test)]
@@ -255,25 +262,35 @@ mod tests {
     }
 
     #[rstest]
-    #[case::unchanged(Some(loaded()), loaded(), None)]
-    #[case::changed(Some(loaded()), loaded_other(), Some(ace_expr!(USERS)))]
-    #[case::restore_assumed(Some(assumed()), loaded(), Some(ace_expr!(ADMINS)))]
-    #[case::change_assumed(Some(assumed()), loaded_other(), Some(ace_expr!(USERS)))]
-    #[case::desired_assumed(Some(loaded_other()), assumed(), None)]
-    #[case::desired_fixed(Some(loaded_other()), fixed_empty(), None)]
-    #[case::missing_current_not_written(None, assumed(), None)]
-    fn editable_ace(
-        #[case] current: Option<AceExpr>,
-        #[case] desired: AceExpr,
-        #[case] written: Option<Vec<AceOperand>>,
-    ) {
-        let update = plan_ace(editable(), current.as_ref(), &desired);
+    #[case::unchanged(loaded(), loaded(), None)]
+    #[case::changed(loaded(), loaded_other(), Some(ace_expr!(USERS)))]
+    #[case::restore_assumed(assumed(), loaded(), Some(ace_expr!(ADMINS)))]
+    #[case::change_assumed(assumed(), loaded_other(), Some(ace_expr!(USERS)))]
+    #[case::desired_assumed(loaded_other(), assumed(), None)]
+    #[case::desired_fixed(loaded_other(), fixed_empty(), None)]
+    fn editable_ace(#[case] current: AceExpr, #[case] desired: AceExpr, #[case] written: Option<Vec<AceOperand>>) {
+        let update = plan_ace(editable(), &current, &desired);
         assert_eq!(update, Ok(written.map(|operands| (ACE_GET_ALL, operands))));
     }
 
+    #[rstest]
+    #[case::omitted(Some(loaded()), None)]
+    #[case::omitted_and_missing(None, None)]
+    #[case::missing_and_not_written(None, Some(assumed()))]
+    fn optional_ace_without_update(#[case] current: Option<AceExpr>, #[case] desired: Option<AceExpr>) {
+        let update = plan_optional_ace(editable(), current.as_ref(), desired.as_ref());
+        assert_eq!(update, Ok(None));
+    }
+
     #[test]
-    fn editable_ace_with_missing_current() {
-        let update = plan_ace(editable(), None, &loaded());
+    fn optional_ace_with_update() {
+        let update = plan_optional_ace(editable(), Some(&loaded()), Some(&loaded_other()));
+        assert_eq!(update, Ok(Some((ACE_GET_ALL, ace_expr!(USERS)))));
+    }
+
+    #[test]
+    fn optional_ace_with_missing_current() {
+        let update = plan_optional_ace(editable(), None, Some(&loaded()));
         assert_eq!(update, Err(AccessControlPlanError::CannotSetUnknownAce { ace: ACE_GET_ALL }));
     }
 
@@ -286,7 +303,7 @@ mod tests {
     #[case::empty_loaded(AceExpr::Loaded(ace_expr!()), false)]
     fn fixed_ace(#[case] desired: AceExpr, #[case] accepted: bool) {
         let source = AceSource::Fixed(ace_expr!(ADMINS));
-        let update = plan_ace(source, Some(&AceExpr::Fixed(ace_expr!(ADMINS))), &desired);
+        let update = plan_ace(source, &AceExpr::Fixed(ace_expr!(ADMINS)), &desired);
         let expected = match accepted {
             true => Ok(None),
             false => Err(AccessControlPlanError::CannotSetFixedAce { ace: AceRef::null() }),
