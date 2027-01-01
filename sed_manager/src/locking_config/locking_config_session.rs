@@ -259,8 +259,7 @@ impl LockingConfigSession {
     /// Set the access control elements to their `desired` value.
     ///
     /// Only the [`Loaded`] expressions of `desired` are written, and only those
-    /// that differ from what's on the device. To change an ACE, its expression
-    /// must therefore be `Loaded`.
+    /// that differ from what's on the device.
     ///
     /// When `expected` is provided, this function performs a compare-and-swap,
     /// like [`set_locking_ranges`]. The comparison always fails for [`Assumed`]
