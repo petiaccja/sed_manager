@@ -110,10 +110,13 @@ fn register_algorithm_callbacks(main_window: &ui::MainWindow) {
 
     main_window.global::<ui::AccessControlLib>().on_is_any_dirty(|access_control| {
         diff_model::is_any_dirty(access_control.locking_range_accesses)
+            || diff_model::is_any_dirty(access_control.global_accesses)
             || diff_model::is_any_dirty(access_control.mbr_accesses)
     });
     main_window.global::<ui::AccessControlLib>().on_discard(|access_control| {
-        diff_model::discard(access_control.locking_range_accesses) && diff_model::discard(access_control.mbr_accesses)
+        diff_model::discard(access_control.locking_range_accesses)
+            && diff_model::discard(access_control.global_accesses)
+            && diff_model::discard(access_control.mbr_accesses)
     });
 
     main_window.global::<ui::SectorLib>().on_to_string(sector_lib::to_string);

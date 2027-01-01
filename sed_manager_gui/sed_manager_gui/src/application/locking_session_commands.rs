@@ -14,7 +14,8 @@ use tracing::instrument;
 use crate::Error;
 use crate::application::cancellation::CancelToken;
 use crate::application::device_updates::{
-    set_alignment, set_locking_ranges, set_mbr, set_mbr_write_progress, set_secondary_sp_authorities,
+    set_access_control, set_alignment, set_locking_ranges, set_mbr, set_mbr_write_progress,
+    set_secondary_sp_authorities,
 };
 use crate::application::general_updates::{toast_error, toast_info, toast_success, toast_warning};
 use crate::application::tper_commands::reset_stack;
@@ -45,6 +46,10 @@ pub const GET_LOCKING_RANGES_SUCCESS: &str = "Locking ranges updated";
 pub const GET_LOCKING_RANGES_FAIL: &str = "Failed to update locking ranges";
 pub const COMMIT_LOCKING_RANGES_SUCCESS: &str = "Locking ranges written to device";
 pub const COMMIT_LOCKING_RANGES_FAIL: &str = "Could not write locking ranges";
+pub const GET_ACCESS_CONTROL_SUCCESS: &str = "Access control updated";
+pub const GET_ACCESS_CONTROL_FAIL: &str = "Failed to update access control";
+pub const COMMIT_ACCESS_CONTROL_SUCCESS: &str = "Access control written to device";
+pub const COMMIT_ACCESS_CONTROL_FAIL: &str = "Could not write access control";
 
 #[instrument(skip(ctx, password))]
 pub async fn login(mut ctx: SessionContext<'_, Session>, authority: AuthorityRef, password: MaxBytes<32>) {
@@ -65,11 +70,13 @@ pub async fn login(mut ctx: SessionContext<'_, Session>, authority: AuthorityRef
             let alignment_cmd = Command::session(ctx.path(), async |ctx| get_alignment(ctx).await);
             let authorities_cmd = Command::session(ctx.path(), async |ctx| get_authorities(ctx, true).await);
             let ranges_cmd = Command::session(ctx.path(), async |ctx| get_locking_ranges(ctx, true).await);
+            let access_control_cmd = Command::session(ctx.path(), async |ctx| get_access_control(ctx, true).await);
             let mbr_cmd = Command::session(ctx.path(), async |ctx| get_mbr(ctx, true).await);
             ctx.update_general(|ctx| {
                 ctx.enqueue(alignment_cmd);
                 ctx.enqueue(authorities_cmd);
                 ctx.enqueue(ranges_cmd);
+                ctx.enqueue(access_control_cmd);
                 ctx.enqueue(mbr_cmd);
             })
             .await;
@@ -194,6 +201,20 @@ pub async fn commit_locking_ranges(
             }
             ctx.update_general(|ctx| toast_error(ctx, COMMIT_LOCKING_RANGES_FAIL, err)).await;
         }
+    }
+}
+
+#[instrument(skip(ctx))]
+pub async fn get_access_control(mut ctx: SessionContext<'_, LockingConfigSession>, silent: bool) {
+    let result = async { ctx.session()?.get_access_control().await.map_err(Error::from) }.await;
+    match result {
+        Ok(access_control) => {
+            ctx.update_device(|ctx| set_access_control(ctx, access_control)).await;
+            if !silent {
+                ctx.update_general(|ctx| toast_success(ctx, GET_ACCESS_CONTROL_SUCCESS, "")).await;
+            }
+        }
+        Err(err) => ctx.update_general(|ctx| toast_error(ctx, GET_ACCESS_CONTROL_FAIL, err)).await,
     }
 }
 

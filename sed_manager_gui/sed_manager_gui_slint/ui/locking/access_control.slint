@@ -3,7 +3,7 @@
 //L Please refer to the full license distributed with this software.
 //L-----------------------------------------------------------------------------
 
-import { StyleMetrics, CheckBox, Palette } from "std-widgets.slint";
+import { StyleMetrics, CheckBox, Palette, ScrollView } from "std-widgets.slint";
 import {
     CommandStatus,
     LockingRangeAccess,
@@ -11,27 +11,28 @@ import {
     MbrAccess,
     LockingCommands,
     AccessControlLib,
+    GlobalAccess,
 } from "@model";
-import { PaletteExtra, CyclicColor } from "@theme";
+import { PaletteExtra, CyclicColor, Icons } from "@theme";
 import {
     TableFrame,
     Detached,
     HeaderCell,
     Cell,
+    IslandButton,
+    VerticalSeparator,
+    HorizontalSeparator,
 } from "@widgets";
 import { EditActionBar } from "edit_action_bar.slint";
 
-component AccessControlTable {
+component GlobalAccessTable {
     preferred-width: table.preferred-width;
     preferred-height: table.preferred-height;
 
-    in property <[string]> locking-range-names;
     in property <[string]> authority-names;
-    in-out property <[LockingRangeAccess]> locking-range-accesses;
+    in-out property <[GlobalAccess]> global-accesses;
     in-out property <[MbrAccess]> mbr-accesses;
     in property <bool> mbr-supported: mbr-accesses.length != 0;
-
-    callback change-password(authority-index: int);
 
     viewport := TableFrame {
         table := GridLayout {
@@ -54,29 +55,96 @@ component AccessControlTable {
                 offset-y: -viewport.content-y;
 
                 HeaderCell {
-                    Text {
-                        text: "MBR control";
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        color: PaletteExtra.make-accented(#4060FF, Palette.control-foreground, Palette.control-background);
+                    VerticalLayout {
+                        spacing: StyleMetrics.layout-spacing / 2;
+
+                        Text {
+                            text: "Shadow MBR";
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        Text {
+                            text: "Unshadow";
+                            horizontal-alignment: center;
+                            font-size: 0.8rem;
+                            opacity: 75%;
+                        }
                     }
                 }
             }
-            for locking-range-name[index] in locking-range-names: Detached {
+
+            Detached {
                 row: 0;
-                col: index + (mbr-supported ? 2 : 1);
+                col: mbr-supported ? 2 : 1;
                 z: 1;
                 offset-y: -viewport.content-y;
 
                 HeaderCell {
                     Text {
-                        text: locking-range-name;
+                        text: "Read access control";
                         horizontal-alignment: center;
-                        vertical-alignment: center;
-                        color: CyclicColor.foreground(index);
                     }
                 }
             }
+
+            Detached {
+                row: 0;
+                col: mbr-supported ? 3 : 2;
+                z: 1;
+                offset-y: -viewport.content-y;
+
+                HeaderCell {
+                    Text {
+                        text: "Read authorities";
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+
+            Detached {
+                row: 0;
+                col: mbr-supported ? 4 : 3;
+                z: 1;
+                offset-y: -viewport.content-y;
+
+                HeaderCell {
+                    VerticalLayout {
+                        spacing: StyleMetrics.layout-spacing;
+
+                        Text {
+                            text: "DataStore";
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        HorizontalLayout {
+                            spacing: StyleMetrics.layout-spacing * 0.6;
+                            padding-left: StyleMetrics.layout-padding / 2;
+                            padding-right: StyleMetrics.layout-padding / 2;
+
+                            Text {
+                                text: "Read";
+                                horizontal-alignment: center;
+                                font-size: 0.8rem;
+                                opacity: 75%;
+                                width: 50%;
+                            }
+
+                            VerticalSeparator { }
+
+                            Text {
+                                text: "Write";
+                                horizontal-alignment: center;
+                                font-size: 0.8rem;
+                                opacity: 75%;
+                                width: 50%;
+                            }
+                        }
+                    }
+                }
+            }
+
             for authority-name[index] in authority-names: Detached {
                 row: index + 1;
                 col: 0;
@@ -94,17 +162,13 @@ component AccessControlTable {
                     }
                 }
             }
+
             for mbr-access[index] in mbr-accesses: Cell {
                 row: index + 1;
                 col: 1;
 
                 HorizontalLayout {
-                    spacing: StyleMetrics.layout-spacing / 2;
                     alignment: center;
-
-                    Text {
-                        text: "Done";
-                    }
 
                     CheckBox {
                         accessible-id: "mbr-access-done-" + authority-names[index];
@@ -112,48 +176,202 @@ component AccessControlTable {
                     }
                 }
             }
+
+            for global-access[index] in global-accesses: Cell {
+                row: index + 1;
+                col: mbr-supported ? 2 : 1;
+
+                HorizontalLayout {
+                    alignment: center;
+
+                    CheckBox {
+                        accessible-id: "read-ace-table-" + authority-names[index];
+                        checked <=> global-access.read-ace-table;
+                    }
+                }
+            }
+
+            for global-access[index] in global-accesses: Cell {
+                row: index + 1;
+                col: mbr-supported ? 3 : 2;
+
+                HorizontalLayout {
+                    alignment: center;
+
+                    CheckBox {
+                        accessible-id: "read-authority-table-" + authority-names[index];
+                        checked <=> global-access.read-authority-table;
+                    }
+                }
+            }
+
+            for global-access[index] in global-accesses: Cell {
+                row: index + 1;
+                col: mbr-supported ? 4 : 3;
+
+                HorizontalLayout {
+                    spacing: StyleMetrics.layout-spacing * 0.6;
+                    padding-left: StyleMetrics.layout-padding / 2;
+                    padding-right: StyleMetrics.layout-padding / 2;
+
+                    HorizontalLayout {
+                        alignment: center;
+
+                        CheckBox {
+                            accessible-id: "data-store-read-" + authority-names[index];
+                            checked <=> global-access.read-data-store;
+                        }
+                    }
+
+                    Rectangle { }
+
+                    HorizontalLayout {
+                        alignment: center;
+
+                        CheckBox {
+                            accessible-id: "data-store-write-" + authority-names[index];
+                            checked <=> global-access.write-data-store;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component LockingRangeAccessTable {
+    preferred-width: table.preferred-width;
+    preferred-height: table.preferred-height;
+
+    in property <[string]> locking-range-names;
+    in property <[string]> authority-names;
+    in-out property <[LockingRangeAccess]> locking-range-accesses;
+
+    callback change-password(authority-index: int);
+
+    viewport := TableFrame {
+        table := GridLayout {
+            spacing: 0.1rem;
+
+            Detached {
+                row: 0;
+                col: 0;
+                z: 2;
+                offset-x: -viewport.content-x;
+                offset-y: -viewport.content-y;
+
+                HeaderCell { }
+            }
+
+            for locking-range-name[index] in locking-range-names: Detached {
+                row: 0;
+                col: index + 1;
+                z: 1;
+                offset-y: -viewport.content-y;
+
+                HeaderCell {
+                    VerticalLayout {
+                        spacing: StyleMetrics.layout-spacing;
+
+                        Text {
+                            text: locking-range-name;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            color: CyclicColor.foreground(index);
+                        }
+
+                        HorizontalLayout {
+                            spacing: StyleMetrics.layout-spacing * 0.6;
+                            padding-left: StyleMetrics.layout-padding / 2;
+                            padding-right: StyleMetrics.layout-padding / 2;
+
+                            Text {
+                                text: "Read";
+                                horizontal-alignment: center;
+                                font-size: 0.8rem;
+                                opacity: 75%;
+                                width: 33%;
+                            }
+
+                            VerticalSeparator { }
+
+                            Text {
+                                text: "Write";
+                                horizontal-alignment: center;
+                                font-size: 0.8rem;
+                                opacity: 75%;
+                                width: 33%;
+                            }
+
+                            VerticalSeparator { }
+
+                            Text {
+                                text: "Erase";
+                                horizontal-alignment: center;
+                                font-size: 0.8rem;
+                                opacity: 75%;
+                            }
+                        }
+                    }
+                }
+            }
+
+            for authority-name[index] in authority-names: Detached {
+                row: index + 1;
+                col: 0;
+                offset-x: -viewport.content-x;
+                z: 1;
+
+                HeaderCell {
+                    HorizontalLayout {
+                        alignment: space-between;
+
+                        Text {
+                            text: authority-name;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
             for locking-range-access[index] in locking-range-accesses: Cell {
                 property <int> authority-idx: index / locking-range-names.length;
                 property <int> locking-range-idx: index.mod(locking-range-names.length);
                 row: authority-idx + 1;
-                col: locking-range-idx + (mbr-supported ? 2 : 1);
+                col: locking-range-idx + 1;
 
                 HorizontalLayout {
-                    spacing: StyleMetrics.layout-spacing * 1.5;
-                    alignment: center;
+                    spacing: StyleMetrics.layout-spacing * 0.6;
+                    padding-left: StyleMetrics.layout-padding / 2;
+                    padding-right: StyleMetrics.layout-padding / 2;
 
                     HorizontalLayout {
-                        spacing: StyleMetrics.layout-spacing / 2;
-
-                        Text {
-                            text: "R";
-                        }
+                        alignment: center;
+                        horizontal-stretch: 1;
 
                         CheckBox {
                             accessible-id: "locking-range-access-rd-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
-                            checked <=> locking-range-access.read-unlock;
+                            checked <=> locking-range-access.set-read-locked;
                         }
                     }
 
-                    HorizontalLayout {
-                        spacing: StyleMetrics.layout-spacing / 2;
+                    Rectangle { }
 
-                        Text {
-                            text: "W";
-                        }
+                    HorizontalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
 
                         CheckBox {
                             accessible-id: "locking-range-access-wr-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
-                            checked <=> locking-range-access.write-unlock;
+                            checked <=> locking-range-access.set-write-locked;
                         }
                     }
 
-                    HorizontalLayout {
-                        spacing: StyleMetrics.layout-spacing / 2;
+                    Rectangle { }
 
-                        Text {
-                            text: "E";
-                        }
+                    HorizontalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
 
                         CheckBox {
                             accessible-id: "locking-range-access-rm-" + authority-names[authority-idx] + "-" + locking-range-names[locking-range-idx];
@@ -161,6 +379,51 @@ component AccessControlTable {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+export component Section {
+    in property <string> title;
+    in-out property <bool> collapsed;
+
+    VerticalLayout {
+        HorizontalLayout {
+            alignment: start;
+
+            title-button := IslandButton {
+                has-background: false;
+
+                clicked => {
+                    root.collapsed = !root.collapsed;
+                }
+
+                HorizontalLayout {
+                    padding: 0.6rem;
+                    spacing: 0.6rem;
+
+                    Text {
+                        text: title;
+                        color: title-button.foreground;
+                    }
+
+                    Image {
+                        width: 1.4rem;
+                        source: root.collapsed ? Icons.chevron-arrow-up : Icons.chevron-arrow-down;
+                        colorize: title-button.foreground;
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            visible: !collapsed;
+            alignment: start;
+            height: collapsed ? 0 : children.preferred-height;
+
+            children := VerticalLayout {
+                @children
             }
         }
     }
@@ -174,14 +437,32 @@ export component AccessControlTab {
     VerticalLayout {
         spacing: StyleMetrics.layout-spacing;
 
-        VerticalLayout {
-            alignment: start;
+        ScrollView {
+            horizontal-scrollbar-policy: always-off;
 
-            AccessControlTable {
-                authority-names: access-control.authority-names;
-                locking-range-names: access-control.locking-range-names;
-                locking-range-accesses: access-control.locking-range-accesses;
-                mbr-accesses: access-control.mbr-accesses;
+            VerticalLayout {
+                alignment: start;
+                spacing: StyleMetrics.layout-spacing;
+
+                Section {
+                    title: "Global";
+
+                    GlobalAccessTable {
+                        authority-names: access-control.authority-names;
+                        global-accesses: access-control.global-accesses;
+                        mbr-accesses: access-control.mbr-accesses;
+                    }
+                }
+
+                Section {
+                    title: "Locking ranges";
+
+                    LockingRangeAccessTable {
+                        authority-names: access-control.authority-names;
+                        locking-range-names: access-control.locking-range-names;
+                        locking-range-accesses: access-control.locking-range-accesses;
+                    }
+                }
             }
         }
 
@@ -194,7 +475,7 @@ export component AccessControlTab {
                 apply-id: "save-access-control-submit";
                 discard-id: "discard-access-control-submit";
                 can-apply: AccessControlLib.is-any-dirty(access-control);
-                can-discard: true; // TODO: check dirty!
+                can-discard: AccessControlLib.is-any-dirty(access-control);
 
                 apply => {
                     LockingCommands.commit-access-control(device-path);
