@@ -232,13 +232,13 @@ mod tests {
     #[case::set_done_alone(2, MbrPermissions { set_enabled: false, set_done: true, upload: false })]
     #[case::upload(3, MbrPermissions { set_enabled: false, set_done: false, upload: true })]
     #[case::none(4, MbrPermissions { set_enabled: false, set_done: false, upload: false })]
-    fn evaluate_mbr_persmissions(#[case] selected: usize, #[case] expected: MbrPermissions) {
+    fn evaluate_mbr_permissions(#[case] selected: usize, #[case] expected: MbrPermissions) {
         let permissions = MbrPermissions::of(&authenticated(user(selected)), &mbr_aces());
         assert_that!(permissions, eq(&expected));
     }
 
     //--------------------------------------------------------------------------
-    // Locking range persmissions
+    // Locking range permissions
     //--------------------------------------------------------------------------
 
     fn locking_range_aces() -> LockingRangeAces {

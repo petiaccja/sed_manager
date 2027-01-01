@@ -144,7 +144,7 @@ impl GlobalAces {
     }
 }
 
-/// ACE expressions that are control access to the `MBR` and `MBRControl` tables.
+/// ACE expressions that control access to the `MBR` and `MBRControl` tables.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MbrAces {
     pub set_enable_to_dor: AceExpr,

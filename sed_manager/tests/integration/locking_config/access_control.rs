@@ -50,7 +50,7 @@ enum ExpectedAceKind {
 
 /// Get the expression of an ACE.
 ///
-/// The ACE obtained from the device is wrapper into an [`AceExpr`] depending
+/// The ACE obtained from the device is wrapped into an [`AceExpr`] depending
 /// on `kind`. ACEs that are never editable are returned as fixed.
 fn get_ace(sp: &Locking, ace: AceRef, kind: ExpectedAceKind) -> AceExpr {
     let expr = sp.ace.get(&ace).unwrap().boolean_expr.clone().unwrap();
@@ -65,7 +65,7 @@ fn get_ace(sp: &Locking, ace: AceRef, kind: ExpectedAceKind) -> AceExpr {
 ///
 /// Only the ACE that belongs to each slot is specified here. The expressions,
 /// and whether they are editable, come from the device. Editable expressions
-/// are wrapped by `wrap`.
+/// are wrapped according to `kind`.
 fn expected_opal_family_aces(device: &VirtualDevice, kind: ExpectedAceKind) -> Aces {
     device.inspect(|tper| {
         let locking_sp = tper.locking.as_ref().unwrap();
