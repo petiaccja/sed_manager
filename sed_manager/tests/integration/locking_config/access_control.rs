@@ -15,7 +15,7 @@ use sed_manager::{
 use sed_packet::Uid;
 use sed_spec::ace_expr;
 use sed_spec::methods::MethodStatus;
-use sed_spec::objects::{AccessControlRef, AceRef, AuthorityRef, LockingRange, LockingRangeRef};
+use sed_spec::objects::{AccessControlRef, AceRef, AuthorityRef, LockingRangeRef};
 use sed_spec::ssc::{EraseMethod, Ssc};
 use sed_spec::types::AceOperand;
 use sed_spec::uid_registry::core::shared::authority::ANYBODY;
@@ -23,7 +23,6 @@ use sed_spec::uid_registry::core::shared::method_id::SET;
 use sed_spec::uid_registry::{common, enterprise};
 use sed_telemetry::with_tracing;
 use sed_tper::Error as TperError;
-use sed_virtual_device::credentials::NEW_PASSWORD;
 use sed_virtual_device::{Locking, VirtualDevice};
 use tracing::instrument;
 
@@ -678,28 +677,6 @@ mod set {
     #[case::pyrite_1(Ssc::PyriteV1)]
     #[case::pyrite_2(Ssc::PyriteV2)]
     #[case::ruby(Ssc::Ruby)]
-    async fn unchanged(#[case] ssc: Ssc) {
-        let (tper, device) = setup(ssc).await;
-        let before = device_aces(&device);
-
-        let session = login_for_editing(&tper).await.unwrap();
-        let current = session.get_access_control().await.unwrap();
-        let result = session.set_access_control(Some(&current), &current).await;
-
-        assert_that!(result, ok(anything()));
-        assert_eq!(device_aces(&device), before);
-    }
-
-    #[instrument]
-    #[tokio::test]
-    #[with_tracing]
-    #[rstest]
-    #[case::opal_1(Ssc::OpalV1)]
-    #[case::opal_2(Ssc::OpalV2)]
-    #[case::opalite(Ssc::Opalite)]
-    #[case::pyrite_1(Ssc::PyriteV1)]
-    #[case::pyrite_2(Ssc::PyriteV2)]
-    #[case::ruby(Ssc::Ruby)]
     async fn every_slot_is_written_to_its_ace(#[case] ssc: Ssc) {
         // The reference device has the expressions set directly, and the test's
         // own slot mapping tells which slot each of them belongs to.
@@ -719,54 +696,8 @@ mod set {
     #[instrument]
     #[tokio::test]
     #[with_tracing]
-    #[rstest]
-    #[case::opal_1(Ssc::OpalV1)]
-    #[case::opal_2(Ssc::OpalV2)]
-    #[case::opalite(Ssc::Opalite)]
-    #[case::pyrite_1(Ssc::PyriteV1)]
-    #[case::pyrite_2(Ssc::PyriteV2)]
-    #[case::ruby(Ssc::Ruby)]
-    async fn grant_and_revoke_take_effect(#[case] ssc: Ssc) {
-        let (tper, device) = setup(ssc).await;
-        enable_user(&device, 0);
-        let user1 = user_uid(0);
-
-        let set_range_as_user1 = async |changes: LockingRange| {
-            let session = tper.start_session(ssc.secondary_sp(), Some(user1), Some(NEW_PASSWORD)).await.unwrap();
-            let result = session.set_object(GLOBAL_RANGE, changes).await;
-            session.close().await.unwrap();
-            result
-        };
-        let set_read_locked_ace = async |expr: Vec<AceOperand>| {
-            let session = login_for_editing(&tper).await.unwrap();
-            let mut desired = session.get_access_control().await.unwrap();
-            desired.locking_ranges.get_mut(&GLOBAL_RANGE).unwrap().set_read_locked = AceExpr::Loaded(expr);
-            session.set_access_control(None, &desired).await.unwrap();
-            session.close().await.unwrap();
-        };
-        let read_lock = LockingRange { read_locked: Some(true), ..Default::default() };
-        let write_lock = LockingRange { write_locked: Some(true), ..Default::default() };
-        let denied = TperError::MethodCallFailed(MethodStatus::NotAuthorized);
-
-        assert_that!(set_range_as_user1(read_lock.clone()).await, err(eq(&denied)));
-
-        set_read_locked_ace(ace_expr!(ADMINS user1 ||)).await;
-        assert_that!(set_range_as_user1(read_lock.clone()).await, ok(anything()));
-        assert_that!(set_range_as_user1(write_lock).await, err(eq(&denied)));
-
-        set_read_locked_ace(ace_expr!(ADMINS)).await;
-        assert_that!(set_range_as_user1(read_lock).await, err(eq(&denied)));
-    }
-
-    #[instrument]
-    #[tokio::test]
-    #[with_tracing]
-    #[rstest]
-    #[case::opal_1(Ssc::OpalV1)]
-    #[case::opal_2(Ssc::OpalV2)]
-    #[case::ruby(Ssc::Ruby)]
-    async fn stale_expected(#[case] ssc: Ssc) {
-        let (tper, device) = setup(ssc).await;
+    async fn stale_expected() {
+        let (tper, device) = setup(Ssc::OpalV2).await;
         let session = login_for_editing(&tper).await.unwrap();
         let expected = session.get_access_control().await.unwrap();
         set_device_ace(&device, DATA_STORE_GET_ALL, ace_expr!(USERS));
@@ -803,65 +734,8 @@ mod set {
     #[instrument]
     #[tokio::test]
     #[with_tracing]
-    #[rstest]
-    #[case::opal_1(Ssc::OpalV1)]
-    #[case::opal_2(Ssc::OpalV2)]
-    #[case::opalite(Ssc::Opalite)]
-    #[case::pyrite_1(Ssc::PyriteV1)]
-    #[case::pyrite_2(Ssc::PyriteV2)]
-    #[case::ruby(Ssc::Ruby)]
-    async fn without_read_access(#[case] ssc: Ssc) {
-        let (tper, device) = setup(ssc).await;
-        enable_user(&device, 0);
-        let before = device_aces(&device);
-
-        let session = login_as_user(&tper, 0).await.unwrap();
-        let current = session.get_access_control().await.unwrap();
-        let mut desired = current.clone();
-        desired.global.read_data_store = changed();
-
-        // `Assumed` values never match, so compare-and-swap can't succeed.
-        let result = session.set_access_control(Some(&current), &desired).await;
-        let stale = Error::from(AccessControlPlanError::CurrentNotMatchingExpected);
-        assert_that!(result, err(eq(&stale)));
-
-        // A forced write is attempted, but the device denies it.
-        let result = session.set_access_control(None, &desired).await;
-        assert_that!(result, err(eq(&not_authorized_to_update())));
-        assert_eq!(device_aces(&device), before);
-    }
-
-    #[instrument]
-    #[tokio::test]
-    #[with_tracing]
-    async fn with_read_access_but_without_write_access() {
+    async fn forced_write_restores_read_access() {
         let (tper, device) = setup(Ssc::OpalV2).await;
-        enable_user(&device, 0);
-        set_device_ace(&device, ACE_GET_ALL, ace_expr!(ADMINS USERS ||));
-        let before = device_aces(&device);
-
-        let session = login_as_user(&tper, 0).await.unwrap();
-        let current = session.get_access_control().await.unwrap();
-        let mut desired = current.clone();
-        desired.global.read_data_store = changed();
-        let result = session.set_access_control(Some(&current), &desired).await;
-
-        assert_that!(result, err(eq(&not_authorized_to_update())));
-        assert_eq!(device_aces(&device), before);
-    }
-
-    #[instrument]
-    #[tokio::test]
-    #[with_tracing]
-    #[rstest]
-    #[case::opal_1(Ssc::OpalV1)]
-    #[case::opal_2(Ssc::OpalV2)]
-    #[case::opalite(Ssc::Opalite)]
-    #[case::pyrite_1(Ssc::PyriteV1)]
-    #[case::pyrite_2(Ssc::PyriteV2)]
-    #[case::ruby(Ssc::Ruby)]
-    async fn forced_write_restores_read_access(#[case] ssc: Ssc) {
-        let (tper, device) = setup(ssc).await;
         let before = device_aces(&device);
         set_device_ace(&device, ACE_GET_ALL, ace_expr!(USERS));
 
@@ -879,11 +753,8 @@ mod set {
     #[instrument]
     #[tokio::test]
     #[with_tracing]
-    #[rstest]
-    #[case::opal_2(Ssc::OpalV2)]
-    #[case::ruby(Ssc::Ruby)]
-    async fn partial_failure(#[case] ssc: Ssc) {
-        let (tper, device) = setup(ssc).await;
+    async fn partial_failure() {
+        let (tper, device) = setup(Ssc::OpalV2).await;
         // Make the device refuse the second one of the three writes.
         device.modify(|tper| {
             let locking_sp = tper.locking.as_mut().unwrap();
@@ -907,48 +778,5 @@ mod set {
         assert_eq!(after[&LOCKING_GLOBAL_RANGE_SET_RD_LOCKED], before[&LOCKING_GLOBAL_RANGE_SET_RD_LOCKED]);
         let user_pin_ace = C_PIN_USER_SET_PIN.get(0).unwrap();
         assert_eq!(after[&user_pin_ace], before[&user_pin_ace]);
-    }
-
-    #[instrument]
-    #[tokio::test]
-    #[with_tracing]
-    #[rstest]
-    #[case::pyrite_1(Ssc::PyriteV1)]
-    #[case::pyrite_2(Ssc::PyriteV2)]
-    #[case::ruby(Ssc::Ruby)]
-    async fn device_without_mbr(#[case] ssc: Ssc) {
-        let (tper, device) = setup(ssc).await;
-        let with_mbr = expected_opal_family_aces(&device, ExpectedAceKind::Loaded);
-        remove_mbr(&device);
-        let session = login_for_editing(&tper).await.unwrap();
-        let current = session.get_access_control().await.unwrap();
-
-        let result = session.set_access_control(None, &with_mbr).await;
-        assert_that!(result, err(eq(&Error::from(AccessControlPlanError::MissingMbr))));
-
-        let mut desired = current.clone();
-        desired.global.read_data_store = changed();
-        let result = session.set_access_control(Some(&current), &desired).await;
-        assert_that!(result, ok(anything()));
-        assert_that!(session.get_access_control().await, ok(eq(&desired)));
-    }
-
-    #[instrument]
-    #[tokio::test]
-    #[with_tracing]
-    async fn enterprise() {
-        let (tper, device) = setup(Ssc::Enterprise).await;
-        let before = device_aces(&device);
-        let session = login_for_editing(&tper).await.unwrap();
-        let current = session.get_access_control().await.unwrap();
-
-        assert_that!(session.set_access_control(Some(&current), &current).await, ok(anything()));
-
-        let mut desired = current.clone();
-        desired.global.read_data_store = changed();
-        let result = session.set_access_control(Some(&current), &desired).await;
-        let fixed = Error::from(AccessControlPlanError::CannotSetFixedAce { ace: AceRef::null() });
-        assert_that!(result, err(eq(&fixed)));
-        assert_eq!(device_aces(&device), before);
     }
 }

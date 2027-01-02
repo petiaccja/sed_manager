@@ -8,6 +8,8 @@ mod aces;
 mod authenticated_set;
 mod permissions;
 mod plan;
+#[cfg(test)]
+mod test_fixtures;
 
 pub use ace_expr::AceExpr;
 pub use aces::{Aces, AuthorityAces, GlobalAces, LockingRangeAces, MbrAces};

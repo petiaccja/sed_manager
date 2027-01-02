@@ -855,4 +855,35 @@ mod tests {
             }
         }
     }
+
+    //--------------------------------------------------------------------------
+    // Matching
+    //--------------------------------------------------------------------------
+
+    mod matching {
+        use super::*;
+
+        use common::locking::locking::{GLOBAL_RANGE, RANGE};
+
+        use crate::locking_config::access_control::test_fixtures::*;
+
+        #[test]
+        fn aces_match() {
+            assert!(aces().matches(&aces()));
+        }
+
+        #[rstest]
+        #[case::global(Aces { global: GlobalAces { write_data_store: loaded_other(), ..global_aces() }, ..aces() })]
+        #[case::mbr(Aces { mbr: Some(MbrAces { set_done: loaded_other(), ..mbr_aces() }), ..aces() })]
+        #[case::no_mbr(Aces { mbr: None, ..aces() })]
+        #[case::range(Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(Some(loaded_other())))].into(), ..aces() })]
+        #[case::no_erase(Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(None))].into(), ..aces() })]
+        #[case::no_range(Aces { locking_ranges: BTreeMap::new(), ..aces() })]
+        #[case::other_range(Aces { locking_ranges: [(RANGE.get(0).unwrap(), range_aces(Some(loaded())))].into(), ..aces() })]
+        #[case::no_authority(Aces { authorities: BTreeMap::new(), ..aces() })]
+        fn aces_do_not_match(#[case] other: Aces) {
+            assert!(!aces().matches(&other));
+            assert!(!other.matches(&aces()));
+        }
+    }
 }

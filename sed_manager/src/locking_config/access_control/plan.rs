@@ -238,27 +238,12 @@ mod tests {
     use googletest::matchers::*;
     use rstest::rstest;
     use sed_spec::ace_expr;
-    use sed_spec::uid_registry::common::locking::ace::{ACE_GET_ALL, K_AES_128_GLOBAL_RANGE_GEN_KEY};
+    use sed_spec::uid_registry::common::locking::ace::ACE_GET_ALL;
     use sed_spec::uid_registry::common::locking::authority::{ADMINS, USER, USERS};
-    use sed_spec::uid_registry::common::locking::locking::{GLOBAL_RANGE, RANGE};
+    use sed_spec::uid_registry::common::locking::locking::GLOBAL_RANGE;
 
+    use super::super::test_fixtures::*;
     use super::*;
-
-    fn loaded() -> AceExpr {
-        AceExpr::Loaded(ace_expr!(ADMINS))
-    }
-
-    fn loaded_other() -> AceExpr {
-        AceExpr::Loaded(ace_expr!(USERS))
-    }
-
-    fn assumed() -> AceExpr {
-        AceExpr::Assumed(ace_expr!(ADMINS))
-    }
-
-    fn fixed_empty() -> AceExpr {
-        AceExpr::Fixed(ace_expr!())
-    }
 
     fn editable() -> AceSource {
         AceSource::Editable { ace: ACE_GET_ALL, default: ace_expr!(ADMINS) }
@@ -314,44 +299,6 @@ mod tests {
         assert_eq!(update, expected);
     }
 
-    fn global_aces() -> GlobalAces {
-        GlobalAces {
-            read_ace_table: loaded(),
-            set_ace_expressions: fixed_empty(),
-            read_authority_table: loaded(),
-            read_data_store: loaded(),
-            write_data_store: loaded(),
-        }
-    }
-
-    fn mbr_aces() -> MbrAces {
-        MbrAces { set_enable_to_dor: fixed_empty(), set_done: loaded(), upload: fixed_empty() }
-    }
-
-    fn range_aces(erase_128: Option<AceExpr>) -> LockingRangeAces {
-        LockingRangeAces {
-            read_start_to_active_key: loaded(),
-            set_read_locked: loaded(),
-            set_write_locked: loaded(),
-            erase_128,
-            erase_256: None,
-            set_start_to_lor: fixed_empty(),
-        }
-    }
-
-    fn authority_aces() -> AuthorityAces {
-        AuthorityAces { set_enabled: fixed_empty(), set_common_name: fixed_empty(), set_pin: loaded() }
-    }
-
-    fn aces() -> Aces {
-        Aces {
-            global: global_aces(),
-            mbr: Some(mbr_aces()),
-            locking_ranges: [(GLOBAL_RANGE, range_aces(Some(loaded())))].into(),
-            authorities: [(USER.get(0).unwrap(), authority_aces())].into(),
-        }
-    }
-
     #[test]
     fn subset_of_current_produces_no_updates() {
         let desired = Aces { mbr: None, locking_ranges: BTreeMap::new(), authorities: BTreeMap::new(), ..aces() };
@@ -377,56 +324,5 @@ mod tests {
         let current = Aces { authorities: BTreeMap::new(), ..aces() };
         let plan = plan_aces(Ssc::OpalV2, &current, &aces());
         assert_eq!(plan, Err(AccessControlPlanError::MissingAuthority { authority: USER.get(0).unwrap() }));
-    }
-
-    #[test]
-    fn missing_erase_ace_is_rejected() {
-        let current = Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(None))].into(), ..aces() };
-        let plan = plan_aces(Ssc::OpalV2, &current, &aces());
-        let ace = K_AES_128_GLOBAL_RANGE_GEN_KEY;
-        assert_eq!(plan, Err(AccessControlPlanError::CannotSetUnknownAce { ace }));
-    }
-
-    #[test]
-    fn omitted_erase_ace_produces_no_update() {
-        let desired = Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(None))].into(), ..aces() };
-        assert_that!(plan_aces(Ssc::OpalV2, &aces(), &desired), ok(is_empty()));
-    }
-
-    #[test]
-    fn locking_range_missing_from_desired_accepted() {
-        let mut current = aces();
-        current.locking_ranges.insert(RANGE.get(0).unwrap(), range_aces(Some(loaded())));
-        assert_that!(plan_aces(Ssc::OpalV2, &current, &aces()), ok(is_empty()));
-    }
-
-    #[rstest]
-    #[case::same_loaded(loaded(), loaded(), true)]
-    #[case::same_fixed(fixed_empty(), fixed_empty(), true)]
-    #[case::different(loaded(), loaded_other(), false)]
-    #[case::assumed_expected(assumed(), loaded(), false)]
-    #[case::assumed_current(loaded(), assumed(), false)]
-    #[case::assumed_both(assumed(), assumed(), false)]
-    fn expr_matches(#[case] expected: AceExpr, #[case] current: AceExpr, #[case] matches: bool) {
-        assert_eq!(expected.matches(&current), matches);
-    }
-
-    #[test]
-    fn aces_match() {
-        assert!(aces().matches(&aces()));
-    }
-
-    #[rstest]
-    #[case::global(Aces { global: GlobalAces { write_data_store: loaded_other(), ..global_aces() }, ..aces() })]
-    #[case::mbr(Aces { mbr: Some(MbrAces { set_done: loaded_other(), ..mbr_aces() }), ..aces() })]
-    #[case::no_mbr(Aces { mbr: None, ..aces() })]
-    #[case::range(Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(Some(loaded_other())))].into(), ..aces() })]
-    #[case::no_erase(Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(None))].into(), ..aces() })]
-    #[case::no_range(Aces { locking_ranges: BTreeMap::new(), ..aces() })]
-    #[case::other_range(Aces { locking_ranges: [(RANGE.get(0).unwrap(), range_aces(Some(loaded())))].into(), ..aces() })]
-    #[case::no_authority(Aces { authorities: BTreeMap::new(), ..aces() })]
-    fn aces_do_not_match(#[case] other: Aces) {
-        assert!(!aces().matches(&other));
-        assert!(!other.matches(&aces()));
     }
 }

@@ -89,3 +89,22 @@ impl From<AceExpr> for Vec<AceOperand> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::super::test_fixtures::*;
+    use super::*;
+
+    #[rstest]
+    #[case::same_loaded(loaded(), loaded(), true)]
+    #[case::same_fixed(fixed_empty(), fixed_empty(), true)]
+    #[case::different(loaded(), loaded_other(), false)]
+    #[case::assumed_expected(assumed(), loaded(), false)]
+    #[case::assumed_current(loaded(), assumed(), false)]
+    #[case::assumed_both(assumed(), assumed(), false)]
+    fn expr_matches(#[case] expected: AceExpr, #[case] current: AceExpr, #[case] matches: bool) {
+        assert_eq!(expected.matches(&current), matches);
+    }
+}
