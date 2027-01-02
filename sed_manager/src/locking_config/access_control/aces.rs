@@ -41,6 +41,19 @@ pub struct Aces {
 }
 
 impl Aces {
+    /// See [`AceExpr::matches`].
+    pub fn matches(&self, current: &Self) -> bool {
+        let Self { global, mbr, locking_ranges, authorities } = self;
+        global.matches(&current.global)
+            && all_match(mbr, &current.mbr, MbrAces::matches)
+            && all_match(locking_ranges, &current.locking_ranges, |(uid, aces), (current_uid, current_aces)| {
+                uid == current_uid && aces.matches(current_aces)
+            })
+            && all_match(authorities, &current.authorities, |(uid, aces), (current_uid, current_aces)| {
+                uid == current_uid && aces.matches(current_aces)
+            })
+    }
+
     #[instrument(skip(session), ret, err)]
     pub async fn load(session: &Session, ssc: Ssc) -> Result<Self, Error> {
         let key_table_support = KeyTableSupport::query(session).await?;
@@ -77,6 +90,17 @@ pub struct GlobalAces {
 }
 
 impl GlobalAces {
+    /// See [`AceExpr::matches`].
+    pub fn matches(&self, current: &Self) -> bool {
+        let Self { read_ace_table, set_ace_expressions, read_authority_table, read_data_store, write_data_store } =
+            self;
+        read_ace_table.matches(&current.read_ace_table)
+            && set_ace_expressions.matches(&current.set_ace_expressions)
+            && read_authority_table.matches(&current.read_authority_table)
+            && read_data_store.matches(&current.read_data_store)
+            && write_data_store.matches(&current.write_data_store)
+    }
+
     #[instrument(skip(session), ret, err)]
     pub async fn load(session: &Session, ssc: Ssc) -> Result<Self, Error> {
         Ok(Self {
@@ -88,7 +112,7 @@ impl GlobalAces {
         })
     }
 
-    fn read_ace_table_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn read_ace_table_source(ssc: Ssc) -> AceSource {
         use common::locking::ace::ACE_GET_ALL;
         use common::locking::authority::ADMINS;
 
@@ -98,7 +122,7 @@ impl GlobalAces {
         }
     }
 
-    fn set_ace_expressions_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn set_ace_expressions_source(ssc: Ssc) -> AceSource {
         use common::locking::authority::ADMINS;
 
         match ssc {
@@ -107,7 +131,7 @@ impl GlobalAces {
         }
     }
 
-    fn read_authority_table_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn read_authority_table_source(ssc: Ssc) -> AceSource {
         use common::locking::ace::AUTHORITY_GET_ALL;
         use common::locking::authority::ADMINS;
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
@@ -121,7 +145,7 @@ impl GlobalAces {
         }
     }
 
-    fn read_data_store_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn read_data_store_source(ssc: Ssc) -> AceSource {
         use common::locking::ace::DATA_STORE_GET_ALL;
         use common::locking::authority::ADMINS;
         use core::shared::authority::ANYBODY;
@@ -132,7 +156,7 @@ impl GlobalAces {
         }
     }
 
-    fn write_data_store_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn write_data_store_source(ssc: Ssc) -> AceSource {
         use common::locking::ace::DATA_STORE_SET_ALL;
         use common::locking::authority::ADMINS;
         use enterprise::locking::authority::BAND_MASTERS;
@@ -153,6 +177,14 @@ pub struct MbrAces {
 }
 
 impl MbrAces {
+    /// See [`AceExpr::matches`].
+    pub fn matches(&self, current: &Self) -> bool {
+        let Self { set_enable_to_dor, set_done, upload } = self;
+        set_enable_to_dor.matches(&current.set_enable_to_dor)
+            && set_done.matches(&current.set_done)
+            && upload.matches(&current.upload)
+    }
+
     /// Load the MBR ACEs, or [`None`] if the device does not support shadow
     /// MBR.
     #[instrument(skip(session), ret, err)]
@@ -175,7 +207,7 @@ impl MbrAces {
         }))
     }
 
-    fn set_enable_to_dor_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn set_enable_to_dor_source(ssc: Ssc) -> AceSource {
         use common::locking::authority::ADMINS;
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
 
@@ -186,7 +218,7 @@ impl MbrAces {
         }
     }
 
-    fn set_done_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn set_done_source(ssc: Ssc) -> AceSource {
         use common::locking::ace::MBR_CONTROL_SET_DONE_TO_DOR;
         use common::locking::authority::ADMINS;
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
@@ -200,7 +232,7 @@ impl MbrAces {
         }
     }
 
-    fn upload_source(ssc: Ssc) -> AceSource {
+    pub(crate) fn upload_source(ssc: Ssc) -> AceSource {
         use common::locking::authority::ADMINS;
         use enterprise::locking::authority::{BAND_MASTERS, ERASE_MASTER};
 
@@ -229,6 +261,24 @@ pub struct LockingRangeAces {
 }
 
 impl LockingRangeAces {
+    /// See [`AceExpr::matches`].
+    pub fn matches(&self, current: &Self) -> bool {
+        let Self {
+            read_start_to_active_key,
+            set_read_locked,
+            set_write_locked,
+            erase_128,
+            erase_256,
+            set_start_to_lor,
+        } = self;
+        read_start_to_active_key.matches(&current.read_start_to_active_key)
+            && set_read_locked.matches(&current.set_read_locked)
+            && set_write_locked.matches(&current.set_write_locked)
+            && all_match(erase_128, &current.erase_128, AceExpr::matches)
+            && all_match(erase_256, &current.erase_256, AceExpr::matches)
+            && set_start_to_lor.matches(&current.set_start_to_lor)
+    }
+
     #[instrument(skip(session), ret, err)]
     pub async fn load(
         session: &Session,
@@ -254,7 +304,7 @@ impl LockingRangeAces {
         })
     }
 
-    fn read_start_to_active_key_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn read_start_to_active_key_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use Ssc::*;
         use common::locking::ace::{
             LOCKING_GLOBAL_RANGE_GET_RANGE_START_TO_ACTIVE_KEY, LOCKING_RANGE_GET_RANGE_START_TO_ACTIVE_KEY,
@@ -280,17 +330,17 @@ impl LockingRangeAces {
         }
     }
 
-    fn set_read_locked_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn set_read_locked_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use common::locking::ace::{LOCKING_GLOBAL_RANGE_SET_RD_LOCKED, LOCKING_RANGE_SET_RD_LOCKED};
         set_locked_source(uid, ssc, LOCKING_GLOBAL_RANGE_SET_RD_LOCKED, |index| LOCKING_RANGE_SET_RD_LOCKED.get(index))
     }
 
-    fn set_write_locked_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn set_write_locked_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use common::locking::ace::{LOCKING_GLOBAL_RANGE_SET_WR_LOCKED, LOCKING_RANGE_SET_WR_LOCKED};
         set_locked_source(uid, ssc, LOCKING_GLOBAL_RANGE_SET_WR_LOCKED, |index| LOCKING_RANGE_SET_WR_LOCKED.get(index))
     }
 
-    fn set_start_to_lor_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn set_start_to_lor_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use Ssc::*;
         use common::locking::authority::ADMINS;
         use common::locking::locking::{GLOBAL_RANGE, RANGE};
@@ -306,12 +356,12 @@ impl LockingRangeAces {
         }
     }
 
-    fn erase_128_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn erase_128_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use common::locking::ace::{K_AES_128_GLOBAL_RANGE_GEN_KEY, K_AES_128_RANGE_GEN_KEY};
         erase_source(uid, ssc, K_AES_128_GLOBAL_RANGE_GEN_KEY, K_AES_128_RANGE_GEN_KEY)
     }
 
-    fn erase_256_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn erase_256_source(uid: LockingRangeRef, ssc: Ssc) -> AceSource {
         use common::locking::ace::{K_AES_256_GLOBAL_RANGE_GEN_KEY, K_AES_256_RANGE_GEN_KEY};
         erase_source(uid, ssc, K_AES_256_GLOBAL_RANGE_GEN_KEY, K_AES_256_RANGE_GEN_KEY)
     }
@@ -381,6 +431,14 @@ pub struct AuthorityAces {
 }
 
 impl AuthorityAces {
+    /// See [`AceExpr::matches`].
+    pub fn matches(&self, current: &Self) -> bool {
+        let Self { set_enabled, set_common_name, set_pin } = self;
+        set_enabled.matches(&current.set_enabled)
+            && set_common_name.matches(&current.set_common_name)
+            && set_pin.matches(&current.set_pin)
+    }
+
     #[instrument(skip(session), ret, err)]
     pub async fn load(session: &Session, uid: AuthorityRef, ssc: Ssc) -> Result<Self, Error> {
         let set_enabled = Self::set_enabled_source(uid, ssc).load(session).await?;
@@ -389,7 +447,7 @@ impl AuthorityAces {
         Ok(Self { set_enabled, set_common_name, set_pin })
     }
 
-    fn set_enabled_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn set_enabled_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
         use AuthorityKind::{AdminSec, User};
         use common::locking::authority::ADMINS;
 
@@ -402,7 +460,7 @@ impl AuthorityAces {
         }
     }
 
-    fn set_common_name_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn set_common_name_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
         use AuthorityKind::{AdminSec, User};
         use Ssc::*;
         use common::locking::ace::USER_SET_COMMON_NAME;
@@ -420,7 +478,7 @@ impl AuthorityAces {
         }
     }
 
-    fn set_pin_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
+    pub(crate) fn set_pin_source(uid: AuthorityRef, ssc: Ssc) -> AceSource {
         use AuthorityKind::{AdminSec, BandMaster, EraseMaster, User};
         use Ssc::*;
         use common::locking::ace::C_PIN_USER_SET_PIN;
@@ -442,8 +500,21 @@ impl AuthorityAces {
     }
 }
 
+/// Whether both sequences have the same length and `matches` holds pairwise.
+fn all_match<T>(
+    expected: impl IntoIterator<Item = T>,
+    current: impl IntoIterator<Item = T>,
+    matches: impl Fn(T, T) -> bool,
+) -> bool {
+    let mut current = current.into_iter();
+    expected
+        .into_iter()
+        .all(|expected| current.next().is_some_and(|current| matches(expected, current)))
+        && current.next().is_none()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum AceSource {
+pub(crate) enum AceSource {
     Fixed(Vec<AceOperand>),
     Editable { ace: AceRef, default: Vec<AceOperand> },
 }
@@ -782,6 +853,37 @@ mod tests {
             for ssc in sscs {
                 assert_eq!(LockingRangeAces::erase_256_source(range, *ssc), source, "{ssc:?}");
             }
+        }
+    }
+
+    //--------------------------------------------------------------------------
+    // Matching
+    //--------------------------------------------------------------------------
+
+    mod matching {
+        use super::*;
+
+        use common::locking::locking::{GLOBAL_RANGE, RANGE};
+
+        use crate::locking_config::access_control::test_fixtures::*;
+
+        #[test]
+        fn aces_match() {
+            assert!(aces().matches(&aces()));
+        }
+
+        #[rstest]
+        #[case::global(Aces { global: GlobalAces { write_data_store: loaded_other(), ..global_aces() }, ..aces() })]
+        #[case::mbr(Aces { mbr: Some(MbrAces { set_done: loaded_other(), ..mbr_aces() }), ..aces() })]
+        #[case::no_mbr(Aces { mbr: None, ..aces() })]
+        #[case::range(Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(Some(loaded_other())))].into(), ..aces() })]
+        #[case::no_erase(Aces { locking_ranges: [(GLOBAL_RANGE, range_aces(None))].into(), ..aces() })]
+        #[case::no_range(Aces { locking_ranges: BTreeMap::new(), ..aces() })]
+        #[case::other_range(Aces { locking_ranges: [(RANGE.get(0).unwrap(), range_aces(Some(loaded())))].into(), ..aces() })]
+        #[case::no_authority(Aces { authorities: BTreeMap::new(), ..aces() })]
+        fn aces_do_not_match(#[case] other: Aces) {
+            assert!(!aces().matches(&other));
+            assert!(!other.matches(&aces()));
         }
     }
 }

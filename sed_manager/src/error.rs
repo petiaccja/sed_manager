@@ -6,7 +6,10 @@
 use sed_device::Error as DeviceError;
 use sed_tper::Error as TperError;
 
-use crate::locking_config::{AuthorityPlanError, LockingRangePlanError};
+use crate::{
+    AccessControlPlanError,
+    locking_config::{AuthorityPlanError, LockingRangePlanError},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
@@ -44,6 +47,12 @@ pub enum Error {
         "An error occurred while applying the desired authorities: {0}. The updates may have been partially applied."
     )]
     AuthorityUpdateFailed(#[source] TperError),
+    #[error("The desired access control configuration won't be applied: {0}")]
+    AccessControlUpdateRejected(#[from] AccessControlPlanError),
+    #[error(
+        "An error occurred while applying the desired access control configuration: {0}. The updates may have been partially applied."
+    )]
+    AccessControlUpdateFailed(#[source] TperError),
 }
 
 impl Error {

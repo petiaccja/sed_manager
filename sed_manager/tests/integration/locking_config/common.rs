@@ -100,6 +100,15 @@ pub fn set_device_ace(device: &VirtualDevice, ace: AceRef, expr: Vec<AceOperand>
     });
 }
 
+/// Turn the device into one without shadow MBR support.
+pub fn remove_mbr(device: &VirtualDevice) {
+    device.modify(|tper| {
+        let locking_sp = tper.locking.as_mut().unwrap();
+        locking_sp.mbr = None;
+        locking_sp.mbr_control = None;
+    });
+}
+
 pub fn range_uid(index: usize) -> LockingRangeRef {
     locking::locking::RANGE.get(index).unwrap()
 }
