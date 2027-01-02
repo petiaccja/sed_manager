@@ -25,8 +25,7 @@ pub enum AceExpr {
 
 impl AceExpr {
     pub fn len(&self) -> usize {
-        // Make sure it's an exact size iterator, for performance.
-        ExactSizeIterator::len(&self.into_iter())
+        self.operands().len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -69,10 +68,7 @@ impl<'a> IntoIterator for &'a AceExpr {
     type IntoIter = std::slice::Iter<'a, AceOperand>;
 
     fn into_iter(self) -> Self::IntoIter {
-        use AceExpr::*;
-        match self {
-            Loaded(inner) | Assumed(inner) | Fixed(inner) => inner.iter(),
-        }
+        self.operands().iter()
     }
 }
 
@@ -82,10 +78,7 @@ impl IntoIterator for AceExpr {
     type IntoIter = std::vec::IntoIter<AceOperand>;
 
     fn into_iter(self) -> Self::IntoIter {
-        use AceExpr::*;
-        match self {
-            Loaded(inner) | Assumed(inner) | Fixed(inner) => inner.into_iter(),
-        }
+        Vec::from(self).into_iter()
     }
 }
 

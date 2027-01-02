@@ -63,6 +63,26 @@ fn get_ace(sp: &Locking, ace: AceRef, kind: ExpectedAceKind) -> AceExpr {
     }
 }
 
+/// Give every editable ACE an expression of its own.
+fn set_unique_aces(device: &VirtualDevice) {
+    use common::locking::ace::ACE_GET_ALL;
+    use common::locking::authority::ADMINS;
+
+    let editable: Vec<_> = device.inspect(|tper| {
+        let locking_sp = tper.locking.as_ref().unwrap();
+        locking_sp.ace.keys().copied().filter(|ace| is_ace_editable(locking_sp, *ace)).collect()
+    });
+    for (index, ace) in editable.into_iter().enumerate() {
+        let unique = user_uid(index);
+        let expr = match ace {
+            // Admin1 must still be able to read the ACEs.
+            ACE_GET_ALL => ace_expr!(ADMINS unique ||),
+            _ => ace_expr!(unique),
+        };
+        set_device_ace(device, ace, expr);
+    }
+}
+
 /// Derive the expected ACEs of an Opal-family device from its current tables.
 ///
 /// Only the ACE that belongs to each slot is specified here. The expressions,
@@ -359,23 +379,8 @@ mod opal_family {
         // function to get the expected ACEs in this module disagrees with the live implementation on
         // which ACE goes into which slot.
 
-        use common::locking::ace::ACE_GET_ALL;
-        use common::locking::authority::ADMINS;
-
         let (tper, device) = setup(ssc).await;
-        let editable: Vec<_> = device.inspect(|tper| {
-            let locking_sp = tper.locking.as_ref().unwrap();
-            locking_sp.ace.keys().copied().filter(|ace| is_ace_editable(locking_sp, *ace)).collect()
-        });
-        for (index, ace) in editable.into_iter().enumerate() {
-            let unique = user_uid(index);
-            let expr = match ace {
-                // Admin1 must still be able to read the ACEs.
-                ACE_GET_ALL => ace_expr!(ADMINS unique ||),
-                _ => ace_expr!(unique),
-            };
-            set_device_ace(&device, ace, expr);
-        }
+        set_unique_aces(&device);
 
         let session = login_for_editing(&tper).await.unwrap();
         let aces = session.get_access_control().await;
@@ -429,11 +434,7 @@ mod opal_family {
     async fn load_when_device_has_no_mbr(#[case] ssc: Ssc) {
         let (tper, device) = setup(ssc).await;
         let expected = Aces { mbr: None, ..expected_opal_family_aces(&device, ExpectedAceKind::Loaded) };
-        device.modify(|tper| {
-            let locking_sp = tper.locking.as_mut().unwrap();
-            locking_sp.mbr = None;
-            locking_sp.mbr_control = None;
-        });
+        remove_mbr(&device);
 
         let session = login_for_editing(&tper).await.unwrap();
         let aces = session.get_access_control().await;
@@ -665,23 +666,6 @@ mod set {
 
     fn not_authorized_to_update() -> Error {
         Error::AccessControlUpdateFailed(TperError::MethodCallFailed(MethodStatus::NotAuthorized))
-    }
-
-    /// Give every editable ACE an expression of its own.
-    fn set_unique_aces(device: &VirtualDevice) {
-        let editable: Vec<_> = device.inspect(|tper| {
-            let locking_sp = tper.locking.as_ref().unwrap();
-            locking_sp.ace.keys().copied().filter(|ace| is_ace_editable(locking_sp, *ace)).collect()
-        });
-        for (index, ace) in editable.into_iter().enumerate() {
-            let unique = user_uid(index);
-            let expr = match ace {
-                // Admin1 must still be able to read the ACEs.
-                ACE_GET_ALL => ace_expr!(ADMINS unique ||),
-                _ => ace_expr!(unique),
-            };
-            set_device_ace(device, ace, expr);
-        }
     }
 
     #[instrument]
@@ -935,11 +919,7 @@ mod set {
     async fn device_without_mbr(#[case] ssc: Ssc) {
         let (tper, device) = setup(ssc).await;
         let with_mbr = expected_opal_family_aces(&device, ExpectedAceKind::Loaded);
-        device.modify(|tper| {
-            let locking_sp = tper.locking.as_mut().unwrap();
-            locking_sp.mbr = None;
-            locking_sp.mbr_control = None;
-        });
+        remove_mbr(&device);
         let session = login_for_editing(&tper).await.unwrap();
         let current = session.get_access_control().await.unwrap();
 

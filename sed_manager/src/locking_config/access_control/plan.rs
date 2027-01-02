@@ -34,6 +34,9 @@ pub enum AccessControlPlanError {
     MissingMbr,
 }
 
+/// A new boolean expression to be written into an ACE.
+type AceWrite = (AceRef, Vec<AceOperand>);
+
 /// Plan the writes that bring the ACEs of the device from `current` to
 /// `desired`.
 ///
@@ -43,11 +46,7 @@ pub enum AccessControlPlanError {
 ///
 /// [`Loaded`]: AceExpr::Loaded
 /// [`Assumed`]: AceExpr::Assumed
-pub fn plan_aces(
-    ssc: Ssc,
-    current: &Aces,
-    desired: &Aces,
-) -> Result<Vec<(AceRef, Vec<AceOperand>)>, AccessControlPlanError> {
+pub fn plan_aces(ssc: Ssc, current: &Aces, desired: &Aces) -> Result<Vec<AceWrite>, AccessControlPlanError> {
     let Aces { global, mbr, locking_ranges, authorities } = desired;
 
     let updates = [
@@ -68,7 +67,7 @@ fn plan_global_aces(
     ssc: Ssc,
     current: &GlobalAces,
     desired: &GlobalAces,
-) -> Result<Vec<(AceRef, Vec<AceOperand>)>, AccessControlPlanError> {
+) -> Result<Vec<AceWrite>, AccessControlPlanError> {
     let GlobalAces { read_ace_table, set_ace_expressions, read_authority_table, read_data_store, write_data_store } =
         desired;
 
@@ -82,11 +81,7 @@ fn plan_global_aces(
     Ok(updates.into_iter().flatten().collect())
 }
 
-fn plan_mbr_aces(
-    ssc: Ssc,
-    current: &MbrAces,
-    desired: &MbrAces,
-) -> Result<Vec<(AceRef, Vec<AceOperand>)>, AccessControlPlanError> {
+fn plan_mbr_aces(ssc: Ssc, current: &MbrAces, desired: &MbrAces) -> Result<Vec<AceWrite>, AccessControlPlanError> {
     let MbrAces { set_enable_to_dor, set_done, upload } = desired;
 
     let updates = [
@@ -101,7 +96,7 @@ fn plan_locking_range_aces(
     ssc: Ssc,
     current: &BTreeMap<LockingRangeRef, LockingRangeAces>,
     desired: &BTreeMap<LockingRangeRef, LockingRangeAces>,
-) -> Result<Vec<(AceRef, Vec<AceOperand>)>, AccessControlPlanError> {
+) -> Result<Vec<AceWrite>, AccessControlPlanError> {
     let mut updates = Vec::new();
 
     for (locking_range, desired) in desired {
@@ -159,7 +154,7 @@ fn plan_authority_aces(
     ssc: Ssc,
     current: &BTreeMap<AuthorityRef, AuthorityAces>,
     desired: &BTreeMap<AuthorityRef, AuthorityAces>,
-) -> Result<Vec<(AceRef, Vec<AceOperand>)>, AccessControlPlanError> {
+) -> Result<Vec<AceWrite>, AccessControlPlanError> {
     let mut updates = Vec::new();
 
     for (authority, desired) in desired {
@@ -187,18 +182,9 @@ fn plan_ace(
     source: AceSource,
     current: &AceExpr,
     desired: &AceExpr,
-) -> Result<Option<(AceRef, Vec<AceOperand>)>, AccessControlPlanError> {
-    match source {
-        AceSource::Fixed(operands) => match is_current_changed(&operands, desired) {
-            // TODO: no function currently gives as the ACE reference for fixed ACEs.
-            true => Err(AccessControlPlanError::CannotSetFixedAce { ace: AceRef::null() }),
-            false => Ok(None),
-        },
-        AceSource::Editable { ace, .. } => {
-            let on_device = current.is_loaded() && current.operands() == desired.operands();
-            Ok((desired.is_loaded() && !on_device).then(|| (ace, desired.operands().to_vec())))
-        }
-    }
+) -> Result<Option<AceWrite>, AccessControlPlanError> {
+    let write = requested_write(source, desired)?;
+    Ok(write.filter(|_| !desired.matches(current)))
 }
 
 /// Like [`plan_ace`], for ACEs which not all devices have.
@@ -206,27 +192,44 @@ fn plan_optional_ace(
     source: AceSource,
     current: Option<&AceExpr>,
     desired: Option<&AceExpr>,
-) -> Result<Option<(AceRef, Vec<AceOperand>)>, AccessControlPlanError> {
+) -> Result<Option<AceWrite>, AccessControlPlanError> {
     let Some(desired) = desired else {
         return Ok(None);
     };
-    match (current, source) {
-        (Some(current), source) => plan_ace(source, current, desired),
-        (None, AceSource::Fixed(operands)) => match is_current_changed(&operands, desired) {
-            // TODO: no function currently gives as the ACE reference for fixed ACEs.
-            true => Err(AccessControlPlanError::CannotSetFixedAce { ace: AceRef::null() }),
-            false => Ok(None),
+    match current {
+        Some(current) => plan_ace(source, current, desired),
+        None => match requested_write(source, desired)? {
+            Some((ace, _)) => Err(AccessControlPlanError::CannotSetUnknownAce { ace }),
+            None => Ok(None),
         },
-        (None, AceSource::Editable { ace, .. }) if desired.is_loaded() => {
-            Err(AccessControlPlanError::CannotSetUnknownAce { ace })
-        }
-        (None, AceSource::Editable { .. }) => Ok(None),
     }
 }
 
-/// Check that if the `desired` changes the `current` boolean expression.
-fn is_current_changed(current: &[AceOperand], desired: &AceExpr) -> bool {
-    !(current == desired.operands() || (desired.is_fixed() && desired.is_empty()))
+/// The write that `desired` asks for, regardless of what's currently on the
+/// device.
+///
+/// Returns [`None`] if `desired` does not ask for a write, and an error if it
+/// asks for one that the device does not allow.
+///
+/// For editable ACEs, only [`Loaded`] expressions ask for a write. For fixed
+/// ACEs, any expression that differs from the fixed one does, except for an
+/// empty [`Fixed`], which means unspecified.
+///
+/// [`Loaded`]: AceExpr::Loaded
+/// [`Fixed`]: AceExpr::Fixed
+fn requested_write(source: AceSource, desired: &AceExpr) -> Result<Option<AceWrite>, AccessControlPlanError> {
+    match source {
+        AceSource::Fixed(operands) => {
+            let unspecified = desired.is_fixed() && desired.is_empty();
+            if unspecified || operands == desired.operands() {
+                Ok(None)
+            } else {
+                // TODO: no function currently gives us the ACE reference for fixed ACEs.
+                Err(AccessControlPlanError::CannotSetFixedAce { ace: AceRef::null() })
+            }
+        }
+        AceSource::Editable { ace, .. } => Ok(desired.is_loaded().then(|| (ace, desired.operands().to_vec()))),
+    }
 }
 
 #[cfg(test)]
